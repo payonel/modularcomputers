@@ -91,8 +91,8 @@ space available": it's busy, its queue full or no program taking data there;
 "No route to host": no card there in reach), and nothing tries again but
 the software. So a datagram that's sent reached the other card; it's lost
 there only when no program has its port, or its socket's queue is full, as
-UDP's are. TCP loses nothing: it tries again what wasn't taken, or wasn't
-acknowledged. A datagram or a
+UDP's are. TCP loses nothing: what a card took arrives, and it tries again
+only what a busy card refused. A datagram or a
 connection to the computer's own card, or a broadcast, reaches its own
 programs too.
 .PP

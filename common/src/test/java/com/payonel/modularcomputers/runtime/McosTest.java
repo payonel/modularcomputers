@@ -2037,14 +2037,6 @@ class McosTest extends McosHarness {
 		type("/t.lua\r");
 		untilFile(root().resolve("result"), "piped through\n|true exit 0");
 	}
-	/** A network card beside the test computer's (it and the peer: one world, one block), with its id. */
-	private com.payonel.modularcomputers.device.NetworkCard networkCard(Object world, java.util.UUID id) {
-		var card = new com.payonel.modularcomputers.device.NetworkCard(com.payonel.modularcomputers.device.CardKind.TIER2_WLAN);
-		card.idFrom(() -> id);
-		card.place(world, net.minecraft.core.BlockPos.ZERO, 0);
-		return card;
-	}
-
 	/** A UDP datagram, as a card's frame carries it: its protocol (IP's number for UDP, 17), source and destination port, then the data. */
 	private static String datagram(int from, int to, String data) {
 		return "" + (char) 17 + (char) (from >> 8) + (char) (from & 0xff) + (char) (to >> 8) + (char) (to & 0xff) + data;
@@ -2451,7 +2443,7 @@ class McosTest extends McosHarness {
 	}
 
 	@Test
-	void twoComputersTalkThroughTheirCardsAndTcpLosesNothingWhenFramesAre() {
+	void twoComputersCopyABigFileThereAndBackWholeThroughTheirCards() {
 		Object world = new Object();
 		java.util.UUID mine = java.util.UUID.randomUUID();
 		java.util.UUID theirs = java.util.UUID.randomUUID();
@@ -2468,13 +2460,6 @@ class McosTest extends McosHarness {
 		Other other = new Other("other", world, theirs);
 		settle(() -> other.machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
 		other.type("rc rshd start; touch /started\r");
-		// Their card goes out of reach half a second in every two: frames to it are lost then, and
-		// TCP sends them again.
-		int[] tick = {0};
-		ticks.add(() -> {
-			tick[0]++;
-			other.card.place(world, net.minecraft.core.BlockPos.ZERO, tick[0] % 40 < 10 ? -100 : 0);
-		});
 		settle(() -> Files.exists(other.root.resolve("started"))); // (its rshd is up)
 		type("lua /big.lua; rcp /big " + theirs + ":/big; rsh " + theirs + " cat /big > /back; echo $? > /st\r");
 		untilFile(root().resolve("st"), "0\n");

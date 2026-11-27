@@ -945,10 +945,17 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   **UDP has no remote dependency:** a datagram's answer is the card's alone; the other kernel never
   answers one (no ICMP), and drops what has no socket or no room, as UDP does. A full socket never
   holds frames back in the card (the sender's answer would hang on a program's pace).
-  **TCP is TCP's shape, kept small:** sequence numbers and acks, a receive window, a segment no card
-  took tried again in a tenth of a second, one taken and unacknowledged in a second (go back N),
-  reset after 8 seconds without progress (a SYN that found no card for 3: EHOSTUNREACH, ARP's time),
-  SYN/FIN/RST; no congestion control or TIME_WAIT. Its timers run from kernel hooks (`k.timer`,
+  **TCP is TCP's shape, kept small for cards that never lose a frame** (the user's, 2026-11-26):
+  sequence numbers and acks, a receive window, SYN/FIN/RST. What a card took arrives, once and in
+  order (a frame goes into the other card's ring as it's sent), so nothing taken is sent again: no
+  retransmission timer, no reordering, no duplicates. Only what a card refused is tried again: a
+  segment refused busy (flow control), soon, from where it was, so it keeps its place (an ack and
+  an RST too); a SYN no card took, for a while, then EHOSTUNREACH (ARP's time). Once open, a
+  segment no card was there to take ends the connection at once with EHOSTUNREACH (as Linux
+  reports a peer gone with a host unreachable; ECONNRESET is the peer's RST); a peer that stops
+  reading holds the sender in a zero window, with no timer and no probes (its window update is a
+  segment as any, so it can't be lost). No keepalive (an idle connection to a peer gone waits, as
+  Linux's does), congestion control or TIME_WAIT. Its timers run from kernel hooks (`k.timer`,
   `k.service`, `k.raised`), so the kernel knows nothing of TCP.
 - **rsh, rshd, rcp:** the user's psh done again, named for Berkeley's r-commands because it has what
   they had: no passwords, no encryption. `rshd` is a service, off until enabled; each connection

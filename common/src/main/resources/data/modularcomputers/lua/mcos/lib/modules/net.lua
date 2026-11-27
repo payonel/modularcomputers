@@ -20,13 +20,22 @@
 -- connect(address, port); then a byte stream both ways, in order, none lost: segments carry a
 -- sequence number and an acknowledgement, a receiver says how much room it has (its window: a
 -- sender never sends more). A card never drops a frame: it takes it or says why not at once (busy,
--- unreachable), and never tries again itself; TCP does: a segment no card took goes again in
--- RETRY_TICKS, one taken and not acknowledged in RTO_TICKS goes again too (go back N), and with no
--- progress for GIVE_UP_TICKS the connection is reset (ETIMEDOUT; a SYN that found no card for
--- UNREACHABLE_TICKS, EHOSTUNREACH, as an ARP that's never answered). A connection opens
--- with SYN, SYN|ACK, ACK and closes with a FIN each way (close, or shutdown: no more to send); a
--- segment for nothing gets RST (connect: ECONNREFUSED). Not modeled: congestion control, TIME_WAIT,
--- urgent data, options. Its header: protocol, ports, flags, sequence, acknowledgement, window.
+-- unreachable), and never tries again itself. Frames between two cards come in the order sent
+-- (each is put in the other card's ring as it's sent), so what a card took arrives, once and in
+-- order: TCP never sends it again, and has no retransmission timer, no reordering and no
+-- duplicates to handle. It tries again only what no card took: a segment refused busy (the other
+-- card's ring full: flow control) goes again in RETRY_TICKS, from where it was, so it keeps its
+-- place; a SYN no card was there to take goes again too, and after UNREACHABLE_TICKS connect fails
+-- (EHOSTUNREACH, as an ARP that's never answered; ETIMEDOUT when the card was there but refused it
+-- as busy all along). Once open, a segment no card was there to take ends the connection at once
+-- (EHOSTUNREACH: the peer's card gone or out of reach; ENETUNREACH: this computer's own gone): the
+-- card's refusal is the news a lost peer is. A peer that stops reading closes its window, and the
+-- sender waits as long as it stays closed (a zero window), with no timer: the peer's window update
+-- when it reads again is a segment as any, tried again if refused, so it can't be lost. A
+-- connection opens with SYN, SYN|ACK, ACK and closes with a FIN each way (close, or shutdown: no
+-- more to send); a segment for nothing gets RST (connect: ECONNREFUSED). Not modeled: congestion
+-- control, keepalive, TIME_WAIT, urgent data, options. Its header: protocol, ports, flags,
+-- sequence, acknowledgement, window.
 --
 -- Interfaces are named as Linux's: eth0 for the first wired card, wlan0 for the first WLAN card.
 -- The ioctl (by its Linux name): SIOCGIFCONF (the interfaces: {name, address, wireless} each). A
@@ -42,10 +51,8 @@ local QUEUE = 64 -- datagrams a UDP socket holds before it drops the next (SO_RC
 local MSS = 2048 -- the most data a TCP segment carries
 local WINDOW = 8192 -- what a TCP connection holds received and unread (its window), and unsent
 local BACKLOG = 8 -- connections waiting to be accepted, unless listen says
-local RTO_TICKS = 20 -- what a card took and isn't acknowledged in this long (a second) is sent again
-local RETRY_TICKS = 2 -- what no card took (busy, out of reach) is tried again this soon
-local GIVE_UP_TICKS = 160 -- no progress in this long (8 seconds): the connection is reset
-local UNREACHABLE_TICKS = 60 -- a SYN no card was there to take for this long: no route to the host (ARP's 3 seconds, as Linux's)
+local RETRY_TICKS = 2 -- a segment the other card refused as busy (its ring full) is tried again this soon: it drains as its kernel reads
+local UNREACHABLE_TICKS = 60 -- a SYN no card took for this long: connect fails (no route to the host: ARP's 3 seconds, as Linux's; a peer not up yet is waited for this long)
 local SEQ_SPACE = 4294967296 -- sequence numbers are 32 bits
 local EPHEMERAL_FIRST, EPHEMERAL_LAST = 32768, 60999 -- the ports given to a socket that sends unbound (Linux's ip_local_port_range)
 local MAX_PORT = 65535
@@ -79,6 +86,8 @@ local conns = {} -- TCP connections, by address/local port/remote port
 local about = {} -- each card asked once, by id: {address, wireless}, or false (a Bluetooth card: no frames)
 local loop = {} -- frames to this computer's own cards, delivered at the next pump: {data, from}
 local nics = {} -- the cards' ids, as frames were taken from them (whose interrupt is news here)
+local resets = {} -- RSTs the other card refused as busy, tried again: {address, frame}, by address/local port/remote port
+local resets_at -- when they're tried again
 local nextport = EPHEMERAL_FIRST
 
 -- The network cards on the bus, as interfaces: {name, id, address, wireless} each, in bus order.
@@ -156,24 +165,18 @@ local function key(address, lport, rport)
   return address .. "/" .. lport .. "/" .. rport
 end
 
--- Arms the connection's timer for 'ticks' on (RTO_TICKS unless said), unless it's due sooner; and
--- the kernel's timer with it.
-local function arm(c, ticks)
-  local at = k.now() + (ticks or RTO_TICKS)
-  if not c.timer or at < c.timer then
-    c.timer = at
-  end
-  if not k.timer or c.timer < k.timer then
-    k.timer = c.timer
+-- Arms the kernel's timer for 'at', unless it's due sooner.
+local function wake(at)
+  if not k.timer or at < k.timer then
+    k.timer = at
   end
 end
 
--- A segment out, carrying what it acknowledges and the room this end has: true, or why no card took it.
-local function segment(c, flags, seq, data)
-  local room = WINDOW - #c.inbuf
-  local frame = string.pack(TCP_HEADER, TCP, c.lport, c.rport, flags, seq % SEQ_SPACE, c.rcv_nxt % SEQ_SPACE, room) .. (data or "")
-  c.advertised = room
-  return transmit(c.raddr, frame)
+-- The connection's segment refused as busy: tried again in RETRY_TICKS (what to send is the
+-- connection's state: what's unsent, an acknowledgement owed, a SYN).
+local function retry(c)
+  c.timer = c.timer or k.now() + RETRY_TICKS
+  wake(c.timer)
 end
 
 -- The connection ends: what waits on it hears (reads end, writes fail), and it's forgotten.
@@ -185,6 +188,41 @@ local function reset(c, errno)
   end
 end
 
+-- A segment out, carrying what it acknowledges and the room this end has: true when the other card
+-- took it. Refused as busy, it's tried again soon; no card there to take it ends the connection
+-- (EHOSTUNREACH, or ENETUNREACH: no card here), but a SYN's, tried again until UNREACHABLE_TICKS.
+local function segment(c, flags, seq, data)
+  local room = WINDOW - #c.inbuf
+  local frame = string.pack(TCP_HEADER, TCP, c.lport, c.rport, flags, seq % SEQ_SPACE, c.rcv_nxt % SEQ_SPACE, room) .. (data or "")
+  local ok, _, errno = transmit(c.raddr, frame)
+  if ok then
+    c.advertised, c.owed = room, false -- (what it acknowledges and its room are the peer's now)
+    return true
+  elseif errno == "ENOBUFS" or c.state == SYN_SENT and errno == "EHOSTUNREACH" then
+    c.unreached = errno == "EHOSTUNREACH"
+    retry(c)
+  else
+    reset(c, errno)
+  end
+  return false
+end
+
+-- An acknowledgement (with this end's room), owed until a card takes one.
+local function acknowledge(c)
+  c.owed = not segment(c, ACK, c.snd_nxt)
+end
+
+-- A segment for no connection, answered RST: tried again while the other card is busy, as any.
+local function refuse(address, frame)
+  local ok, _, errno = transmit(address, frame)
+  if not ok and errno == "ENOBUFS" then
+    local _, lport, rport = string.unpack(TCP_HEADER, frame)
+    resets[key(address, lport, rport)] = {address, frame}
+    resets_at = resets_at or k.now() + RETRY_TICKS
+    wake(resets_at)
+  end
+end
+
 -- Whether everything this end is to send, its FIN too, has been acknowledged and the peer's FIN came:
 -- the connection is over.
 local function finished(c)
@@ -192,8 +230,8 @@ local function finished(c)
 end
 
 -- Sends what the window lets go: unsent data, a segment at most at a time, then the FIN once
--- everything's sent ('probe': one byte past a closed window, so the peer says when it opens).
-local function output(c, probe)
+-- everything's sent. A closed window sends nothing: the peer's update, when it reads, sends the rest.
+local function output(c)
   if c.state ~= ESTABLISHED then
     return
   end
@@ -201,30 +239,18 @@ local function output(c, probe)
     local inflight = c.snd_nxt - c.snd_una
     local unsent = #c.out - inflight
     local room = math.min(c.peerwnd, WINDOW) - inflight
-    if probe and room <= 0 and unsent > 0 then
-      room, probe = 1, false
-    end
     if unsent <= 0 or room <= 0 then
       break
     end
     local n = math.min(unsent, room, MSS)
     if not segment(c, ACK, c.snd_nxt, c.out:sub(inflight + 1, inflight + n)) then
-      arm(c, RETRY_TICKS) -- (no card took it: again soon, from here)
-      return
+      return -- (busy: again soon, from here, so it keeps its place; no card: the connection's over)
     end
     c.snd_nxt = c.snd_nxt + n
-    arm(c)
   end
-  if c.closing and not c.fin_sent and c.snd_nxt - c.snd_una == #c.out then
-    if not segment(c, FIN | ACK, c.snd_nxt) then
-      arm(c, RETRY_TICKS)
-      return
-    end
+  if c.closing and not c.fin_sent and c.snd_nxt - c.snd_una == #c.out and segment(c, FIN | ACK, c.snd_nxt) then
     c.snd_nxt = c.snd_nxt + 1 -- (a FIN takes a sequence number)
     c.fin_sent = true
-    arm(c)
-  elseif #c.out > c.snd_nxt - c.snd_una then
-    arm(c) -- (a closed window: probed when the timer comes)
   end
 end
 
@@ -232,7 +258,7 @@ end
 local function newconn(address, lport, rport, owner)
   local isn = (k.now() * 7919 + lport * 31 + rport) % SEQ_SPACE
   local c = {key = key(address, lport, rport), raddr = address, lport = lport, rport = rport, owner = owner,
-    snd_una = isn, snd_nxt = isn, rcv_nxt = 0, peerwnd = 0, out = "", inbuf = "", progress = k.now()}
+    snd_una = isn, snd_nxt = isn, rcv_nxt = 0, peerwnd = 0, out = "", inbuf = "", since = k.now()}
   conns[c.key] = c
   return c
 end
@@ -252,13 +278,11 @@ local function tcp(data, from)
     elseif flags & SYN ~= 0 and flags & ACK == 0 and listener and listener.listening and #listener.pending < listener.backlog then
       c = newconn(from, dport, sport, nil)
       c.state, c.rcv_nxt, c.peerwnd, c.listener = SYN_RCVD, seq + 1, wnd, listener
-      local took = segment(c, SYN | ACK, c.snd_nxt)
-      c.snd_nxt = c.snd_nxt + 1
-      arm(c, took and RTO_TICKS or RETRY_TICKS)
+      c.snd_nxt = c.snd_nxt + 1 -- (its SYN|ACK's number: sent now, or tried again from snd_una)
+      segment(c, SYN | ACK, c.snd_una)
     else
       -- nothing here for it: refused (or reset), as TCP answers
-      local rst = string.pack(TCP_HEADER, TCP, dport, sport, RST | ACK, ack, (seq + #payload + 1) % SEQ_SPACE, 0)
-      transmit(from, rst)
+      refuse(from, string.pack(TCP_HEADER, TCP, dport, sport, RST | ACK, ack, (seq + #payload + 1) % SEQ_SPACE, 0))
     end
     return
   end
@@ -271,40 +295,36 @@ local function tcp(data, from)
   ack = c.snd_una + ((ack - c.snd_una) % SEQ_SPACE)
   if c.state == SYN_SENT then
     if flags & SYN ~= 0 and flags & ACK ~= 0 and ack == c.snd_nxt then
-      c.state, c.snd_una, c.rcv_nxt, c.peerwnd, c.progress, c.timer = ESTABLISHED, ack, seq + 1, wnd, k.now(), nil
-      segment(c, ACK, c.snd_nxt)
+      c.state, c.snd_una, c.rcv_nxt, c.peerwnd, c.timer = ESTABLISHED, ack, seq + 1, wnd, nil
+      acknowledge(c)
     end
     return
   end
   if c.state == SYN_RCVD then
-    if flags & SYN ~= 0 then
-      segment(c, SYN | ACK, c.snd_nxt - 1) -- (its ACK was lost: again)
-      return
-    elseif flags & ACK ~= 0 and ack == c.snd_nxt then
-      c.state, c.snd_una, c.progress, c.timer = ESTABLISHED, ack, k.now(), nil
-      local listener = c.listener
-      c.listener = nil
-      if listener.listening then
-        listener.pending[#listener.pending + 1] = c
-      else
-        reset(c, "ECONNRESET")
-        return
-      end
-    else
+    if flags & ACK == 0 or ack ~= c.snd_nxt then
       return
     end
+    c.state, c.snd_una, c.timer = ESTABLISHED, ack, nil
+    local listener = c.listener
+    c.listener = nil
+    if not listener.listening then
+      reset(c, "ECONNRESET")
+      return
+    end
+    listener.pending[#listener.pending + 1] = c
   end
   if flags & ACK ~= 0 and ack > c.snd_una and ack <= c.snd_nxt then
     local acked = ack - c.snd_una
     local fin = c.fin_sent and ack == c.snd_nxt and 1 or 0 -- (its FIN's number is acknowledged too)
     c.out = c.out:sub(acked - fin + 1)
-    c.snd_una, c.progress = ack, k.now()
-    c.timer = c.snd_una ~= c.snd_nxt and k.now() + RTO_TICKS or nil
+    c.snd_una = ack
   end
   c.peerwnd = wnd
   local answer = false
   if #payload > 0 then
     answer = true
+    -- (it comes in order and within the room this end gave, from a TCP that keeps to it: a peer
+    -- that doesn't loses what it sent past it)
     if seq == c.rcv_nxt and #c.inbuf + #payload <= WINDOW and not c.fin_rcvd then
       c.inbuf = c.inbuf .. payload
       c.rcv_nxt = c.rcv_nxt + #payload
@@ -314,7 +334,7 @@ local function tcp(data, from)
     c.fin_rcvd, c.rcv_nxt, answer = true, c.rcv_nxt + 1, true
   end
   if answer then
-    segment(c, ACK, c.snd_nxt) -- (every data segment is acknowledged, in order or not)
+    acknowledge(c) -- (every data segment, and a FIN, is acknowledged)
   end
   output(c)
   if finished(c) and c.closed then
@@ -322,33 +342,43 @@ local function tcp(data, from)
   end
 end
 
--- What's due: segments no card took tried again, unacknowledged ones sent again (from the first:
--- go back N), a closed window probed; a connection with no progress for GIVE_UP_TICKS is reset.
+-- What's due: segments the other card refused as busy, tried again (a SYN not taken for
+-- UNREACHABLE_TICKS fails connect), and RSTs refused as busy.
 local function timers()
   local now = k.now()
   local soonest
   for _, c in pairs(conns) do
     if c.timer and c.timer <= now then
       c.timer = nil
-      if c.state == SYN_SENT and c.unreached and now - c.progress > UNREACHABLE_TICKS then
-        reset(c, "EHOSTUNREACH")
-      elseif now - c.progress > GIVE_UP_TICKS then
-        reset(c, "ETIMEDOUT")
+      if c.state == SYN_SENT and now - c.since > UNREACHABLE_TICKS then
+        reset(c, c.unreached and "EHOSTUNREACH" or "ETIMEDOUT")
       elseif c.state == SYN_SENT or c.state == SYN_RCVD then
-        local ok, _, errno = segment(c, c.state == SYN_SENT and SYN or SYN | ACK, c.snd_una)
-        c.unreached = not ok and errno == "EHOSTUNREACH"
-        arm(c, ok and RTO_TICKS or RETRY_TICKS)
+        segment(c, c.state == SYN_SENT and SYN or SYN | ACK, c.snd_una)
       else
-        if c.fin_sent and c.snd_una ~= c.snd_nxt then
-          c.fin_sent = false -- (its FIN is sent again after the data)
+        if c.owed then
+          acknowledge(c)
         end
-        c.snd_nxt = c.snd_una
-        output(c, true)
+        output(c)
       end
     end
     if c.timer and (not soonest or c.timer < soonest) then
       soonest = c.timer
     end
+  end
+  if resets_at and resets_at <= now then
+    resets_at = nil
+    for at, rst in pairs(resets) do
+      local ok, _, errno = transmit(rst[1], rst[2])
+      if ok or errno ~= "ENOBUFS" then
+        resets[at] = nil
+      end
+    end
+    if next(resets) then
+      resets_at = now + RETRY_TICKS
+    end
+  end
+  if resets_at and (not soonest or resets_at < soonest) then
+    soonest = resets_at
   end
   k.timer = soonest
 end
@@ -409,7 +439,7 @@ function k.raised(source)
 end
 
 function k.service()
-  if not next(conns) then
+  if not next(conns) and not next(resets) then
     k.timer = nil -- (nothing left to time)
   else
     for _, nic in ipairs(interfaces()) do
@@ -461,7 +491,7 @@ local function streamfile(socket, c)
       local data = c.inbuf:sub(1, n)
       c.inbuf = c.inbuf:sub(#data + 1)
       if c.state == ESTABLISHED and (c.advertised or 0) < MSS and WINDOW - #c.inbuf >= MSS then
-        segment(c, ACK, c.snd_nxt) -- room again: the peer hears (a window update)
+        acknowledge(c) -- room again: the peer hears (a window update)
       end
       return data
     elseif c.fin_rcvd then
@@ -523,8 +553,8 @@ function net.socket(kind)
     if socket.listening then
       socket.listening = false
       for _, c in ipairs(socket.pending) do
-        segment(c, RST | ACK, c.snd_nxt)
         reset(c)
+        refuse(c.raddr, string.pack(TCP_HEADER, TCP, c.lport, c.rport, RST | ACK, c.snd_nxt % SEQ_SPACE, c.rcv_nxt % SEQ_SPACE, 0))
       end
     end
     local c = socket.conn
@@ -655,7 +685,7 @@ function net.accept(socket, request)
 end
 
 -- connect(address, port): a connection to the socket listening there; it waits until it's open
--- (or refused, or no card reaches the address, or it timed out).
+-- (or refused, or no card took its SYN in time: EHOSTUNREACH, or ETIMEDOUT when one there was busy).
 function net.connect(socket, request, address, port)
   if socket.kind ~= "stream" then
     return fail("EOPNOTSUPP")
@@ -676,14 +706,8 @@ function net.connect(socket, request, address, port)
     c.state = SYN_SENT
     streamfile(socket, c)
     request.c = c
-    local ok, why, errno = segment(c, SYN, c.snd_nxt)
-    c.snd_nxt = c.snd_nxt + 1
-    if errno == "ENETUNREACH" then
-      reset(c, errno)
-      return nil, why, errno
-    end
-    c.unreached = not ok and errno == "EHOSTUNREACH" -- (no card took it: tried again soon; no route after a while)
-    arm(c, ok and RTO_TICKS or RETRY_TICKS)
+    c.snd_nxt = c.snd_nxt + 1 -- (its SYN's number: sent now, or tried again from snd_una)
+    segment(c, SYN, c.snd_una) -- (no card here: closed at once, ENETUNREACH)
   end
   pump()
   if c.state == ESTABLISHED then

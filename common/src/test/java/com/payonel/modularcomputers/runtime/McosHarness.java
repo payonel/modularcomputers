@@ -192,4 +192,11 @@ abstract class McosHarness {
 		}
 	}
 
+	/** A network card beside the test computer's (it and the peer: one world, one block), with its id. */
+	com.payonel.modularcomputers.device.NetworkCard networkCard(Object world, java.util.UUID id) {
+		var card = new com.payonel.modularcomputers.device.NetworkCard(com.payonel.modularcomputers.device.CardKind.TIER2_WLAN);
+		card.idFrom(() -> id);
+		card.place(world, net.minecraft.core.BlockPos.ZERO, 0);
+		return card;
+	}
 }

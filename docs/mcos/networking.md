@@ -75,18 +75,29 @@ sys.shutdown(c)                                      -- no more to send; reading
   The backlog is 8 by default.
 - `sys.accept(fd)`: a new socket, and the peer's address and port. It waits.
 - `sys.connect(fd, address, port)`: waits until the connection is open, refused
-  (`ECONNREFUSED`), unreachable or timed out.
+  (`ECONNREFUSED`), or no card took it for a while: `EHOSTUNREACH` when none was there, `ETIMEDOUT`
+  when the card there stayed busy.
 - `sys.shutdown(fd)`: sends the end of the stream; reading goes on.
 - `sys.read` and `sys.write` work as on any file; a closed peer reads as the end (an empty string),
   and a write to one fails with `EPIPE`.
 
-TCP is TCP's shape, kept small. Segments carry sequence numbers and acknowledgements, and a receiver
-says how much room it has (its *window*, 8192 bytes); a sender never sends more. A segment no card took
-is tried again in a tenth of a second; one taken and not acknowledged goes again in a second (go back
-N). A connection with no progress for eight seconds is reset (`ETIMEDOUT`). A SYN that found no
-card for three seconds fails with `EHOSTUNREACH`, as an ARP that is never answered does. A connection
-opens with SYN, SYN+ACK, ACK, and closes with a FIN each way. A segment for nothing gets RST. There is
-no congestion control or `TIME_WAIT`.
+TCP is TCP's shape, kept small for cards that never lose a frame. Segments carry sequence numbers
+and acknowledgements, and a receiver says how much room it has (its *window*, 8192 bytes); a sender
+never sends more. What a card took arrives, once and in the order it was sent, so TCP never sends
+it again. It tries again only what the other card refused as busy, from where it was, so the
+stream stays in order.
+
+- A peer that stops reading fills its window, and the sender waits for as long as the peer doesn't
+  read: a write blocks, and nothing is reset.
+- A peer whose card is gone, or out of reach, ends the connection at the next segment sent to it:
+  reads and writes fail with `EHOSTUNREACH`, as Linux reports a peer it can't reach. A connection
+  with nothing to send doesn't notice (there is no keepalive), as on Linux.
+- A peer that has no such connection (its computer restarted) answers with RST: `ECONNRESET`.
+- A SYN no card takes is tried again for a while (a peer whose card isn't there yet), then
+  `connect` fails, as an ARP that is never answered does.
+
+A connection opens with SYN, SYN+ACK, ACK, and closes with a FIN each way. A segment for nothing
+gets RST. There is no congestion control or `TIME_WAIT`.
 
 Ports are the kernel's, in the frame's data (a frame starts with IP's protocol number, 17 for UDP
 and 6 for TCP), so any kernel can put its own protocol on a card. The cards know only addresses.

@@ -1652,7 +1652,7 @@ local function idle()
     wake = retryat
   end
   if k.timer and (not wake or k.timer < wake) then
-    wake = k.timer -- (a module's: the network's retransmissions)
+    wake = k.timer -- (a module's: the network's retries)
   end
   local seconds
   if wake then
