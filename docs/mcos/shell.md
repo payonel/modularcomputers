@@ -36,7 +36,7 @@ and globs (`*`, `?`, `[...]`). Commands are joined with `|`, `&&`, `||`, `;`, a 
 The builtins are `cd`, `pwd`, `exit`, `export`, `unset`, `set`, `.`, `source`, `alias`, `unalias`,
 `read`, `type`, `command`, `true`, `false` and `:`.
 
-What isn't there yet: `if`, `for`, `while`, `case`, functions, here-documents and job control. A
+The shell has no `if`, `for`, `while`, `case`, functions, here-documents or job control. A
 line is simple commands joined by the operators above. For logic, write the program in Lua: every
 mcos program is Lua.
 

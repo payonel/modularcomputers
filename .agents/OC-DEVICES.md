@@ -146,7 +146,7 @@ mcos's threads) are on the `openos` branch only.
 - `set(data)`: `set(data)`: takes effect at the next power-on; no size limit (OC's eepromSize), no read-only refusal, no energy cost, no pause (OC's 2 s).
 - `getLabel(): string`: `board.info(address).label`, nil when none (OC "EEPROM").
 - `setLabel(data): string`: `board.setLabel(address, label)`: 32 printable characters at most, refused not cut; nil or "" clears (OC trims to 24, falls back to "EEPROM", answers the label).
-- `getSize(): number`: **missing** (no limit for now; `board.info(address).used` the bytes in use).
+- `getSize(): number`: **missing** (no limit; `board.info(address).used` the bytes in use).
 - `getChecksum(): string`: **missing**.
 - `makeReadonly(checksum): boolean`: **missing** (no read-only EEPROM).
 - `getDataSize()`, `getData()`, `setData(data)`: **missing** as a free store; instead `getBoot()` (`{entries = {{number, disk, path, label}...}, order, next}`) and checked calls: `setBootEntry(number, disk[, path[, label]])` (0-7), `removeBootEntry(number)`, `setBootOrder(numbers)`, `setBootNext([number])`; `setBootCurrent([number])` the device's own, not the NVRAM's.
@@ -262,7 +262,7 @@ mcos's threads) are on the `openos` branch only.
 **Deliberate (AGENTS.md):** ports are the kernel's, in the frame's data (no open/close/isOpen; send and broadcast take no port); a unicast frame is taken or refused at once with why, never retried; a broadcast is best effort (a count); nothing routes between wired and WLAN; Wake-on-LAN matched anywhere, listening while off; a send costs more the farther it reaches (OC's tier ranges 16 and 400).
 
 ### tunnel (LinkedCard.scala)
-**modcomp:** none. The BluetoothCard (device/BluetoothCard.java, block/Bluetooth.java) is the nearest: a link joining two blocks as a cable does, not a message device; a wired card's frames cross Bluetooth links (Ether's cable walk), so a wired card over a link does a tunnel's job. Bluetooth is per `Level` (not across dimensions); a range limit: unclear (none found).
+**modcomp:** none. The BluetoothCard (device/BluetoothCard.java, block/Bluetooth.java) is the nearest: a link joining two blocks as a cable does, not a message device; a wired card's frames cross Bluetooth links (Ether's cable walk), so a wired card over a link does a tunnel's job. Bluetooth is per `Level` (not across dimensions); no range limit.
 **Missing in modcomp:** a paired point-to-point card with a shared channel, across dimensions.
 **Signals:**
 - `modem_message(receiverAddress, sender, 0, 0, data...)`: **missing** (nearest: a wired card's `receive()` over a link).
@@ -279,7 +279,7 @@ mcos's threads) are on the `openos` branch only.
 **API:**
 - `isHttpEnabled()`: **missing** (`request` fails: "the internet is turned off on this server").
 - `request(url[, postData[, headers[, method]]]): handle`: `request(url[, method[, headers[, body]]])`: another order, an integer handle (not an object) passed to the card's methods; soft failures (off, more than 4 open on a card, 64 on the server; OC errors "too many open connections"); GET, or POST with a body.
-- `isTcpEnabled()`, `connect(address[, port])`: **missing** (no raw TCP; PLAN.md: maybe later).
+- `isTcpEnabled()`, `connect(address[, port])`: **missing** (no raw TCP).
 - handle `finishConnect()`: **missing** (`response` false, or failing with why, covers it).
 - handle `response(): code, message, headers`: `response(handle)` → one table `{status, message, headers}`: headers lower-case names to one string (OC's lists); not yet `false` (OC nil); fails with why when the request did.
 - handle `read([n])`: `read(handle[, n])`, answers swapped against OC's: nothing yet `false` (OC `""`), the end `""` (OC nil); both fail with why; modcomp gives the body at any status (OC errors on an error status).
@@ -344,7 +344,7 @@ mcos's threads) are on the `openos` branch only.
 **API:**
 - `getSensitivity(): number`: **missing** (fixed threshold, `MOVED` = 0.1).
 - `setSensitivity(value:number): number`: **missing**.
-**Deliberate (AGENTS.md / PLAN.md):** tier 1 has no settings on purpose (its class doc; PLAN.md "Motion sensor, tier 2 maybe": finer motion, fluids, drops, filters by mob). Line of sight and invisibility: unclear whether left out on purpose.
+**Deliberate (AGENTS.md / PLAN.md):** tier 1 has no settings on purpose (its class doc; PLAN.md "Motion sensor, tier 2 maybe": finer motion, fluids, drops, filters by mob).
 
 ### piston (UpgradePiston.scala: piston and sticky piston upgrades)
 **modcomp:** RoboticPiston (device/RoboticPiston.java), a cabled block (block/RoboticPistonBlock.java, sticky or not); OC's is a robot/drone/tablet upgrade.
@@ -355,7 +355,7 @@ mcos's threads) are on the `openos` branch only.
 - `push([side:number]): boolean`: `push(side)` pulses (out and back by itself); side required, a name (front is opposite its cable), OC's optional number defaulting to front. Fails `false, "cannot push"` (OC's `false, "move failed"`). Costs `PUSH_COST` whether or not it moved; OC pauses a tick.
 - `pull([side:number]): boolean` (sticky only): `retract(side)`, works on a non-sticky too (a sticky one pulls what's in front); fails `false, "not extended"` with no arm out. OC's reaches out and pulls a block in one call (fails `false, "path is obstructed"`).
 - (no OC equivalent) `extend(side)`: the arm stays out until `retract`.
-**Deliberate (AGENTS.md / PLAN.md):** faces are names (`Face`). PLAN.md: the piston should report its arms' changes as events, not yet. No robot or drone piston upgrade (the golem's robotics device is its only actuator): unclear whether planned.
+**Deliberate (AGENTS.md / PLAN.md):** faces are names (`Face`). Its arms' changes aren't reported as events. No robot or drone piston upgrade (the golem's robotics device is its only actuator).
 
 ### modcomp-only (no OC equivalent)
 - AudioSensorCard: `pull()` gives `{sound, x, y, z}`, the sound id the game plays and where, relative to the block.
@@ -369,8 +369,8 @@ mcos's threads) are on the `openos` branch only.
 **Signals:**
 - `inventory_changed(slot)` (common/tileentity/Robot.scala: a main inventory slot filled or emptied): **missing** (no event for its hand or storage changing).
 **API:**
-- `name(): string`: **missing** as a robotics method (unclear whether a program can read the golem's name; `board.setLabel` labels devices).
-- `swing(side[, face[, sneaky]]): boolean, string`: `swing(face)`: `"attacked"`, or `"breaking"` and later `{event="broke", block, kept, dropped}` or `{event="failed", why}`, or false and why. OC blocks for the break and answers true and `entity`/`block`/`fire`, or false and `air`. No `face`/`sneaky`; putting out fire unclear.
+- `name(): string`: **missing** as a robotics method (`board.setLabel` labels devices).
+- `swing(side[, face[, sneaky]]): boolean, string`: `swing(face)`: `"attacked"`, or `"breaking"` and later `{event="broke", block, kept, dropped}` or `{event="failed", why}`, or false and why. OC blocks for the break and answers true and `entity`/`block`/`fire`, or false and `air`. No `face`/`sneaky`.
 - `use(side[, face[, sneaky[, duration]]]): boolean, string`: `use(face)`: `"placed"`/`"used"`, or false and `"nothing happened"`, `"nothing there"`, `"nothing to place against"`. OC answers `block_activated`, `item_placed`, `item_used`, `item_interacted`. No `face`, `sneaky`, `duration` (holding right click).
 - `place(side[, face[, sneaky]]): boolean`: no method of its own: `use(face)` places (`"placed"`); no equivalent of OC's placing in the air.
 - `detect(side): boolean, string`: `scan([face])`: a table (`{kind="air"|"block"|"fluid"|"entity", name, state, hardness, solid, container | amount, source | entities, block}`), one face or all six. OC: blocked and `entity`/`air`/`liquid`/`replaceable`/`passable`/`solid`.
@@ -380,7 +380,7 @@ mcos's threads) are on the `openos` branch only.
 - `inventorySize(): number`: no method; the crafting card has a fixed 25 (1-9 its grid, 10-25 storage) plus the hand.
 - `select([slot]): number`: **missing** (no selected slot: one hand); nearest: the crafting card's `equip(slot)` (a storage slot swapped with the hand).
 - `count([slot]): number`: `held()`'s `count` for the hand; the crafting card's `list()` for its slots.
-- `space([slot]): number`: **missing** (unclear whether `held()`/`list()` give a stack's maximum).
+- `space([slot]): number`: **missing**.
 - `compareTo(otherSlot[, checkNBT]): boolean`: **missing** (compare `list()`/`held()` names).
 - `transferTo(toSlot[, amount]): boolean`: the crafting card's `move(from, to[, count])` (how many went, not a boolean).
 - `tankCount, selectTank, tankLevel, tankSpace, compareFluidTo, transferFluidTo` (TankControl): **missing** (no tanks; buckets through `use`).
@@ -429,7 +429,7 @@ mcos's threads) are on the `openos` branch only.
 - `getInventorySize(side)`: **missing** (`contents(face)` lists filled slots only).
 - `getSlotStackSize`, `getStackInSlot`, `getAllStacks(side)`: RoboticsDevice `contents([face])` (filled slots; no single-slot query, no iterator).
 - `getSlotMaxStackSize`, `compareStacks`, `areStacksEquivalent`, `compareStackToDatabase`, `store(side, slot, db, dbSlot)`: **missing**.
-- `getInventoryName(side)`: **missing** (unclear whether `scan`'s `name`/`container` is meant to cover it).
+- `getInventoryName(side)`: **missing** (`scan` gives a block's `name` and `container` size).
 - `getItemInventorySize`, `dropIntoItemInventory`, `suckFromItemInventory`: **missing** (no item-in-item inventories).
 - Faces: OC side numbers; modcomp the robot's own face names.
 **Deliberate (AGENTS.md / PLAN.md):** faces in the robot's frame; one answer says it all; the crafting card's methods need robotics.
@@ -495,7 +495,7 @@ mcos's threads) are on the `openos` branch only.
 ### mfu (UpgradeMF.scala)
 **modcomp:** BluetoothCard (device/BluetoothCard.java), the nearest in purpose
 **API:**
-- none in OC (a remote adapter bound to a block in range). modcomp's links its computer to a board by id (`getLink`, `setLink`, `getBoard`, `get`, `set`), by hand or by programs: boards, not any block; range or dimension checks unclear (not read).
+- none in OC (a remote adapter bound to a block in range). modcomp's links its computer to a board by id (`getLink`, `setLink`, `getBoard`, `get`, `set`), by hand or by programs: boards, not any block; no range check: a link reaches across its dimension, never into another.
 **Deliberate (AGENTS.md / PLAN.md):** devices join a bus by cable, against the computer, or by Bluetooth.
 
 ### database (UpgradeDatabase.scala)

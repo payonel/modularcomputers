@@ -57,7 +57,7 @@ public final class Terminal implements Device {
 	/**
 	 * How many keys (and report answers) wait, at most (user, 2026-10-13: devices keep their own
 	 * rings). Past it a key is dropped, as a PC's keyboard buffer drops what it has no room for
-	 * (and beeps: no bell here yet); what waits isn't overwritten.
+	 * (a PC's also beeps; this one is silent); what waits isn't overwritten.
 	 */
 	public static final int INPUT_CAPACITY = 256;
 	private final VtDecoder decoder;

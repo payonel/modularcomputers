@@ -27,7 +27,7 @@ For the chip you craft and place, see [EEPROM](/hardware/eeprom/).
 At power-on the CPU loads its program from the EEPROM's fixed slot, as a reset vector, and runs it.
 A CPU that cannot (the chip is empty or its code does not load) panics. The EEPROM's contents are
 plain text, one character a byte, and for the Lua CPU they are Lua code. The mod has no size limit
-for it yet.
+for it.
 
 The chip a computer comes with is a boot manager, as a UEFI board's. It tries the boot entries in
 the chip's NVRAM (below): `BootNext`'s once, then `BootOrder`'s in turn, skipping a disk that isn't

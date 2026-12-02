@@ -23,7 +23,7 @@ same. It never acts on its own: a program drives it.
 | Slots | CPU, EEPROM, 1 disk, a tier 1 screen (its face, optional), 2 cards, its hands; tier 1: a battery, 2 RAM; tier 2: 2 batteries, 4 RAM |
 | Flies | Tier 2, on its thrusters (either tier, held in its own energy field) |
 | Soldered | Its robotics device, on its last expansion lane |
-| Getting one | Creative only, for now |
+| Getting one | Creative only |
 
 </div>
 
@@ -151,8 +151,7 @@ Sheep don't care.
   into the world, in creative too (it leaves your hand). A copy of one that's in the world (creative's
   Ctrl and pick block makes them) can't be placed, and a copied part, a disk say, in another computer
   stays off its bus until the one in the world is gone. Nothing is given a new id.
-- It knows nothing of where it is: a walk is given relative to itself (forward, right, up). A GPS
-  card is planned.
-- A walk under way when its world is saved doesn't go on after a load: it ends then, blocked
-  (`interrupted`), so a program waiting on it hears.
+- It knows nothing of where it is: a walk is given relative to itself (forward, right, up).
+- A walk under way when its world is saved goes on after a load, and ends where it would have;
+  only one that can't go on ends `interrupted` (see [Robotics](/devices/robotics/)).
 - When its chunk unloads its program freezes, as a case's does, and goes on when it loads.

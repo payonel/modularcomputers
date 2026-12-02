@@ -1,8 +1,9 @@
 # Modular Computers: an overview for agents
 
 `CLAUDE.md` imports this file. It describes the code as it is and the decisions behind it, briefly,
-so an agent starts with the right picture. It holds no history (git has it) and no plans
-(`.agents/PLAN.md` has them). The code and its comments are the truth for names, behavior and values;
+so an agent starts with the right picture. It holds no history (git has it), no plans
+(`.agents/PLAN.md` has them) and no open issues: bugs, gaps, pending decisions and unknowns are in
+`.agents/ISSUES.md`, and nowhere else. The code and its comments are the truth for names, behavior and values;
 this file says what things are for and why. Keep it current: a change that alters what's here
 updates it in the same commit.
 
@@ -111,6 +112,9 @@ computers really work.
 - **A mistake leaves a lesson and a test** (the user's rule): a bug fixed gets a test that fails
   without the fix (run it against the old code once to see it fail), and what made the mistake easy
   goes in this file, as a rule or a pitfall, so the next change doesn't make it again.
+- **Open items live in `.agents/ISSUES.md`, and nowhere else:** a bug, a gap, a decision waiting
+  for the user or something to check or measure is added there when found, never noted in another
+  doc or a code comment (those say what is); the commit that resolves one removes it.
 - **Subagents** doing file work in parallel get disjoint scopes and no bulk edits, and each its own
   test class (they share one Gradle build folder: a run's results may be another's; run your own
   tests again once they're done). A subagent's prompt is written before it's launched.
@@ -130,8 +134,8 @@ computers really work.
 - `fabric/`, `neoforge/`: each loader's entry point and test mod; `scripts/`: art, sound, host tools.
 - `docs/`: the manual, a Jekyll site GitHub Pages builds from `master` (the wiki: hardware, devices,
   mcos, tutorials). `docs/programs/` is generated from the man pages by `scripts/docs_programs.py`
-  and never edited by hand. `.agents/`: notes for agents and contributors (the plan, testing,
-  versioning, how to write the manual), kept out of the published site.
+  and never edited by hand. `.agents/`: notes for agents and contributors (the plan, the open
+  issues, testing, versioning, how to write the manual), kept out of the published site.
 
 ## Decisions, and why
 
@@ -261,8 +265,8 @@ blank, and its files leave the world save when the player takes it.
   buffer are in it, so a battery holds a fixed amount and a hungrier computer runs it down sooner
   (a real battery's watt-hours); costs are in ticks of its CPU (`PowerUnits.CPU`).
 - **Power is named in one place** (`PowerUnits.rate`, `amount`): a unit a tick shows as a watt,
-  stored units as watt-hours. Every draw, load and charge shown goes through them (the user may
-  rename the unit).
+  stored units as watt-hours. Every draw, load and charge shown goes through them, so the unit's
+  name is one change.
 - **A device takes data only while a program runs on the board holding it** (keys typed at an off
   computer must not appear at boot).
 - **Memory** is the RAM installed, above a measured baseline, so a stick means the same to a program
@@ -401,7 +405,8 @@ block's middle at a right angle; kept through reboots, shoves, fields; lost only
 and `walkTo`/`flyTo` go to points from it. **Every move ends squared** (the user's, 2026-10-29):
 on a block's middle, whole blocks from its origin (a flight's feet height too; a walk's `up` is a
 whole change of elevation), within `RoboticsDevice.SQUARED` (a 4096th, the game's own grain for an
-entity's moves), else refused, `not an integer: forward 4.4` (where it would end); `walkTo`,
+entity's moves), else refused, `bad_argument` with `expected = "squared"` (the argument that
+wouldn't end squared); `walkTo`,
 `flyTo` and `setPosition` take whole numbers, `walk` and `fly` any (the rest of a stopped move).
 A move faces as it began (it squares its heading up, and gives it back), or ends not `ok` on the
 last middle reached; turns are right angles. **Each command goes from where the last left it**
@@ -629,7 +634,8 @@ the farther it reaches (OC's wirelessCostPerRange); any tier hears any other.
 - **Ports aren't the card's** (OC's modem opened them): they're the kernel's, in the frame's data,
   so any kernel can put its own protocol on a card.
 - **A card never drops a frame:** a unicast frame is taken by the other card or refused at once
-  with why (`busy`: its queue is full or no program takes data there; `unreachable`); the card never
+  with why (`limit {of = "frames"}`: its ring is full or no program takes data there; `network`
+  `unreachable`); the card never
   retries (software's job, as lossless Ethernet's PAUSE leaves it). A broadcast is best effort (how
   many took it). "Taken" is the card's, never the program's (end to end: only programs can say).
 - **Wake-on-LAN** is a device's wake line (PCI's PME#, `Device.wakeLine`), wired whether the
@@ -1004,7 +1010,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 - **Data files under `lua/` that aren't Lua** go under a `share/` folder, mcos's `/home` or its `/etc` (settings,
   sh scripts; `/etc/rc.d`'s services are Lua): `LuaScriptsTest` compiles every other file as Lua.
 - **Textures and sounds** change through their script in `scripts/`, then regenerate.
-- **A decision** goes in this file when it's made; **an idea not built yet** in `.agents/PLAN.md`.
+- **A decision** goes in this file when it's made; **an idea not built yet** in `.agents/PLAN.md`;
+  **an open item** (a bug, a gap, a pending decision, an unknown) in `.agents/ISSUES.md`, and out of
+  it in the commit that resolves it.
 
 ## Pitfalls
 

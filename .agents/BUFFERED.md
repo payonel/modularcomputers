@@ -70,7 +70,7 @@ blocked by its cable), with `call = {args, progress}`; `stopped` likewise (alway
 with its `call`), and `drifted` (a positional command off its spot, with its `drift` and `call`); a walk's step up or drop it can't take, and an elevation it couldn't reach,
 are blocked too (by the step's block, by air, by the block under it or the air over it), their
 counts gone, in the `/dev` text as words,
-`-` for a missing one. The rest of the reasons follow.
+`-` for a missing one. Every other reason has the same shape.
 
 ### Robotics
 
@@ -86,7 +86,7 @@ counts gone, in the `/dev` text as words,
   centering), and `stop` answers its real position, `{forward, right, up, heading}`, in its call
   (it's done at once, so no event: a build decision). The next command goes on from exactly where it
   stopped, on its legs as in the air, its heading the nearest right angle (the user's, 2026-10-29:
-  a stop squares nothing; every move must end squared, within a 4096th, else `not an integer:`, so
+  a stop squares nothing; every move must end squared, within a 4096th, else `bad_argument`, so
   the rest of a stopped move does). Before the code review (2026-10-28) it went on from where the
   stopped command began, so a scan after stopping a walk walked it all the way back; after it, on
   its legs, from the block it was nearest. A command under way at a save goes on after the load,

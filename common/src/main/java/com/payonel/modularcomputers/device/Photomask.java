@@ -7,7 +7,7 @@ import com.payonel.modularcomputers.config.ModConfig;
 
 /**
  * A photomask on the bus (user, 2026-10-12): wired to a running computer, it has power from the
- * bus and prints chips without a battery. It has no methods yet; programs will drive it later.
+ * bus and prints chips without a battery. It has no methods.
  * <p>
  * Its power, all settings read as they're loaded (so a reload reaches one already built): it idles
  * at its draw ({@code power.draw.photomask}: very little, like an idle CPU), and each turn of work

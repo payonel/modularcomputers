@@ -130,7 +130,7 @@ class BoardInfoTest {
 			seen.add(board.invoke("eeprom", "set", "print('hi')").failed());
 			seen.add(board.invoke("eeprom", "get").first());
 			seen.add(board.info("eeprom").orElseThrow().get("used"));
-			seen.add(board.invoke("eeprom", "set", "x".repeat(100_000)).failed()); // no size limit for now
+			seen.add(board.invoke("eeprom", "set", "x".repeat(100_000)).failed()); // no size limit
 			seen.add(board.info("eeprom").orElseThrow().get("used"));
 			com.payonel.modularcomputers.machine.Program.park(board);
 		});

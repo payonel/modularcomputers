@@ -88,7 +88,7 @@ public final class ModComponents {
 		DataComponentType.<UUID>builder().persistent(UUIDUtil.CODEC).networkSynchronized(UUIDUtil.STREAM_CODEC).build());
 
 	/**
-	 * What an EEPROM holds (its image): plain text (no size limit for now), which the
+	 * What an EEPROM holds (its image): plain text (no size limit), which the
 	 * CPU runs as Lua. A new EEPROM comes flashed with the stand-in OS (the item's default); a wiped one holds "".
 	 */
 	public static final DataComponentType<String> EEPROM_IMAGE = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id("eeprom_image"),

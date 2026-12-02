@@ -26,8 +26,8 @@ public final class PowerUnits {
 	/** What an infinite store shows instead of a number. */
 	public static final String INFINITE = "inf";
 
-	// How power is named to players: here only, so it's one change (the user's: watts for now, maybe
-	// not for good). Everything shown goes through rate() and amount().
+	// How power is named to players: here only, so it's one change (the user's). Everything shown
+	// goes through rate() and amount().
 	/** A rate, units a tick: one a tick is a watt. */
 	public static final String RATE_SYMBOL = "W";
 	/** An amount, units: shown in watt-hours. */
