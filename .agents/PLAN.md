@@ -31,11 +31,11 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   tool yet (pictures are made by programs).
 - **Multiblock screens that grow** (user idea, undecided): neighboring screens merging into one
   bigger display.
-- **The gear-box tab, next** (user, 2026-10-20): on every block's GUI, a right-side tab (a gear-box
+- **The gear-box tab** (user, 2026-10-20): on every block's GUI, a right-side tab (a gear-box
   icon) showing the block's device type ("tier 3 case", "tier 1 screen"), its device id (or
   "not assigned"), and a wireframe of the block with a faint render of the world around it, where
-  clicking a side opens or closes its cable port (`CablePorts`, which every cabled block entity is to
-  hold; none does yet).
+  clicking a side opens or closes its cable port (`CablePorts`: the cable walk already honors a
+  `CablePorts.Holder`, but no block entity is one yet).
 - **Bundled redstone, later** (user, 2026-10-20): a face reading one of the 16 colors of a bundled
   input (Ender IO's conduit on NeoForge, or a bundled cable of ours), maybe as a tier 2 redstone
   card. No Fabric mod carries bundled signals on 26.x (RSWires stopped at 1.18.2). (A redstone
@@ -96,56 +96,25 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   - **Maze solving through world scanning:** pathfinding goes direct (the Bug2 kind: round what's in
     its way, back onto its line within the pathfinding range, else blocked) and solves no mazes. With
     scanning upgrades a program could map the world and solve them itself: a user's problem.
-- **The bot golem** (user design, 2026-10-24), next to build: an entity a block in size, an iron
-  golem's look, walking as fast as a player. Its GUI is a case's (CPU, RAM, EEPROM, disk, battery,
-  cards: none soldered) in the golem's own art, and it holds only a tier 1 screen. One slot holds a
-  soldered **robotics device**, `/dev/robotics0`, the only way it moves: it never acts on its own.
-  It walks to targets relative to itself with the game's pathfinder (turn, stop; its interrupt says
-  arrived or blocked), and much more later. It knows nothing of where it is: a GPS card later.
-  Creative only until the assembly; a broken one may spawn in the world's ruins.
-- **The charging pad:** a golem on it charges (little green glowing particles around it while it
-  does); power as other devices': its own battery slot, a buffer, and power over a cable from a bus
-  when there is one. Swapping the golem's battery works too.
-- **The Advanced Robotics Assembly:** builds robots; a 3x3 crafting area and output slots in its
-  GUI; animated (little arms moving little parts, lasers). Its recipes need parts not designed yet.
+- **The Advanced Robotics Assembly:** builds robots (a bot golem is creative only until it's
+  built); a 3x3 crafting area and output slots in its GUI; animated (little arms moving little
+  parts, lasers). Its recipes need parts not designed yet. A broken golem may spawn in the world's
+  ruins.
 - **Drones are golems without legs** (the user's idea): the same machine and robotics device,
   flying instead of walking; maybe more of it soldered (hard-printed).
 
-### The golem's hands, crafting, fields and flight (user design, 2026-10-24), building in stages
+### The golem's hands, what's left (user design, 2026-10-24)
 
-1. **Robotics, no cards** (built): a scan of the six spaces round it at once (air, block, fluid, entity,
-   detailed: a block's state, a fluid's level, a container's size), relative to itself; one item in
-   hand (placed in its GUI): place blocks, use tools (an axe, a pickaxe: breaking takes a player's
-   time), interact (buttons, doors, levers); a container in front: put the hand's items in, take
-   them out. On its legs it presses pressure plates.
-2. **The crafting card** (built), in any computer: storage (a 3x3 crafting grid, the rest storage), its
-   own tab on the right of the computer's GUI (a tab button each card), where a player crafts by
-   hand; its API needs robotics (a case's calls fail, "no robotics": its Shift details say so), and a
-   craft starts after its robot's moves, costing the robot nothing, and is the card's own work (a
-   tick; cards craft side by side, the robot free); the output goes
-   to storage, no room: the craft fails; it picks items up from the world and drops them, moves them to and from the hand and
-   containers. With one in, a tiny chest on its back, partly sunk in its frame.
-   **Still to come: timed recipes** (the user's, 2026-10-28), when a mod's recipe has a time of its
-   own: the card's craft (its own work already, its robot free) lasts that time instead of a tick.
-   Maybe an animation on the chest on its back while one runs. The hint says nothing of what runs
-   side by side (the user's: it only confuses).
-3. **The energy field card** (built) (any computer): suspends a creature or an item in a translucent blue
-   sphere; held, it falls in place and can't act, move, attack or react (a creeper doesn't blow);
-   the field moves, and what it holds with it (lift a player to a higher floor). Never blocks (one
-   day, maybe buttons).
-4. **Legs** (built): robotics' `detachLegs`: without a field the golem falls over and powers off; inside its
-   own field it flies, the field moved by its program, much faster than it walks, its legs left
-   behind; `attachLegs` within a small distance of them: it goes to them and lands. In flight it
-   still runs, crafts and acts, tools too (as a player off the ground: the user's, 2026-10-29),
-   and presses no pressure plates. Power out or off in flight: the torso falls, an object in the world (hit: picked up;
-   right-click: its GUI); torso over legs in a 2x2 grid makes the golem again.
-5. **Mobs** (built): spiders (and skeletons riding them) fear golems; a flying golem scares chickens and
-   cows (sheep don't care).
-6. **A golem that knows north** (the user's, 2026-10-29: it may): `turn` takes `north`, `south`,
-   `east`, `west` (built); still to come, its faces (`scan`, `use`, `swing`, its cards') taking the
-   world's names through `Face` as every other device's do, its relative names its own (`Face`'s
-   left and right are a block's own now, as a robot's). Robots would then be no exception to the
-   Faces rule but for `up` and `down` being relative names too.
+- **Timed recipes on the crafting card** (the user's, 2026-10-28), when a mod's recipe has a time of
+  its own: the card's craft (its own work already, its robot free) lasts that time instead of a tick.
+  Maybe an animation on the chest on its back while one runs. The hint says nothing of what runs
+  side by side (the user's: it only confuses).
+- **The energy field, maybe buttons** one day: a field never blocks.
+- **A golem's faces in the world's names** (the user's, 2026-10-29: it may know north; `turn` takes
+  `north`, `south`, `east`, `west` already): its faces (`scan`, `use`, `swing`, its cards') taking
+  the world's names through `Face` as every other device's do, its relative names its own (`Face`'s
+  left and right are a block's own now, as a robot's). Robots would then be no exception to the
+  Faces rule but for `up` and `down` being relative names too.
 
 ## Getting started in the world
 
@@ -189,9 +158,9 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
 
 ## mcos
 
-- **A `/sys` tree:** a device's attributes as files, one each (sysfs's shape: `cat
-  /sys/class/net/wlan0/strength`), beside the `/dev` file's methods; postponed (user, 2026-10-24).
-  The REPL as a workbench for trying devices without writing a script.
+- **`/sys`, what's left:** a device's live state as files, one each (sysfs's shape: `cat
+  /sys/class/net/wlan0/strength`); today a device's directory has only what it is (type, id, path,
+  label) and its methods. The REPL as a workbench for trying devices without writing a script.
 - **A tty per terminal:** the boot option (`console=`) names one device; a tty, interrupt handler
   and shell per terminal isn't started yet.
 - **Job control:** `jobs`, `fg`, `bg`, ^Z, SIGTTIN. Background jobs share the shell's group and
@@ -203,16 +172,15 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
 - **Networking, later:** a router between wired and wireless networks, raw frames for programs
   (Linux's packet sockets, for a `tcpdump`), a WLAN card's range as a setting (OC's strength, its
   power cost).
-- `/proc`; a filesystem on raw disks; permissions and users; `os.date` (no real-time clock: the time
-  is seconds since boot); a page cache.
+- `/proc`; a filesystem on raw disks; permissions and users; a page cache.
 - **Later, from the user's review of OpenOS (2026-10-19):**
   - `type -a`;
   - `install`, once loot software is worked out;
   - `sides`, with the redstone card's API;
   - profile, `.shrc` and motd;
-  - maybe `label`, `primary`, `resolution`, `address`.
-  - The internet card's commands (`wget`, `pastebin`) will be its device's API.
-- **Not wanted** (user, 2026-10-19): `which` (it's `command -v`), `lshw`, `dmesg`,
+  - maybe `primary`, `resolution`, `address`;
+  - `pastebin`, on the internet card's device API.
+- **Not wanted** (user, 2026-10-19): `which` (it's `command -v`), `lshw`,
   `useradd`/`userdel`, OpenOS's `transforms` and `event`/`keyboard` libraries.
 - **Screens' look, ideas only** (user, 2026-10-24: not wanted now; unsure about scanlines): faint
   scanlines on the CRT tiers, a vignette (the glass darker toward its edges, a curved tube), a
