@@ -28,9 +28,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Gaps
 
-- **The inbox page's C# link goes to LungoLua's repository, not the example.** `docs/os/inbox.md`'s
-  "The same in C#" links to `github.com/payonel/lua/tree/lungolua`; the lua thread is moving the
-  example there (2026-12-05) and will say its path. Then link to it.
 - **A device's own fault through an ioctl is `EINVAL`.** devfs's ioctl (`devfs.lua`, the
   `return nil, why, "EINVAL", failure` after the `limit` check, ~line 860) gives every refusal
   `EINVAL`; Linux reports a device's own failure (`fault`: `io_error`, `internal_error`, `missing`)

@@ -82,8 +82,9 @@ first look after the thaw. Nothing was polled, and nothing was called.
 LungoLua also has a C# port, and the same steps and calls work in a host written in C#: the budget is
 a delegate, Lua's strings are `HostString`s, and a `ConcurrentQueue` filled from another .NET thread
 takes the place of the `ConcurrentLinkedQueue`. That isn't part of the mod (Modular Computers runs
-on Java), so its example lives, and is tested, with LungoLua: see
-[LungoLua's repository](https://github.com/payonel/lua/tree/lungolua).
+on Java), so its example lives, and is tested, with LungoLua:
+[`InboxExample.cs`](https://github.com/payonel/lua/blob/lungolua/csharp/examples/InboxExample.cs)
+and its project, in [`csharp/examples`](https://github.com/payonel/lua/tree/lungolua/csharp/examples).
 
 ## In Modular Computers
 
