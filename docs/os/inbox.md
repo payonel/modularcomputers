@@ -79,31 +79,11 @@ first look after the thaw. Nothing was polled, and nothing was called.
 
 ## The same in C#
 
-**This isn't part of the mod and doesn't work in it:** Modular Computers runs on Java, and the Java
-file above is how it's done. LungoLua also has a C# port, and this is how you'd do the same thing in
-a host written in C#. The steps and the calls are the same, with C# types: the budget is a
-delegate, Lua's strings are `HostString`s, and a `ConcurrentQueue` filled from another .NET thread
-takes the place of the `ConcurrentLinkedQueue`.
-
-```csharp
-{% include InboxExample.cs %}
-```
-
-Its project, beside it:
-
-```xml
-{% include InboxExample.csproj %}
-```
-
-The C# engine is `lungolua.dll`, from GitHub Packages, as LungoLua's jar is: the NuGet package
-`Payonel.LungoLua`, or the Maven package `com.payonel:lungoluacsharp`, a `.tar.gz` holding it. Put it
-beside the two files and run it with the .NET 10 SDK:
-
-```
-dotnet run
-```
-
-It prints what the Java one does, `C#:` in place of `java:`.
+LungoLua also has a C# port, and the same steps and calls work in a host written in C#: the budget is
+a delegate, Lua's strings are `HostString`s, and a `ConcurrentQueue` filled from another .NET thread
+takes the place of the `ConcurrentLinkedQueue`. That isn't part of the mod (Modular Computers runs
+on Java), so its example lives, and is tested, with LungoLua: see
+[LungoLua's repository](https://github.com/payonel/lua/tree/lungolua).
 
 ## In Modular Computers
 

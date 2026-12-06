@@ -50,10 +50,8 @@ computers really work.
 - **The manual's programs are tested:** each `docs/examples/*.lua` runs in a `*ExamplesTest` (one
   class a group of devices, on `McosHarness`: a computer booting mcos, as `McosTest` uses). Its
   Java (`docs/examples/*.java`, the host's inbox page: LungoLua alone, for other hosts) is compiled
-  against LungoLua's jar only and run by `DocsJavaTest`. Its C# (`docs/examples/InboxExample.cs` and
-  its project, the same for a C# host, not the mod's) is built and run by `DocsCsharpTest` against
-  LungoLua's C# port (`lungolua.dll`, its `lungoluacsharp` package), with the .NET 10 SDK: the
-  `dotnet` Gradle property's path, else the `dotnet` on PATH (CI's `setup-dotnet`).
+  against LungoLua's jar only and run by `DocsJavaTest`. The same in C#, LungoLua's C# port, is
+  LungoLua's to keep and test (the user's, 2026-12-05): the page links to it.
 - **Tests bring their own programs** (Java `Program`s, or Lua files on the test disk) and never
   assert on what mcos prints; they check files on the disk and whether the machine runs.
 - **A test's bus is a case's bus** (`TestBus`, in the tests' `machine` package): parts on the

@@ -86,9 +86,8 @@ order: 10                   # place within the section (lower first)
   a world makes runs its examples in a server game test (`*ExamplesGameTest`). A block that is only a fragment (a signature, an ellipsis) has a
   `<!-- lua-fragment -->` line before it. Add a test when you add an example.
 - **Java in pages** (the host's inbox, for other hosts) is included the same way from
-  `docs/examples/*.java`, uses LungoLua alone, and is compiled and run by `DocsJavaTest`. C# beside it
-  (`docs/examples/InboxExample.cs` and its `.csproj`, LungoLua's C# port) says it isn't the mod's,
-  and is built and run by `DocsCsharpTest` against the port's `lungolua.dll`, with the .NET 10 SDK.
+  `docs/examples/*.java`, uses LungoLua alone, and is compiled and run by `DocsJavaTest`. Code for
+  other languages' ports (C#) isn't the manual's: LungoLua keeps and tests it, and a page links to it.
 - **A setting is documented on `settings.md` only** (the user's, 2026-11-18): its key, default, what
   it does and its values, grouped as the file is. Another page says only that a behavior is a server
   setting and links to its group's anchor (`[Settings](/settings/#robot)`), giving no value, as it
