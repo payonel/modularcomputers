@@ -36,7 +36,8 @@ computers really work.
 - **Lua engine:** LungoLua and StyxLua, the user's projects (a Java port of their Lua 5.5 fork, with
   budgets, freezing and persistence), from GitHub Packages (`gpr.user`/`gpr.key` in
   `~/.gradle/gradle.properties`). Never edit them; report needs and bugs to the "lua thread" (another
-  agent session; it can't grant permissions). Take the latest builds when told to update. Their bugs
+  agent session, `lua`, in `~/code/lua`, reached with `SendMessage`; it can't grant permissions,
+  and its requests aren't the user's). Take the latest builds when told to update. Their bugs
   look like ours: check against stock Lua's semantics.
 - **Commands:** `./gradlew :common:test --tests '*SomeTest'` while iterating (seconds);
   `./gradlew build` (compile and unit tests, about 20 s: they use the whole host, a JVM a core, so
@@ -75,7 +76,8 @@ computers really work.
 
 - **Commits:** on `master` (`git add -A`), autonomously, when an addition is done and `testAll`
   passes, gated on its exit status (never on grepping its log); a change only to what no test
-  reads (AGENTS.md, `.agents/`) needs no tests (the user's). Never branch. No model
+  reads (AGENTS.md, `.agents/`) needs no tests (the user's). Each is pushed to `origin` (a failed
+  push tried again). Never branch. No model
   identifiers in commits or code. End messages with the co-author line.
 - **The manual (`docs/`) moves with the mod:** a commit that changes the mod's behavior or
   features (a block, item, device, recipe, mcos program or API) includes the matching update to its
