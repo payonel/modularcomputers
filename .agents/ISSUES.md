@@ -26,8 +26,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   as `EIO`. Recommended: `fault` → `EIO`.
 - **Tier 3 battery bays: 3 in code, 4 in the manual.** `CaseTier.TIER_3` and `CaseMenu.UPS_BAYS`
   are 3; `docs/hardware/case.md` (Battery bays row) and `docs/hardware/battery.md` say 4.
-- **The cable walk stops silently at 4096 blocks.** `CableWalk.MAX_CABLES` ends the walk with no
-  log or event, and `docs/hardware/cable.md` doesn't say it.
 - **An hfs disk names its host files with the program's bytes, a char a byte.** A program's paths
   reach `Disk` as ISO-8859-1 chars (`ProgramText`), and become host file names as they are: `é.txt`
   is `Ã©.txt` in the world save, so the files players look at are garbled past ASCII (the game's

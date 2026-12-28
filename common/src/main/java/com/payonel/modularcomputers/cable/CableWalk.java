@@ -27,7 +27,7 @@ import net.minecraft.core.Direction;
  * a block pushed against a computer is plugged in, as a card in a dock).
  */
 public final class CableWalk {
-	/** Gives up past this many blocks, so a huge network can't stall the server. */
+	/** Gives up past this many blocks, so a huge network can't stall the server (said: {@link World#cut}). */
 	public static final int MAX_CABLES = 4096;
 
 	/** What the walk needs to know about the world. */
@@ -40,6 +40,10 @@ public final class CableWalk {
 		/** The blocks the one at {@code pos} reaches by Bluetooth, and how far each is. */
 		default List<Link> wireless(BlockPos pos) {
 			return List.of();
+		}
+
+		/** The walk gave up at {@link #MAX_CABLES} blocks with more left: what's beyond them isn't found. */
+		default void cut() {
 		}
 	}
 
@@ -107,6 +111,12 @@ public final class CableWalk {
 						queue.add(new Step(link.to(), kind, step.meters() + link.meters(), true, order[0]++));
 					}
 				}
+			}
+		}
+		for (Step left : queue) {
+			if (!settled.contains(left.pos())) {
+				world.cut(); // (blocks left unwalked: what's past them isn't found, and that's said)
+				break;
 			}
 		}
 		return found;

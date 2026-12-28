@@ -31,6 +31,10 @@ a computer is not a switch.
 
 A device is on one computer's bus at a time. The first computer to have it holds it.
 
+A computer follows its cables out to at most 4096 blocks (cables, screens, hubs and devices),
+nearest first. Anything farther along isn't on its bus, and the server's log says the cables reach
+past the limit.
+
 You can also join devices without a cable using a [Bluetooth card](/devices/bluetooth-card/).
 
 ## Crafting

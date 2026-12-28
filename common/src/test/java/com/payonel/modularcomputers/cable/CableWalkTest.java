@@ -20,7 +20,15 @@ class CableWalkTest {
 		links.computeIfAbsent(b, pos -> new java.util.ArrayList<>()).add(new CableWalk.Link(a, meters));
 	}
 
+	/** How many times a walk said it was cut. */
+	private int cuts;
+
 	private final CableWalk.World world = new CableWalk.World() {
+		@Override
+		public void cut() {
+			cuts++;
+		}
+
 		@Override
 		public CableWalk.Kind kind(BlockPos pos) {
 			return blocks.getOrDefault(pos, CableWalk.Kind.NONE);
@@ -171,5 +179,24 @@ class CableWalkTest {
 		link(piston, beyond, 20); // a device doesn't pass it on
 		assertThat(CableWalk.from(world, COMPUTER)).containsExactly(
 			new CableWalk.Found(hub, 2, false), new CableWalk.Found(far, 20, true), new CableWalk.Found(piston, 25, true));
+	}
+
+	/**
+	 * A walk that gives up at its limit with cables left says so (it stopped silently, the devices
+	 * past it simply missing); one that walks everything, even right up to it, doesn't.
+	 */
+	@Test
+	void aWalkCutAtItsLimitSaysSo() {
+		for (int x = 1; x <= CableWalk.MAX_CABLES; x++) {
+			cable(x, 0, 0);
+		}
+		BlockPos far = device(CableWalk.MAX_CABLES + 1, 0, 0, Direction.EAST);
+		assertThat(CableWalk.from(world, COMPUTER)).as("past the limit: not found").noneMatch(found -> found.pos().equals(far));
+		assertThat(cuts).isEqualTo(1);
+		blocks.remove(far);
+		blocks.remove(new BlockPos(CableWalk.MAX_CABLES, 0, 0));
+		cuts = 0;
+		CableWalk.from(world, COMPUTER);
+		assertThat(cuts).as("everything walked").isZero();
 	}
 }

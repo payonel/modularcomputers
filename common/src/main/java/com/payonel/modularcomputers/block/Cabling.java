@@ -68,9 +68,17 @@ public final class Cabling {
 		return false;
 	}
 
-	/** The blocks connected to the one at {@code start}, by cable or Bluetooth, nearest first. Never looks into unloaded chunks. */
+	/** Where a walk was cut at {@link CableWalk#MAX_CABLES} and the log said so: said once, till a walk from there isn't. */
+	private static final java.util.Set<String> CUT = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	/**
+	 * The blocks connected to the one at {@code start}, by cable or Bluetooth, nearest first. Never
+	 * looks into unloaded chunks. A walk cut at {@link CableWalk#MAX_CABLES} is logged, once a place
+	 * till its network's back under it.
+	 */
 	public static List<CableWalk.Found> walk(Level level, BlockPos start) {
-		return CableWalk.from(new CableWalk.World() {
+		boolean[] cut = {false};
+		List<CableWalk.Found> found = CableWalk.from(new CableWalk.World() {
 			@Override
 			public CableWalk.Kind kind(BlockPos pos) {
 				if (!level.isLoaded(pos)) {
@@ -98,6 +106,19 @@ public final class Cabling {
 			public List<CableWalk.Link> wireless(BlockPos pos) {
 				return Bluetooth.links(level, pos);
 			}
+
+			@Override
+			public void cut() {
+				cut[0] = true;
+			}
 		}, start);
+		String place = level.dimension().identifier() + " " + start.toShortString();
+		if (!cut[0]) {
+			CUT.remove(place);
+		} else if (CUT.add(place)) {
+			com.payonel.modularcomputers.ModularComputers.LOGGER.warn("The cables from {} in {} reach past {} blocks: what's beyond them isn't on its bus",
+				start.toShortString(), level.dimension().identifier(), CableWalk.MAX_CABLES);
+		}
+		return found;
 	}
 }
