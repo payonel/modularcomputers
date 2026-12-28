@@ -119,6 +119,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private static final double BEAM_SPARKS_DOWN = 0.15;
 	private static final String HOVERING_SAVED = "hovering";
 	private static final String PATHFINDING_SAVED = "pathfinding";
+	/** Where a field took hold of it, while one holds it (or it's still coming down): a save isn't a let-go. */
+	private static final String FROZEN_AT_SAVED = "frozen_at";
 	/** Whether it holds its plan in the air (off after a way back it couldn't make). */
 	private static final String ORIGINS_SAVED = "origins";
 	private static final com.mojang.serialization.Codec<Origin> ORIGIN_CODEC = com.mojang.serialization.codecs.RecordCodecBuilder.create(origin -> origin.group(
@@ -1986,6 +1988,9 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		output.putBoolean(HOVERING_SAVED, hovering); // (a save isn't a power cut: it hovers on)
 		output.putBoolean(PATHFINDING_SAVED, pathfinding);
 		output.store(ORIGINS_SAVED, ORIGINS_CODEC, Map.copyOf(origins));
+		if (frozen) {
+			output.store(FROZEN_AT_SAVED, Vec3.CODEC, frozenAt); // (the carry so far moves its origin once it's let go, after a load too)
+		}
 		board.save(output, false);
 	}
 
@@ -1998,6 +2003,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		setNoGravity(hovering); // (a walk under way at the save doesn't go on: its steps' hold on gravity neither)
 		origins.clear();
 		input.read(ORIGINS_SAVED, ORIGINS_CODEC).ifPresent(origins::putAll);
+		frozenAt = input.read(FROZEN_AT_SAVED, Vec3.CODEC).orElse(null);
+		frozen = frozenAt != null; // (held at the save: what holds it now is the field's record, let go or not)
 		board.load(input);
 	}
 }

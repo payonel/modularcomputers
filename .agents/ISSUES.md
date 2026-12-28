@@ -109,6 +109,3 @@ None known.
 - **Host I/O on the server thread.** A file's close and the Disk Station's jobs write up to 16 MB
   on the server thread. Measure whether it stalls a tick; if it does, do the I/O off the thread
   while the program waits.
-- **A golem held at a save, and its origin.** `BotGolem.frozenAt` (where a field took it) isn't
-  saved, so after a load it's taken afresh: the carry before the save may not move its origin.
-  Check with a game test (held, carried, saved, loaded, let go; `position` as before).

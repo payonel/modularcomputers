@@ -1250,6 +1250,10 @@ Lessons from mistakes, each with its test:
   back, the way's turn cut through the wall (which hadn't moved), and the walk said `blocked` by
   what its way should have expected. The line and the target are its frame's (carried); a found way
   is dropped and searched again. (`heldMidWayRoundAWallAndLetGoItsWalkGoesOnToItsEnd`)
+- **What a hold remembers outlasts a save:** a golem held in a field kept where the field took it
+  (`frozenAt`) only in memory, so loaded mid-hold it was taken afresh where it lay, the carry before
+  the save never reached its origin, and once let go it read as drifted by it. A state a later
+  event computes from is saved with what holds it. (`heldCarriedAndSavedItsOriginIsCarriedOnceLetGo`)
 - **A block's state isn't the block:** leaves change state as their log goes, crops as they grow;
   what's tied to a block (a golem's breaking) compares the block, not its state.
   (`aBlockWhoseStateChangesWhileItsBrokenStillBreaks`)

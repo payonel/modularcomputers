@@ -424,8 +424,8 @@ position is its origin's frame, never the world's).
   origin again.
 - **Where its last command left it** is what its next command goes from; `position` gives it. A
   shove moves it away for a while (`get`'s `drift`), never that.
-- **It lasts**: through reboots, power cuts and shoves. A field's carry takes its origin with it
-  ([held in a field](#held-in-a-field)). It's lost when the golem is picked up (its item keeps no
+- **It lasts**: through reboots, power cuts, shoves and saves. A field's carry takes its origin with it
+  ([held in a field](#held-in-a-field)), all of it, a save while it's held too. It's lost when the golem is picked up (its item keeps no
   position): set down again, it has a new origin there.
 - **Its heading is always a right angle** from the origin's: a move begins by squaring it up, and
   ends by giving it back. A walk never turns: it strafes, even round things with pathfinding.

@@ -544,7 +544,7 @@ public class GolemFlightGameTest {
 		BlockPos[] from = {null};
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
-				before[0] = golem.robotics().position(args()).first();
+				before[0] = live(golem);
 				from[0] = golem.blockPosition();
 				helper.assertTrue(!field(golem).capture(args(FieldCard.SELF)).failed(), "it holds itself");
 				field(golem).move(args(2.0, 0.0, LIFT)); // (forward two, and up: its field carries it)
@@ -682,6 +682,50 @@ public class GolemFlightGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().anyMatch(e -> e instanceof java.util.Map<?, ?> m && "swing".equals(m.get("event")) && Boolean.TRUE.equals(m.get("ok"))),
 				"let go, its break went on: " + events))
 			.thenExecute(() -> helper.assertBlockPresent(Blocks.AIR, FRONT))
+			.thenSucceed();
+	}
+
+	/** Where it really is from its origin (get's position: live), its heading left out. */
+	@SuppressWarnings("unchecked")
+	private static java.util.Map<String, Object> live(BotGolem golem) {
+		var position = new java.util.HashMap<>((java.util.Map<String, Object>) ((java.util.Map<String, Object>) golem.robotics().get(args()).first()).get("position"));
+		position.remove("heading");
+		return position;
+	}
+
+	/**
+	 * Held in its own field, carried, saved and loaded, and let go: the carry before the save moves its
+	 * origin as one after it would (where the field took it is kept with it), so where it really is
+	 * from its origin (get's, live) reads as before the carry: no drift. (Its program, a test's, isn't saved: loaded, it aborts, and its field lets go.)
+	 */
+	@GameTest(maxTicks = 200)
+	public void heldCarriedAndSavedItsOriginIsCarriedOnceLetGo(GameTestHelper helper) {
+		BotGolem golem = golem(helper, true);
+		BotGolem[] loaded = new BotGolem[1];
+		Object[] before = new Object[1];
+		net.minecraft.world.phys.Vec3[] was = new net.minecraft.world.phys.Vec3[1];
+		helper.startSequence()
+			.thenExecuteAfter(3, () -> {
+				before[0] = live(golem);
+				was[0] = golem.position();
+				helper.assertTrue(!field(golem).capture(args(FieldCard.SELF)).failed(), "held");
+			})
+			.thenExecuteAfter(3, () -> helper.assertTrue(!field(golem).move(args(2.0)).failed(), "carried 2 forward"))
+			.thenExecuteAfter(15, () -> {
+				helper.assertTrue(golem.position().subtract(was[0]).horizontalDistance() > 1.9, "carried: from " + was[0] + " to " + golem.position()
+					+ ", held " + com.payonel.modularcomputers.entity.EnergyField.held(golem) + ", the field's " + field(golem).pull(args()).first());
+				var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING,
+					helper.getLevel().registryAccess());
+				golem.saveWithoutId(output);
+				golem.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK); // (its chunk unloaded)
+				loaded[0] = (BotGolem) golem.getType().create(helper.getLevel(), net.minecraft.world.entity.EntitySpawnReason.LOAD);
+				loaded[0].load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,
+					helper.getLevel().registryAccess(), output.buildResult()));
+				helper.getLevel().addFreshEntity(loaded[0]); // (and loaded again)
+			})
+			.thenWaitUntil(() -> helper.assertTrue(!com.payonel.modularcomputers.entity.EnergyField.held(loaded[0]) && loaded[0].onGround(), "let go and down"))
+			.thenExecuteAfter(2, () -> same(helper, live(loaded[0]), before[0], "where it really is from its origin, as before the carry: no drift (it's "
+				+ loaded[0].position().subtract(was[0]) + " from where it was)"))
 			.thenSucceed();
 	}
 
