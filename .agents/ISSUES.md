@@ -7,11 +7,7 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **A save test fails now and then under `testAll`'s load.**
-  `LuaRunnerTest.aSaveCarriesOutNoCallsSoTheDevicesAndTheProgramAgree`: "the save made no call",
-  the counter at 1. It passes alone and with its class. Nothing in it serves the server queue, so
-  something made a call (answered off the server thread? `queuedCalls` counting another call?). Make
-  that state on purpose in a test, then fix: a save that moves data would be a real bug.
+None known.
 
 ## Gaps
 
