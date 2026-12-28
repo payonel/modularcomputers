@@ -397,31 +397,10 @@ local function reap(p)
   end
 end
 
--- A process ends: everything it held is let go (its files closed, as Linux's exit_files: data it
--- wrote reaches the disk), its children go to the kernel, and it waits as a zombie for its parent.
-local function exit(p, how, value)
-  if p.zombie then
-    return
-  end
-  p = rawget(p, "proc") or p -- (a thread's exit is its process's)
-  if p.zombie then
-    return
-  end
-  for _, t in ipairs(p.threads or {}) do
-    endthread(t, table.pack(false, "killed")) -- (its threads end with it)
-  end
-  p.threads = {}
-  if p.co then
-    board.removestop(p.co)
-    if not isfrozen(p.co) and coroutine.status(p.co) == "suspended" then
-      coroutine.close(p.co)
-    end
-    p.co = nil -- dropped where it stopped: none of its code runs (SIGKILL)
-  end
-  for fd, description in pairs(p.fds) do
-    release(description)
-    p.fds[fd] = nil
-  end
+-- A process's end, once its files are closed: its children go to the kernel, and it waits as a
+-- zombie for its parent.
+local function finish(p, how, value)
+  p.closing = nil
   if p.tty and p.tty.session == p.pid then
     p.tty.session = nil -- its session's over: the tty is free for another
   end
@@ -440,6 +419,76 @@ local function exit(p, how, value)
       respawn() -- (after the boot's script: init's first start)
     end
   end
+end
+
+-- An ending process's files whose last close waits (a last line for a busy device, devfs's
+-- flush): each asked again, and closed once sent; once none are left, the process finishes. With
+-- 'drop' (SIGKILL, a poweroff) they're closed at once, what they held unsent dropped. True when
+-- any closed.
+local function closing(p, drop)
+  local left, closed = {}, false
+  for _, pending in ipairs(p.closing) do
+    local ok = k.BLOCK
+    if not drop then
+      k.request = pending.request -- (what a flush that blocks keeps, as a syscall's: devfs's commands)
+      ok = pending.description:flush()
+      k.request = nil
+    end
+    if ok == k.BLOCK and not drop then
+      left[#left + 1] = pending
+    else
+      release(pending.description)
+      closed = true
+    end
+  end
+  p.closing = left
+  if #left == 0 then
+    finish(p, p.ending[1], p.ending[2])
+  end
+  return closed
+end
+
+-- A process ends: everything it held is let go (its files closed, as Linux's exit_files: data it
+-- wrote reaches the disk; a file's last close sends what it holds unsent first, as filp_close
+-- flushes, so a process whose last line waits for a busy device ends once it's sent, as Linux's
+-- waits in exit for a tty to drain; SIGKILL doesn't wait), then it finishes.
+local function exit(p, how, value)
+  if p.zombie then
+    return
+  end
+  p = rawget(p, "proc") or p -- (a thread's exit is its process's)
+  if p.zombie then
+    return
+  end
+  if p.closing then
+    if how == "killed" and value == "SIGKILL" then
+      p.ending = {how, value}
+      closing(p, true) -- (killed while its last lines waited: they go)
+    end
+    return
+  end
+  for _, t in ipairs(p.threads or {}) do
+    endthread(t, table.pack(false, "killed")) -- (its threads end with it)
+  end
+  p.threads = {}
+  if p.co then
+    board.removestop(p.co)
+    if not isfrozen(p.co) and coroutine.status(p.co) == "suspended" then
+      coroutine.close(p.co)
+    end
+    p.co = nil -- dropped where it stopped: none of its code runs (SIGKILL)
+  end
+  p.closing, p.ending = {}, {how, value}
+  local drop = how == "killed" and value == "SIGKILL"
+  for fd, description in pairs(p.fds) do
+    p.fds[fd] = nil
+    if description.refs == 1 and description.flush and not drop then
+      p.closing[#p.closing + 1] = {description = description, request = {"close"}}
+    else
+      release(description)
+    end
+  end
+  closing(p, drop)
 end
 
 -- Delivers a signal: ignored, caught (the process's handler runs when its syscall returns; a
@@ -1244,7 +1293,7 @@ function syscalls.processes()
     local q = processes[pid]
     list[#list + 1] = {
       pid = q.pid, ppid = q.ppid, pgid = q.pgid, path = q.path, argv = copy(q.argv),
-      state = q.zombie and "zombie" or q.blocked and "sleeping" or "running",
+      state = q.zombie and "zombie" or (q.blocked or q.closing) and "sleeping" or "running",
       threads = 1 + #(q.threads or {}),
     }
   end
@@ -1709,7 +1758,15 @@ while true do
   local progressed = false
   for _, pid in ipairs(copy(order)) do
     local p = processes[pid]
-    if p and not p.zombie then
+    if p and not p.zombie and p.closing then
+      if p.killed == "SIGKILL" then
+        exit(p, "killed", "SIGKILL") -- (its last lines dropped; no other signal stops an exit)
+        progressed = true
+      elseif closing(p) or k.delivered then -- (its last lines asked again: what they wait for may have come)
+        k.delivered = false
+        progressed = true
+      end
+    elseif p and not p.zombie then
       for _, t in ipairs(tasks(p)) do
         if not p.killed and not p.zombie and t.co and not rawget(t, "ended") then
           if t.blocked then

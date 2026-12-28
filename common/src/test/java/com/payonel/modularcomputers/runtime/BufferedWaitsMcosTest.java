@@ -276,6 +276,36 @@ class BufferedWaitsMcosTest extends McosHarness {
 		assertThat(asked).containsExactly("walk 2", "turn 90");
 	}
 
+	/**
+	 * A last line with no end, written to a busy robot by a process that ends without closing its
+	 * file, goes as it ends (its files closed as close does, Linux's filp_close flushing them), and
+	 * the process ends only once it's gone: however it ends (its end, os.exit, an error), its exit
+	 * status as it was. Its exit released the descriptor straight to the file's close, which
+	 * dropped the line the busy robot refused.
+	 */
+	@Test
+	void aLastLineAProcessLeavesForABusyRobotGoesAsItEnds() {
+		file("ends.lua", """
+			local sys = require("sys")
+			local fd = assert(sys.open("/dev/robotics0", "w"))
+			assert(sys.write(fd, "walk 2\\nturn " .. arg[1]))
+			if arg[2] == "exit" then
+			  os.exit(3)
+			elseif arg[2] == "error" then
+			  error("ends here")
+			end
+			""");
+		boot();
+		type("lua /ends.lua right; echo $? > /st1; lua /ends.lua left exit; echo $? > /st2; "
+			+ "lua /ends.lua around error 2> /dev/null; echo $? > /st3; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(asked).as("each last line went, each after its walk")
+			.containsExactly("walk 2", "turn 90", "walk 2", "turn -90", "walk 2", "turn 180");
+		assertThat(read(root().resolve("st1"))).isEqualTo("0\n");
+		assertThat(read(root().resolve("st2"))).isEqualTo("3\n");
+		assertThat(read(root().resolve("st3"))).isEqualTo("1\n");
+	}
+
 	/** A write that waited and never came back (its thread killed) leaves nothing behind: the next write on the file is its own. */
 	@Test
 	void aWriteThatNeverCameBackLeavesNoLinesForTheNext() {

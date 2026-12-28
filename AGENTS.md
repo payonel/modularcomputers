@@ -1168,7 +1168,11 @@ Lessons from mistakes, each with its test:
   it to be going down. (`itTakesFromAChestAndPutsBack`)
 - **A close that must send can't block after its descriptor's gone:** a last line to a busy device
   was lost, its close's retry finding no descriptor (EBADF). A file's `flush` runs first, waiting
-  with the descriptor still open. (`aClosesLastLineWaitsForABusyRobotAndGoes`)
+  with the descriptor still open. (`aClosesLastLineWaitsForABusyRobotAndGoes`) And every way a
+  file is closed goes through it: a process's exit released its descriptors straight to the file's
+  close, which dropped the line a busy device refused. An ending process sends its files' last
+  lines first, as Linux's exit flushes them, and is a zombie once they've gone (SIGKILL drops
+  them). (`aLastLineAProcessLeavesForABusyRobotGoesAsItEnds`)
 - **A golem resting on its own legs is on the ground:** `fly()` takes off where it stands, its torso
   on its legs (solid), so `onGround()` stayed true and a hovering golem took no shove. Whether it
   stands asks `standing()` (on the ground, thrusters off). (`shovedInTheAirItSaysSoAndStaysWhereItWasPut`)

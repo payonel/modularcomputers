@@ -7,9 +7,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **A process's unended last line to a busy device is lost when it exits.** `sys.close` waits for
-  it (devfs's `flush`, `aClosesLastLineWaitsForABusyRobotAndGoes`), but `exit` (init.lua) releases
-  the descriptor straight to `vfs.close`, whose devfs `close` gets `k.BLOCK` from `set` and drops it.
 - **A save test fails now and then under `testAll`'s load.**
   `LuaRunnerTest.aSaveCarriesOutNoCallsSoTheDevicesAndTheProgramAgree`: "the save made no call",
   the counter at 1. It passes alone and with its class. Nothing in it serves the server queue, so

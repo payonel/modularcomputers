@@ -50,7 +50,8 @@ a crafting card, a field card, a redstone card, a robotic piston) makes an ioctl
 wait, the calling thread only, until the device takes it: so commands given in a row happen in
 order. A `stop` of the device (a line `stop` too) ends those waits, `ECANCELED`, and a device gone
 ends them, `ENODEV`. A last line written with no end goes as the file closes: its close waits for a
-busy device as a write would (a process ending drops it). Its `sync` ioctl waits until its queue is
+busy device as a write would, and so does a process ending with the file still open: it ends once
+the line has gone, as Linux's exit closes its files (a `kill -9` drops it). Its `sync` ioctl waits until its queue is
 empty, nothing pending, as OSS's `SNDCTL_DSP_SYNC` waits for a sound card's: `true`, taking none of
 its events (they say how its commands went).
 
