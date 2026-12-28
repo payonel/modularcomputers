@@ -201,7 +201,7 @@ final class GolemHands {
 		item.put("count", stack.getCount());
 		item.put("damage", stack.isDamageableItem() ? stack.getDamageValue() : 0); // (always there, the user's: 0 for an item that doesn't wear)
 		item.put("maxDamage", stack.isDamageableItem() ? stack.getMaxDamage() : 0);
-		item.put("label", stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) ? stack.getHoverName().getString() : "");
+		item.put("label", stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) ? com.payonel.modularcomputers.runtime.ProgramText.bytes(stack.getHoverName().getString()) : ""); // (as the program's UTF-8)
 		return item;
 	}
 

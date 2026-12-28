@@ -31,8 +31,11 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   take any code point.
 - **The cable walk stops silently at 4096 blocks.** `CableWalk.MAX_CABLES` ends the walk with no
   log or event, and `docs/hardware/cable.md` doesn't say it.
-- **Labels count UTF-16 units.** `Label.MAX = 32` is checked with `label.length()`, not code points;
-  `Label.invalid` has two stacked javadoc comments.
+- **An hfs disk names its host files with the program's bytes, a char a byte.** A program's paths
+  reach `Disk` as ISO-8859-1 chars (`ProgramText`), and become host file names as they are: `é.txt`
+  is `Ã©.txt` in the world save, so the files players look at are garbled past ASCII (the game's
+  own view agrees with itself). Decoding paths as UTF-8 (`ProgramText.text`) touches every path
+  method and `list`/`stat`'s names going back; links' targets too.
 - **A shove that only turns the robot says no heading.** Off its spot by heading alone
   (`BotGolem.offPlan`'s `turned`), its `drift` is `{forward = 0, right = 0, up = 0}`: `drift` has
   no heading, so a `shove` notice or a `drifted` end can't say what moved.

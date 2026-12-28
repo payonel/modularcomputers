@@ -23,6 +23,28 @@ class OperatorCardTest {
 	}
 
 	/**
+	 * A command is the program's UTF-8, run as the game's text, and what the game said comes back
+	 * as UTF-8: they went across a byte a char, so {@code say é} said {@code Ã©}, and a message
+	 * beyond Latin-1 came back as question marks.
+	 */
+	@Test
+	void aCommandAndWhatTheGameSaidAreTheProgramsUtf8() {
+		OperatorCard card = new OperatorCard();
+		card.accepting(true); // (a program running: its log keeps what it runs)
+		String[] ran = {null};
+		card.runWith(command -> {
+			ran[0] = command;
+			return new OperatorCard.Outcome(1, 1, "[Operator Card] héllo ☃\n", "");
+		});
+		String said = com.payonel.modularcomputers.runtime.ProgramText.bytes("say héllo ☃");
+		Object answer = card.command(args(said)).first();
+		assertThat(ran[0]).isEqualTo("say héllo ☃");
+		assertThat(((Map<?, ?>) answer).get("message")).isEqualTo(com.payonel.modularcomputers.runtime.ProgramText.bytes("[Operator Card] héllo ☃\n"));
+		assertThat(((Map<?, ?>) card.pull(args()).first()).get("command")).as("its log too").isEqualTo(said);
+		assertThat(card.command(args("say Ã(")).failure().table()).as("not UTF-8").containsEntry("expected", "printable");
+	}
+
+	/**
 	 * A card in no world (a client's copy, a test's) can't run a command at all: the host's bug, an
 	 * internal error, never an answer dressed as the game's ("not in a world" was).
 	 */

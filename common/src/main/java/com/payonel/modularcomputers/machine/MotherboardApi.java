@@ -99,7 +99,7 @@ final class MotherboardApi implements Board {
 				info.put("address", at);
 				info.put("id", bus.id(at) != null ? bus.id(at) : NONE);
 				info.put("type", real.type().name().toLowerCase(Locale.ROOT));
-				info.put("label", real.label() != null ? real.label() : NONE);
+				info.put("label", real.label() != null ? com.payonel.modularcomputers.runtime.ProgramText.bytes(real.label()) : NONE);
 				info.putAll(real.info());
 			} else {
 				info.put("address", address); // a virtual device: its name is all it has
@@ -202,8 +202,8 @@ final class MotherboardApi implements Board {
 		if (found.isEmpty() || !(found.get() instanceof Device device)) {
 			return Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("device", address));
 		}
-		String text = label == null || label.isEmpty() ? null : label;
-		com.payonel.modularcomputers.runtime.Failure invalid = text == null ? null : com.payonel.modularcomputers.bus.Label.invalid(text, 2); // (setLabel's second)
+		String text = label == null || label.isEmpty() ? null : com.payonel.modularcomputers.runtime.ProgramText.text(label); // (kept as text: shown in its item's details)
+		com.payonel.modularcomputers.runtime.Failure invalid = label == null || label.isEmpty() ? null : com.payonel.modularcomputers.bus.Label.invalid(text, label, 2); // (setLabel's second)
 		if (invalid != null) {
 			return Result.fail(invalid);
 		}

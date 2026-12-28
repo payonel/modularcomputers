@@ -379,6 +379,25 @@ class McosTest extends McosHarness {
 		assertThat(root().resolve("etc/profile")).as("the rest written").exists();
 	}
 
+	/**
+	 * A label is text: the program's UTF-8 decoded on its item (shown in its details), given back as
+	 * the same bytes, and at most 32 characters, however many bytes each takes. It was kept as the
+	 * program's bytes, so 32 meant bytes (8 emoji) and its item showed them garbled.
+	 */
+	@Test
+	void aLabelIsTextOnItsHomeAndItsLimitIsInCharacters() {
+		String[] home = {null};
+		dataDisk();
+		((Disk) devices.get("sata:1")).labelIn(new com.payonel.modularcomputers.bus.Label(() -> home[0], label -> home[0] = label));
+		String floppies = "💾".repeat(com.payonel.modularcomputers.bus.Label.MAX);
+		boot();
+		type(com.payonel.modularcomputers.runtime.ProgramText.bytes("label storage1 " + floppies + "; echo $? > /st; label /dev/storage1 > /l; touch /done\r"));
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("st"))).as("32 characters: 128 bytes").isEqualTo("0\n");
+		assertThat(home[0]).as("on its item, as text").isEqualTo(floppies);
+		assertThat(read(root().resolve("l"))).as("read back as its UTF-8").isEqualTo(floppies + "\n");
+	}
+
 	@Test
 	void labelSetsADevicesLabelOnItsHomeAndShowsIt() {
 		String[] home = {null};

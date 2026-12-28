@@ -149,7 +149,7 @@ public final class Eeprom implements Device {
 			each.put("number", (long) number);
 			each.put("disk", entry.disk());
 			each.put("path", entry.path());
-			each.put("label", entry.label());
+			each.put("label", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.label())); // (kept as text)
 			entries.add(each);
 		});
 		Map<String, Object> boot = new LinkedHashMap<>();

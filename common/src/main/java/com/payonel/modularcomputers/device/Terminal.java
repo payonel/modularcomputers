@@ -343,7 +343,7 @@ public final class Terminal implements Device {
 
 	/** Text as the bytes a program reads (UTF-8, a char a byte: what the line carries). */
 	public static String utf8(String text) {
-		return new String(text.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.ISO_8859_1);
+		return com.payonel.modularcomputers.runtime.ProgramText.bytes(text);
 	}
 
 	/** The most a paste takes, in characters (the rest is dropped, as a terminal's paste buffer has a size). */

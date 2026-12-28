@@ -118,7 +118,7 @@ public final class DiskStation implements Device {
 				about.put("mode", disk.getMode(none()).first());
 				about.put("used", disk.getUsed(none()).first());
 				about.put("capacity", disk.getCapacity(none()).first());
-				about.put("label", disk.label() != null ? disk.label() : ""); // (always there: "" for none)
+				about.put("label", disk.label() != null ? com.payonel.modularcomputers.runtime.ProgramText.bytes(disk.label()) : ""); // (always there: "" for none; text, as the program's UTF-8)
 				state.put(which, about);
 			}
 		}

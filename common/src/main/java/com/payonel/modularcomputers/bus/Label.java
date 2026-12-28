@@ -8,7 +8,7 @@ import java.util.function.Supplier;
  * changed, written there: programs relabel a device through it, as OC's {@code setLabel} did.
  */
 public record Label(Supplier<String> read, Consumer<String> write) {
-	/** The longest label: a disk label's, roughly (ext2's is 16, FAT's 11; a little more room). */
+	/** The longest label, in characters (code points): a disk label's, roughly (ext2's is 16, FAT's 11; a little more room). */
 	public static final int MAX = 32;
 	/** No label, and none to give: a device with no item to keep one on. */
 	public static final Label NONE = new Label(() -> null, null);
@@ -26,14 +26,24 @@ public record Label(Supplier<String> read, Consumer<String> write) {
 		return true;
 	}
 
-	/** Why {@code label} can't be one (too long, or not printable), or null. */
-	/** Why {@code label} can't be one (its call's {@code argument}), or null. */
-	public static com.payonel.modularcomputers.runtime.Failure invalid(String label, int argument) {
-		if (label.length() > MAX) {
+	/**
+	 * Why {@code label}, text (a program's, decoded from its UTF-8: {@link
+	 * com.payonel.modularcomputers.runtime.ProgramText#text}; null when it wasn't UTF-8), can't be
+	 * one (its call's {@code argument}, {@code given} the program's bytes), or null: not UTF-8, too
+	 * long (more than {@link #MAX} characters, each code point one: an emoji counts once), or not
+	 * printable (a control character, C0 or C1).
+	 */
+	public static com.payonel.modularcomputers.runtime.Failure invalid(String label, String given, int argument) {
+		if (label == null || !label.codePoints().allMatch(Label::printable)) {
+			return com.payonel.modularcomputers.runtime.Failure.badArgument(argument, given, "printable");
+		} else if (label.codePointCount(0, label.length()) > MAX) {
 			return com.payonel.modularcomputers.runtime.Failure.limit("label", MAX);
-		} else if (!label.codePoints().allMatch(c -> c >= ' ' && c != 0x7F)) {
-			return com.payonel.modularcomputers.runtime.Failure.badArgument(argument, label, "printable");
 		}
 		return null;
+	}
+
+	/** A character a label can hold: none of the controls (C0, DEL, C1). */
+	private static boolean printable(int c) {
+		return c >= ' ' && (c < 0x7F || c > 0x9F);
 	}
 }

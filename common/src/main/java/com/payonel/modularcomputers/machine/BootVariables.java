@@ -79,14 +79,15 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 		if (why == null) {
 			why = pathInvalid(path == null ? DEFAULT_PATH : path);
 		}
+		String text = label == null ? null : com.payonel.modularcomputers.runtime.ProgramText.text(label); // (kept as text)
 		if (why == null && label != null) {
-			why = Label.invalid(label, 4); // (setBootEntry's fourth)
+			why = Label.invalid(text, label, 4); // (setBootEntry's fourth)
 		}
 		if (why != null) {
 			throw new Invalid(why);
 		}
 		Map<Integer, Entry> now = new TreeMap<>(entries);
-		now.put(at, new Entry(disk, path == null ? DEFAULT_PATH : path, label == null ? "" : label));
+		now.put(at, new Entry(disk, path == null ? DEFAULT_PATH : path, text == null ? "" : text));
 		return new BootVariables(now, order, next, restoreOnPowerLoss);
 	}
 

@@ -74,7 +74,8 @@ local ok, answer = board.invoke(card, "command", "time set day")
 | `key` | its last message's translation key (`commands.time.set.absolute`, `argument.item.id.invalid`), the same in every language the server speaks; `""` when it said nothing, or nothing translatable |
 
 A command that didn't work still answers, with `successes = 0`: only an empty command fails the
-call, with `bad_argument` (`expected = "command"`).
+call, with `bad_argument` (`expected = "command"`), or one that isn't UTF-8 (`expected =
+"printable"`). A command is text, as a program writes it, in UTF-8, and so is what the game says.
 
 ### get() → {successes, result, message, key} or nil
 

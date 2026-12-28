@@ -50,9 +50,14 @@ public final class OperatorCard extends Card {
 		this.runner = runner;
 	}
 
-	@Method(doc = "command(text): runs a server command (a leading / allowed) at the card's block, as a command block does; returns what Minecraft gave of it, {successes (how many of its runs succeeded: 0, it didn't), result (its last run's value), message (what it said), key (its last message's translation key, \"\" for none)}, or false and why: bad_argument (an empty command)")
+	@Method(doc = "command(text): runs a server command (a leading / allowed) at the card's block, as a command block does; returns what Minecraft gave of it, {successes (how many of its runs succeeded: 0, it didn't), result (its last run's value), message (what it said), key (its last message's translation key, \"\" for none)}, or false and why: bad_argument (an empty command, or not UTF-8)")
 	public Result command(Arguments args) {
-		String text = args.checkString(0).strip();
+		String given = args.checkString(0);
+		String text = com.payonel.modularcomputers.runtime.ProgramText.text(given); // (the program's UTF-8, as the game's text)
+		if (text == null) {
+			return Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, given, "printable"));
+		}
+		text = text.strip();
 		if (text.startsWith("/")) {
 			text = text.substring(1);
 		}
@@ -67,12 +72,12 @@ public final class OperatorCard extends Card {
 		Map<String, Object> answer = new LinkedHashMap<>();
 		answer.put("successes", outcome.successes());
 		answer.put("result", outcome.result());
-		answer.put("message", outcome.message());
+		answer.put("message", com.payonel.modularcomputers.runtime.ProgramText.bytes(outcome.message())); // (as the program's UTF-8)
 		answer.put("key", outcome.key());
 		last = answer;
 		Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("event", COMMAND);
-		entry.put("command", text);
+		entry.put("command", com.payonel.modularcomputers.runtime.ProgramText.bytes(text));
 		entry.putAll(answer);
 		log.add(entry);
 		return Result.ok(answer);

@@ -1136,6 +1136,12 @@ Lessons from mistakes, each with its test:
   delivered or acted on; anything else is refused, with why.
   (`aFrameHoldingTheWakeMessageTurnsItsComputerOnWhileItsOff`,
   `connectingToAnOffCardListeningForWakeReturnsHostUnreachable`)
+- **A program's strings are bytes; text is UTF-8 in them:** a device's arguments reach the host a
+  char a byte (ISO-8859-1), and so go its answers. A label kept as given was the program's UTF-8
+  bytes, so its limit of 32 counted bytes (8 emoji) and its item showed it garbled; an operator
+  card's `say é` said `Ã©`. Text the host keeps or gives as text goes through `ProgramText`:
+  `text` as it comes in (not UTF-8: refused), `bytes` as it goes out.
+  (`aLabelIsTextOnItsHomeAndItsLimitIsInCharacters`, `aCommandAndWhatTheGameSaidAreTheProgramsUtf8`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than 256 keys at once in a test drops the rest (a terminal's key queue): split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`
