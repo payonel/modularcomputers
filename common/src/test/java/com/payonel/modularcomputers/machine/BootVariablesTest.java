@@ -81,6 +81,30 @@ class BootVariablesTest {
 		assertThat(eeprom.nvram().next()).as("cleared").isEqualTo(BootVariables.NONE);
 	}
 
+	/**
+	 * An entry's path and label are text: any language, from the program's UTF-8, kept as text on
+	 * its item and given back as the same bytes, the path at most 128 characters however many bytes
+	 * each takes. Paths were printable ASCII only.
+	 */
+	@Test
+	void anEntrysPathAndLabelAreTextInAnyLanguage() throws Exception {
+		Eeprom eeprom = new Eeprom("");
+		String path = "/système/起動.lua"; // (système, 起動)
+		String given = com.payonel.modularcomputers.runtime.ProgramText.bytes(path);
+		String label = com.payonel.modularcomputers.runtime.ProgramText.bytes("été");
+		assertThat(eeprom.setBootEntry(args(0L, DISK, given, label)).failed()).isFalse();
+		assertThat(eeprom.nvram().entries().get(0)).as("text on its item").isEqualTo(new BootVariables.Entry(DISK, path, "été"));
+		@SuppressWarnings("unchecked")
+		var entry = ((List<Map<String, Object>>) ((Map<String, Object>) eeprom.getBoot(args()).first()).get("entries")).get(0);
+		assertThat(entry).as("given back as its bytes").containsEntry("path", given).containsEntry("label", label);
+		String floppy = "💾";
+		String longest = com.payonel.modularcomputers.runtime.ProgramText.bytes("/" + floppy.repeat(BootVariables.MAX_PATH - 1));
+		assertThat(eeprom.setBootEntry(args(1L, DISK, longest)).failed()).as("128 characters: 509 bytes").isFalse();
+		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, longest + "x", null))).containsEntry("why", "limit");
+		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, com.payonel.modularcomputers.runtime.ProgramText.bytes("/a\u0085b"), null))).as("C1 isn't printable").containsEntry("expected", "printable");
+		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, "/Ã(", null))).as("not UTF-8").containsEntry("expected", "printable");
+	}
+
 	/** A change the variables refuse, as its failure's table. */
 	private interface Change {
 		Object apply() throws BootVariables.Invalid;

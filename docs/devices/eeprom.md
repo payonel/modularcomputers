@@ -141,7 +141,8 @@ numbers; `next`, BootNext's number; and `current`, the entry that booted. `next`
 
 Makes boot entry `number` (0 to 7), or replaces it: `disk` its id (`id:<uuid>`, on the bus or not),
 `path` the file it boots (`/init.lua` if none: starting at `/`, printable, no spaces, at most 128
-characters), and `label` (at most 32 printable characters). Fails, with why, for anything else.
+characters), and `label` (at most 32 printable characters). Both are text in any language, as a
+program writes it (UTF-8), and come back from `getBoot` as written. Fails, with why, for anything else.
 
 ### removeBootEntry(number) → nothing
 

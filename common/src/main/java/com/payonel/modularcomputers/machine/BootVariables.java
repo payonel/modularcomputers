@@ -26,7 +26,7 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 	public static final int ENTRIES = 8;
 	/** No BootNext. */
 	public static final int NONE = -1;
-	/** The longest file path an entry names. */
+	/** The longest file path an entry names, in characters (code points). */
 	public static final int MAX_PATH = 128;
 	/** The file an entry boots when it names none: what the factory bootloader looks for. */
 	public static final String DEFAULT_PATH = "/init.lua";
@@ -43,7 +43,7 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 		return new BootVariables(entries, order, next, on);
 	}
 
-	/** A boot entry: a disk ({@code id:<uuid>}), a file on it, and a label ("" for none). */
+	/** A boot entry: a disk ({@code id:<uuid>}), a file on it, and a label ("" for none); its path and label text (a program's are its UTF-8: {@link com.payonel.modularcomputers.runtime.ProgramText}). */
 	public record Entry(String disk, String path, String label) {
 	}
 
@@ -76,8 +76,9 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 	public BootVariables withEntry(long number, String disk, String path, String label) throws Invalid {
 		int at = number(number);
 		com.payonel.modularcomputers.runtime.Failure why = diskInvalid(disk);
+		String file = path == null ? DEFAULT_PATH : com.payonel.modularcomputers.runtime.ProgramText.text(path); // (kept as text)
 		if (why == null) {
-			why = pathInvalid(path == null ? DEFAULT_PATH : path);
+			why = pathInvalid(file, path);
 		}
 		String text = label == null ? null : com.payonel.modularcomputers.runtime.ProgramText.text(label); // (kept as text)
 		if (why == null && label != null) {
@@ -87,7 +88,7 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 			throw new Invalid(why);
 		}
 		Map<Integer, Entry> now = new TreeMap<>(entries);
-		now.put(at, new Entry(disk, path == null ? DEFAULT_PATH : path, text == null ? "" : text));
+		now.put(at, new Entry(disk, file, text == null ? "" : text));
 		return new BootVariables(now, order, next, restoreOnPowerLoss);
 	}
 
@@ -171,14 +172,19 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 		return null;
 	}
 
-	/** Why {@code path} can't be an entry's file (absolute, printable, at most {@link #MAX_PATH}), or null. */
-	public static com.payonel.modularcomputers.runtime.Failure pathInvalid(String path) {
-		if (!path.startsWith("/")) {
-			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, path, "absolute_path"); // (setBootEntry's third)
-		} else if (path.length() > MAX_PATH) {
+	/**
+	 * Why {@code path}, text (decoded from the program's UTF-8; null when it wasn't), can't be an
+	 * entry's file (setBootEntry's third, {@code given} the program's bytes), or null: it must be
+	 * UTF-8, absolute, printable with no spaces (no control, C0 or C1), and at most {@link
+	 * #MAX_PATH} characters.
+	 */
+	public static com.payonel.modularcomputers.runtime.Failure pathInvalid(String path, String given) {
+		if (path == null || !path.codePoints().allMatch(c -> c > ' ' && (c < 0x7F || c > 0x9F))) {
+			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "printable"); // (nor a space)
+		} else if (!path.startsWith("/")) {
+			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "absolute_path");
+		} else if (path.codePointCount(0, path.length()) > MAX_PATH) {
 			return com.payonel.modularcomputers.runtime.Failure.limit("path", MAX_PATH);
-		} else if (!path.chars().allMatch(c -> c > ' ' && c < 0x7F)) {
-			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, path, "printable"); // (nor a space)
 		}
 		return null;
 	}

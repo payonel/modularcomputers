@@ -26,9 +26,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   as `EIO`. Recommended: `fault` → `EIO`.
 - **Tier 3 battery bays: 3 in code, 4 in the manual.** `CaseTier.TIER_3` and `CaseMenu.UPS_BAYS`
   are 3; `docs/hardware/case.md` (Battery bays row) and `docs/hardware/battery.md` say 4.
-- **Boot entry paths are ASCII only.** `BootVariables`: 8 entries, paths of at most 128 characters,
-  printable ASCII with no spaces (`pathInvalid`). The user wants UTF-8 everywhere, and labels already
-  take any code point.
 - **The cable walk stops silently at 4096 blocks.** `CableWalk.MAX_CABLES` ends the walk with no
   log or event, and `docs/hardware/cable.md` doesn't say it.
 - **An hfs disk names its host files with the program's bytes, a char a byte.** A program's paths

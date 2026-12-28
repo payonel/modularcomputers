@@ -148,7 +148,7 @@ public final class Eeprom implements Device {
 			Map<String, Object> each = new LinkedHashMap<>();
 			each.put("number", (long) number);
 			each.put("disk", entry.disk());
-			each.put("path", entry.path());
+			each.put("path", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.path())); // (kept as text)
 			each.put("label", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.label())); // (kept as text)
 			entries.add(each);
 		});
