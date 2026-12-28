@@ -7,11 +7,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **Wake-on-LAN takes frames and drops them.** A powered-off network card with a wake message
-  answers "taken" to every frame (`NetworkCard.hear` returns null), but only a frame holding the
-  message does anything (it presses the power button); the rest go nowhere, against "a card never
-  drops a frame", and a TCP sender to it waits for ever. Recommended: refuse a frame without the
-  message as `unreachable`, so a connection to it ends `EHOSTUNREACH`.
 - **A process's unended last line to a busy device is lost when it exits.** `sys.close` waits for
   it (devfs's `flush`, `aClosesLastLineWaitsForABusyRobotAndGoes`), but `exit` (init.lua) releases
   the descriptor straight to `vfs.close`, whose devfs `close` gets `k.BLOCK` from `set` and drops it.

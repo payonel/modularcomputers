@@ -178,10 +178,13 @@ class NetworkCardTest {
 		new com.payonel.modularcomputers.machine.TestBus(machine).card(card, id);
 		assertThat(sender.send(args(card.address(), "wake up")).error()).as("off, and not listening: nobody hears").isEqualTo("network");
 		assertThat(card.setWake(args("wake")).first()).isNull();
-		assertThat(sender.send(args(card.address(), "no")).first()).as("listening for its wake").isEqualTo(true);
+		Result refused = sender.send(args(card.address(), "no"));
+		assertThat(refused.error()).isEqualTo("network");
+		assertThat(refused.failure().table()).containsEntry("reason", "unreachable");
+		assertThat(sender.broadcast(args("no")).first()).isEqualTo(0L);
 		machine.tick();
 		assertThat(machine.isPowered()).isFalse();
-		sender.broadcast(args("please wake up"));
+		assertThat(sender.broadcast(args("please wake up")).first()).isEqualTo(1L);
 		machine.tick();
 		assertThat(machine.isPowered()).as("woken, as its power button would").isTrue();
 		assertThat(card.getWake(args()).first()).as("the setting outlasts power").isEqualTo("wake");

@@ -134,12 +134,10 @@ public final class NetworkCard extends Card {
 			arrived(from, broadcast, distance, data.length(), refused);
 			return refused;
 		}
-		if (wakeMessage == null) {
+		if (wakeMessage == null || !data.contains(wakeMessage)) {
 			return UNREACHABLE;
 		}
-		if (data.contains(wakeMessage)) {
-			wake.raise();
-		}
+		wake.raise();
 		return null;
 	}
 

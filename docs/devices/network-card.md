@@ -174,8 +174,9 @@ log (`pull`).
 
 **Wake-on-LAN.** With a wake message set, a card listens while its computer is off. A frame holding
 the message anywhere in its data presses the computer's power button, so a UDP datagram carrying it
-does. The card takes such a frame (the sender hears `true`) whether it holds the message or not;
-without a message set, an off computer's card is unreachable. The setting is kept across power
+does. While off, the card accepts only frames containing the wake message. For any other frame,
+or if no message is set, the sender gets `unreachable` on a direct send and a broadcast skips
+the card in its count. The setting is kept across power
 off and saves. This is the mod's own wake message, not a real magic packet.
 
 ## Examples

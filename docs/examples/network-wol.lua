@@ -8,8 +8,8 @@
 -- The wake message is the card's own setting, set and read with its methods setWake and getWake,
 -- which are ioctls on its file. A card with one listens while its computer is off, and a frame
 -- holding the message anywhere in its data presses the power button, so a UDP datagram carrying it
--- does. The sender hears whether the card took it (EHOSTUNREACH: no card there, or it isn't
--- listening).
+-- does. The sender hears whether the card took it (EHOSTUNREACH: no card there, it isn't
+-- listening, or the frame doesn't hold its message).
 local sys = require("sys")
 
 local CARD = "/dev/network0"

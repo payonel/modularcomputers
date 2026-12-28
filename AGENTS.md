@@ -1130,6 +1130,12 @@ Lessons from mistakes, each with its test:
   answer was refused, a bare string. A method only the kernel can use is in the kernel's
   `KERNEL_METHODS`: not in `/sys`, its ioctl a method the device hasn't.
   (`aDisksOpenIsntOfferedThroughItsFileOrSys`)
+- **Taken is what a card did with a frame:** a powered-off card listening for its wake message
+  answered "taken" to every frame and acted only on its wake, so a sender heard success for a frame
+  that went nowhere, and a TCP connection to it waited for ever. A frame is taken only when it's
+  delivered or acted on; anything else is refused, with why.
+  (`aFrameHoldingTheWakeMessageTurnsItsComputerOnWhileItsOff`,
+  `connectingToAnOffCardListeningForWakeReturnsHostUnreachable`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than 256 keys at once in a test drops the rest (a terminal's key queue): split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`

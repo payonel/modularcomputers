@@ -201,7 +201,7 @@ class NetworkExamplesTest extends McosHarness {
 		type("lua /wol.lua " + theirs + " nope; echo $? > /st1; lua /wol.lua " + theirs + " letmein; echo $? > /st2\r");
 		untilFile(root().resolve("st2"), "0\n");
 		settle(other.machine::isPowered);
-		assertThat(read(root().resolve("st1"))).as("taken by its listening card, though not its message").isEqualTo("0\n");
+		assertThat(read(root().resolve("st1"))).as("the off card refused the wrong wake message").isEqualTo("1\n");
 	}
 
 	// WLAN cards.

@@ -184,6 +184,24 @@ class TcpMcosTest extends McosHarness {
 		settle(() -> machine.uptime() >= tick);
 	}
 
+	@Test
+	void connectingToAnOffCardListeningForWakeReturnsHostUnreachable() {
+		devices.put(Motherboard.exp(0), networkCard(world, mine));
+		NetworkCard off = networkCard(world, UUID.randomUUID());
+		off.setWake(args("please wake up"));
+		file("c.lua", """
+			local sys = require("sys")
+			local s = assert(sys.socket("stream"))
+			local _, _, errno = sys.connect(s, arg[1], 7)
+			print(errno)
+			""");
+		boot();
+		type("lua /c.lua " + off.address() + " > /result 2> /err; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("result")).trim()).isEqualTo("EHOSTUNREACH");
+	}
+
 	/** A peer whose card goes away mid-connection ends it at once, as its card's refusal says: no route to the host. */
 	@Test
 	void aPeerWhoseCardGoesAwayEndsTheConnectionAtOnce() {
