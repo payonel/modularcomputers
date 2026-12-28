@@ -38,7 +38,7 @@ greyed out, in the same places.
 |---|---|---|---|
 | CPU | 1 | 1 | 1 |
 | EEPROM | 1 | 1 | 1 |
-| Battery bays | 1 | 2 | 4 |
+| Battery bays | 1 | 2 | 3 |
 | RAM | 1 | 2 | 4 |
 | SATA (disks) | 2 | 3 | 4 |
 | Expansion (cards) | 2 | 3 | 4 |

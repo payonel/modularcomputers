@@ -21,7 +21,7 @@ A battery powers a computer.
 ## Use
 
 Put a battery in a battery bay of a [case](/hardware/case/): tier 1 has one bay, tier 2 two, and
-tier 3 four. A computer is ready to run when it has a [CPU](/hardware/cpu/) and a battery with
+tier 3 three. A computer is ready to run when it has a [CPU](/hardware/cpu/) and a battery with
 charge. The case view shows the charge, the load, and how long the batteries will last.
 
 A battery is rated in days of a running computer: a tier 1 [CPU](/hardware/cpu/) running and a

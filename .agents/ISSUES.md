@@ -19,8 +19,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   `return nil, why, "EINVAL", failure` after the `limit` check, ~line 860) gives every refusal
   `EINVAL`; Linux reports a device's own failure (`fault`: `io_error`, `internal_error`, `missing`)
   as `EIO`. Recommended: `fault` → `EIO`.
-- **Tier 3 battery bays: 3 in code, 4 in the manual.** `CaseTier.TIER_3` and `CaseMenu.UPS_BAYS`
-  are 3; `docs/hardware/case.md` (Battery bays row) and `docs/hardware/battery.md` say 4.
 - **An hfs disk names its host files with the program's bytes, a char a byte.** A program's paths
   reach `Disk` as ISO-8859-1 chars (`ProgramText`), and become host file names as they are: `é.txt`
   is `Ã©.txt` in the world save, so the files players look at are garbled past ASCII (the game's
