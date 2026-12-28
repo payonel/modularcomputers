@@ -839,7 +839,13 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			origins.put(dimension(), origin().carried(by));
 			carry(by);
 			hands.afterHold(); // (its break goes on, at its face where it's been set down)
-			if (stride != null) {
+			if (stride != null && lineFrom != null && stride.segment() < wayEnds) {
+				// (on a way its search found: that way is the world's, round blocks that didn't move, so it isn't
+				// carried; it searches again from where it's been set down, back onto its line, carried; no news)
+				searchPast = GolemWayfinder.along(lineFrom, walkTo, position());
+				stride = null;
+				wayEnds = 0;
+			} else if (stride != null) {
 				// (its walk goes on from where it's been set down, its line and its points carried with it)
 				List<Vec3> rest = stride.rest();
 				rest.set(0, position());

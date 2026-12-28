@@ -494,6 +494,9 @@ and looks again from there, the same way: it goes on, or its walk ends blocked. 
 line it hadn't met yet isn't news: it just looks for a way round it. Its looking sees no things
 (they move), so a thing it can't push, staying on its way, it meets again on the same way, a notice
 each time, for as long as it stays: the program decides what to do (wait, `stop()`, go another way).
+A field's carry moves its line with it (its frame), but not a way it found (that's round the
+world's blocks, which didn't move): let go on one, it looks afresh from where it's set down, no
+notice, and goes on.
 
 It sees only the loaded world: land whose chunks aren't loaded is nothing to it, no floor to walk
 on, so a walk into them ends blocked. A flight with pathfinding flies round things too, but finds

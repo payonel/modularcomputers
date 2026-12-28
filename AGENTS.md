@@ -458,7 +458,8 @@ pushes them, it sinks through water and walks the bottom, its hand works under w
 and nothing burns it (`fireImmune`: a fall into lava neither). **With pathfinding**
 (`setPathfinding`, kept like the origin) a walk is Bug2's (the user's, 2026-11-14): it walks the
 same line (drawn once a walk, from where its command started: a detour or a shove doesn't draw it
-again, a field's carry moves it), its elevation free on the way (`GolemSteps.freeStep`), and where
+again, a field's carry moves it, but not a way its search found, which is the world's: let go on
+one, it searches again from where it's set down, no notice), its elevation free on the way (`GolemSteps.freeStep`), and where
 something stops it, `GolemWayfinder` searches once, all in that tick, from the last block's middle
 it reached, for the nearest way back onto its line past what stopped it and where it left it (a
 block whose middle is within a block of the line, or its target), within `robot.pathfinding_range`
@@ -1244,6 +1245,11 @@ Lessons from mistakes, each with its test:
   through any roof or slab there too, against "never through blocks". The torso's `canCollideWith`
   now skips just the legs it lands on, and it moves with the world's collisions all the way.
   (`aLandingIsBlockedByABlockInItsLastBlocksAsAnywhere`, seen failing on the old landing)
+- **A carry moves what's the frame's, never what's the world's:** a field's carry moved a
+  pathfinding walk's whole stride, the way its search found round a wall too, so let go a block
+  back, the way's turn cut through the wall (which hadn't moved), and the walk said `blocked` by
+  what its way should have expected. The line and the target are its frame's (carried); a found way
+  is dropped and searched again. (`heldMidWayRoundAWallAndLetGoItsWalkGoesOnToItsEnd`)
 - **A block's state isn't the block:** leaves change state as their log goes, crops as they grow;
   what's tied to a block (a golem's breaking) compares the block, not its state.
   (`aBlockWhoseStateChangesWhileItsBrokenStillBreaks`)

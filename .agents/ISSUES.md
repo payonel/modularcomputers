@@ -112,6 +112,3 @@ None known.
 - **A golem held at a save, and its origin.** `BotGolem.frozenAt` (where a field took it) isn't
   saved, so after a load it's taken afresh: the carry before the save may not move its origin.
   Check with a game test (held, carried, saved, loaded, let go; `position` as before).
-- **Two fixes with no test of their own.** A pathfinding walk paused in a field finds its way again
-  once let go (`BotGolem.stasis` carries its stride); a robot's `stop` ends the threads waiting on
-  its crafting card (devfs's `request.stops`, by the card's blocker).

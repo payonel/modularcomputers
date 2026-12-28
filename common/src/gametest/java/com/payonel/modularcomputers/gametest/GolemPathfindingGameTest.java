@@ -592,6 +592,61 @@ public class GolemPathfindingGameTest {
 			.thenSucceed();
 	}
 
+	/** How far over the test's space the held walk's field is built, in blocks (clear of the others). */
+	private static final int HELD_UP = 100;
+
+	/**
+	 * Held by its own field mid-way round a wall, carried a block back and let go, a pathfinding walk
+	 * goes on (BotGolem.stasis carries its stride): from where it was set down, round the wall, to its
+	 * target in its own frame (the carry moved its origin with it: its robotics never saw it), ending
+	 * there exactly, a block short of where it would have in the world.
+	 */
+	@GameTest(maxTicks = 800)
+	public void heldMidWayRoundAWallAndLetGoItsWalkGoesOnToItsEnd(GameTestHelper helper) {
+		Maze field = field(helper, HELD_UP, true, WALL_SIDE);
+		BlockPos from = field.corner.offset(1, 0, FIELD_ROW);
+		BotGolem golem = GolemFlightGameTest.golem(helper, true); // (with its field card)
+		golem.snapTo(from.getX() + 0.5, from.getY(), from.getZ() + 0.5, BotGolemGameTest.EAST, 0);
+		golem.setYBodyRot(BotGolemGameTest.EAST);
+		golem.setYHeadRot(BotGolemGameTest.EAST);
+		golem.robotics().setPathfinding(args(true));
+		List<Object> events = events(helper, golem);
+		List<net.minecraft.world.phys.Vec3> track = track(helper, golem, from);
+		com.payonel.modularcomputers.device.FieldCard[] card = new com.payonel.modularcomputers.device.FieldCard[1];
+		net.minecraft.world.phys.Vec3[] heldAt = new net.minecraft.world.phys.Vec3[1];
+		helper.startSequence()
+			.thenExecuteAfter(3, () -> {
+				card[0] = golem.board().cards().stream().filter(com.payonel.modularcomputers.device.FieldCard.class::isInstance)
+					.map(com.payonel.modularcomputers.device.FieldCard.class::cast).findFirst().orElseThrow();
+				golem.robotics().walk(args(FIELD_WALK));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(!track.isEmpty() && Math.abs(track.getLast().z) > 1, "round the wall, off its line"))
+			.thenExecute(() -> {
+				helper.assertTrue(events.isEmpty(), "still walking");
+				helper.assertTrue(!card[0].capture(args(com.payonel.modularcomputers.device.FieldCard.SELF)).failed(), "held mid-way");
+			})
+			.thenExecuteAfter(5, () -> {
+				heldAt[0] = golem.position();
+				helper.assertTrue(!card[0].move(args(-1.0)).failed(), "carried a block back");
+			})
+			.thenExecuteAfter(20, () -> {
+				helper.assertTrue(heldAt[0].x - golem.getX() > 0.9, "carried: from " + heldAt[0] + " to " + golem.position()
+					+ ", the field's events " + card[0].pull(args()).first());
+				card[0].release(args());
+			})
+			.thenWaitUntil(() -> helper.assertTrue(walks(events).size() == 1, "its walk ended: " + events))
+			.thenExecute(() -> {
+				same(helper, GameTests.withoutCall(walks(events).getFirst()), WALKED, "round the wall, let go");
+				same(helper, position(golem), at(FIELD_WALK, 0, 0), "there in its own frame, exactly");
+				helper.assertTrue(events.stream().noneMatch(e -> e instanceof java.util.Map<?, ?> m && "blocked".equals(m.get("why"))),
+					"its way, carried, met nothing it didn't expect: " + events);
+				double east = golem.getX() - (from.getX() + 0.5);
+				helper.assertTrue(Math.abs(east - (FIELD_WALK - 1)) < 1e-3 && Math.abs(golem.getZ() - (from.getZ() + 0.5)) < 1e-3,
+					"a block short of where it would have been, the carry its origin's: " + golem.position());
+			})
+			.thenSucceed();
+	}
+
 	/**
 	 * A wall put across its line as it walks it (something it didn't know of): it's stopped by it,
 	 * searches once from there, and goes round, ending exactly there.

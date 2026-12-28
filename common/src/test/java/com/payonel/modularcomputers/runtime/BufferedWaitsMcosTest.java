@@ -233,6 +233,38 @@ class BufferedWaitsMcosTest extends McosHarness {
 		assertThat(card.state()).as("its craft's over").isEqualTo(CraftingCard.IDLE);
 	}
 
+	/**
+	 * A robot's stop ends the threads waiting on its crafting card for its moves (devfs's stops, by
+	 * the card's blocker): what they'd have done came after what was stopped, as a thread waiting on
+	 * the robot itself is ended. The card's command never goes.
+	 */
+	@Test
+	void aRobotsStopEndsTheThreadsWaitingOnItsCardForItsMoves() {
+		card();
+		file("stopcard.lua", """
+			local sys = require("sys")
+			local thread = require("thread")
+			local devices = require("devices")
+			local robot = assert(devices.open("robotics0"))
+			assert(robot.walk(60))
+			local answer
+			local storer = thread.create(function()
+			  local fd = assert(sys.open("/dev/crafting0", "r"))
+			  answer = table.pack(sys.ioctl(fd, "store", "front")) -- waits: its robot's walking
+			end)
+			sys.sleep(0.3)
+			robot.stop()
+			storer:join()
+			local out = io.open("/out", "w")
+			out:write(tostring(answer[1]), " ", tostring(answer[3]), "\\n")
+			out:close()
+			""");
+		boot();
+		type("lua /stopcard.lua\r");
+		untilFile(root().resolve("out"), "nil ECANCELED\n");
+		assertThat(asked).as("the card's store never went").containsExactly("walk 60");
+	}
+
 	/** "stop" written as a line (a set's stop) ends the threads waiting to give the robot commands, as stop() does. */
 	@Test
 	void aStopWrittenAsALineEndsTheWaitsAsAStopDoes() {
