@@ -12,11 +12,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   the counter at 1. It passes alone and with its class. Nothing in it serves the server queue, so
   something made a call (answered off the server thread? `queuedCalls` counting another call?). Make
   that state on purpose in a test, then fix: a save that moves data would be a real bug.
-- **A wait on every source reports the console and its terminal raised with nothing to read.**
-  `board.waitForInterrupt(0.1)` with no sources, right after `board.invoke("console", "read")` took a
-  line, answers `{"console", "id:screen"}`, and a read of either gives nil, again at the next wait.
-  Likely a stale report (the published status, or `take` filling the inbox for the terminal behind
-  the console). Reproduce with a `LuaRunner` unit test (a console over one terminal), then fix.
 
 ## Gaps
 

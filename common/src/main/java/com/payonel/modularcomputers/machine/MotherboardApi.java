@@ -225,11 +225,6 @@ final class MotherboardApi implements Board {
 		throw new UnsupportedOperationException("reboot() is handled by the program runner");
 	}
 
-	/**
-	 * The interrupts pending now: the bus's (it changed since last listed), the console's (keys
-	 * wait at a terminal in its group), then each device's, in bus order. A terminal in the
-	 * console's group raises the console's, not its own.
-	 */
 	@Override
 	public Optional<String> streamMethod(String address) {
 		if (address.equals(VirtualBus.CONSOLE)) {
@@ -247,6 +242,11 @@ final class MotherboardApi implements Board {
 		return size;
 	}
 
+	/**
+	 * The interrupts pending now: the bus's (it changed since last listed), the console's (keys
+	 * wait at a terminal in its group), then each device's, in bus order. A terminal in the
+	 * console's group with keys waiting raises the console's as well as its own (both read them).
+	 */
 	List<String> interrupts() {
 		List<String> pending = new ArrayList<>();
 		Bus bus = board.bus();

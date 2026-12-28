@@ -260,6 +260,37 @@ class LuaRunnerTest {
 		assertThat(row(0)).isEqualTo("woke console x");
 	}
 
+	/**
+	 * A line typed a key at a time, each read after its own wait on the console (as a shell reads),
+	 * then a wait on every source: nothing's raised, the console's keys all taken (its terminal's
+	 * with them: they're one queue).
+	 */
+	@Test
+	void aWaitAfterTheConsolesKeysAreReadReportsNothingRaised() {
+		boot("""
+			board.list() -- (the bus's news taken: only the keys are news)
+			local line = ""
+			repeat
+			  board.waitForInterrupt(nil, "console")
+			  local ok, keys = board.invoke("console", "read")
+			  line = line .. (keys or "")
+			until line:find("\\r")
+			local after = board.waitForInterrupt(0.1) -- every source: nothing's left to read
+			local again = board.waitForInterrupt(0.1)
+			board.invoke("console", "write", "read " .. line:gsub("\\r", "|") .. " then " .. #after .. "," .. #again
+			  .. " " .. table.concat(after, "+") .. " " .. tostring(select(2, board.invoke("console", "read")))
+			  .. " " .. tostring(select(2, board.invoke("id:screen", "read"))))
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		for (String key : java.util.List.of("l", "s", " ", "/", "\r")) {
+			settle(() -> machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
+			screen.type(key);
+			settle(() -> !screen.interruptPending()); // (taken before the next)
+		}
+		untilParked();
+		assertThat(row(0)).isEqualTo("read ls /| then 0,0  nil nil");
+	}
+
 	@Test
 	void aSyscallFreezesTheWholeChainFromWhereverItIs() {
 		boot("""
