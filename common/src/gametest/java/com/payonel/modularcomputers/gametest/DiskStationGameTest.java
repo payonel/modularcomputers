@@ -75,6 +75,37 @@ public class DiskStationGameTest {
 		helper.succeed();
 	}
 
+	/** What a reload of a station's entity gives: a new one, loaded from its save, in its level as a chunk's load puts it. */
+	private static DiskStationBlockEntity reloaded(GameTestHelper helper, DiskStationBlockEntity station) {
+		var registries = helper.getLevel().registryAccess();
+		var state = station.getBlockState();
+		var saved = station.saveWithFullMetadata(registries);
+		station.setRemoved(); // (its chunk unloaded: it lets its disks go, so the loaded one holds them)
+		var loaded = (DiskStationBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(station.getBlockPos(), state, saved, registries);
+		loaded.setLevel(helper.getLevel()); // (as the chunk puts it in its level: its disks are made then)
+		return loaded;
+	}
+
+	@GameTest
+	public void itsDisksReportsOfChangesWaitingAreKeptThroughASave(GameTestHelper helper) {
+		DiskStationBlockEntity station = station(helper, false);
+		var disk = station.disk(DiskStationBlockEntity.TARGET);
+		disk.accepting(true); // (a running computer has it: its changes are kept for its program)
+		disk.mkdir(new com.payonel.modularcomputers.runtime.Arguments(List.of("made")));
+		helper.assertTrue(disk.interruptPending(), "its change waits");
+		DiskStationBlockEntity loaded = reloaded(helper, station);
+		var after = loaded.disk(DiskStationBlockEntity.TARGET);
+		helper.assertTrue(after != null && after.interruptPending(), "its change still waits after a reload (a save isn't a power cut)");
+		Object change = after.changes(new com.payonel.modularcomputers.runtime.Arguments(List.of())).first();
+		helper.assertTrue(change instanceof java.util.Map<?, ?> map && String.valueOf(map.get("path")).endsWith("made"), "the change it was, got " + change);
+		loaded.cards().setItem(DiskStationBlockEntity.TARGET, ItemStack.EMPTY);
+		loaded.cards().setItem(DiskStationBlockEntity.TARGET, station.cards().getItem(DiskStationBlockEntity.TARGET).copy());
+		var again = loaded.disk(DiskStationBlockEntity.TARGET);
+		helper.assertTrue(again != null && !again.interruptPending(), "a disk put in later has none of what the load brought");
+		loaded.setRemoved(); // (it was never in the world: let its disk go)
+		helper.succeed();
+	}
+
 	@GameTest
 	public void withoutPowerItDoesNothing(GameTestHelper helper) {
 		DiskStationBlockEntity station = station(helper, false);

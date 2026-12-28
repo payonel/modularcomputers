@@ -55,6 +55,8 @@ public final class ChargingPadBlockEntity extends CardHolderBlockEntity {
 	private String robot;
 	private boolean charging;
 	private int ticks;
+	/** Its device's saved events ({@link DeviceSave}). */
+	private static final String DEVICE = "device";
 	private final ChargingPad device = new ChargingPad(new ChargingPad.Pad() {
 		@Override
 		public String robot() {
@@ -246,11 +248,13 @@ public final class ChargingPadBlockEntity extends CardHolderBlockEntity {
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.putInt(BUFFER, buffer.level());
+		DeviceSave.save(output, DEVICE, device); // (its events waiting: a save isn't a power cut)
 	}
 
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		buffer.set(input.getIntOr(BUFFER, 0));
+		DeviceSave.load(input, DEVICE, device);
 	}
 }

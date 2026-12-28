@@ -63,6 +63,10 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 
 	/** The disks in its two disk slots, as devices; null when empty (or on a client). */
 	private final Disk[] disks = new Disk[2];
+	/** A disk's saved reports of changes, by slot ({@link DeviceSave}): a save isn't a power cut. */
+	private static final String DISK = "disk";
+	/** Each slot's reports as loaded, till its disk is made as the level is set (none on a load: the level isn't set yet). */
+	private final net.minecraft.nbt.CompoundTag[] restoring = new net.minecraft.nbt.CompoundTag[2];
 	private final UUID[] serials = new UUID[2];
 	private Outcome outcome = Outcome.NONE;
 	private final DiskStation device = new DiskStation(new DiskStation.Bay() {
@@ -205,10 +209,14 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 				int at = slot;
 				disk.labelIn(ModComponents.labelOn(() -> cards().getItem(at), () -> ChunkMarks.changed(level, worldPosition)));
 				disk.formatIn(() -> ModComponents.diskFormat(cards().getItem(at)), format -> ModComponents.diskFormat(cards().getItem(at), format));
+				if (restoring[slot] != null) {
+					DeviceSave.restore(restoring[slot], disk); // (its reports from the save, as a case's disks keep theirs)
+				}
 				disks[slot] = disk;
 			}
 			serials[slot] = serial;
 		}
+		java.util.Arrays.fill(restoring, null); // (what a load brought is its disks' once, never a later disk's)
 		com.payonel.modularcomputers.board.PartHolds.keep(this, kept);
 	}
 
@@ -253,5 +261,27 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 	@Override
 	public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
 		return new DiskStationMenu(id, inventory, cards(), data, worldPosition, ContainerLevelAccess.create(level, worldPosition));
+	}
+
+	@Override
+	protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) {
+		super.saveAdditional(output);
+		for (int slot = 0; slot < disks.length; slot++) {
+			if (disks[slot] != null) {
+				DeviceSave.save(output, DISK + slot, disks[slot]); // (its reports waiting: a save isn't a power cut)
+			}
+		}
+	}
+
+	@Override
+	protected void loadAdditional(net.minecraft.world.level.storage.ValueInput input) {
+		super.loadAdditional(input);
+		for (int slot = 0; slot < disks.length; slot++) {
+			restoring[slot] = DeviceSave.read(input, DISK + slot).orElse(null);
+			if (disks[slot] != null && restoring[slot] != null) {
+				DeviceSave.restore(restoring[slot], disks[slot]); // (a load into one already in its level)
+				restoring[slot] = null;
+			}
+		}
 	}
 }

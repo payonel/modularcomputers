@@ -152,4 +152,20 @@ public class ChargingPadGameTest {
 			})
 			.thenSucceed();
 	}
+
+	@GameTest
+	public void itsEventsWaitingAreKeptThroughASave(GameTestHelper helper) {
+		ChargingPadBlockEntity pad = pad(helper, false);
+		pad.device().accepting(true); // (a running computer has it: its events are kept for its program)
+		pad.device().docked("a robot");
+		helper.assertTrue(pad.device().interruptPending(), "its event waits");
+		var registries = helper.getLevel().registryAccess();
+		var loaded = (ChargingPadBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pad.getBlockPos(),
+			pad.getBlockState(), pad.saveWithFullMetadata(registries), registries);
+		helper.assertTrue(loaded.device().interruptPending(), "its event still waits after a reload (a save isn't a power cut)");
+		Object event = loaded.device().pull(new com.payonel.modularcomputers.runtime.Arguments(java.util.List.of())).first();
+		helper.assertTrue(event instanceof java.util.Map<?, ?> map && "docked".equals(map.get("event")) && "a robot".equals(map.get("id")),
+			"the event it was, got " + event);
+		helper.succeed();
+	}
 }

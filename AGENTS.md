@@ -995,7 +995,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   `get`/`set` take tables** gets a driver (`lib/modules/drivers/<type>.lua`).
 - **A new block that holds devices** gets: `Cabling` (its ports, and its kind for the walk), a branch
   in the case's `scanCables` (its devices on the bus; those behind its own device name it as their
-  host), a loot table keeping its contents, the pickaxe
+  host), its devices' `saved()` state saved with it (`DeviceSave`; a device made only once its level
+  is set, a Disk Station's disks, takes what its load read then: `DeviceSave.read`, `restore`), a
+  loot table keeping its contents, the pickaxe
   tag, its language entries, and its art from a script.
 - **Work for the server thread is always queued** (`MinecraftServer.schedule`), never handed to
   `execute`: once the server is stopping, `execute` runs the task on the calling thread (a CPU's),

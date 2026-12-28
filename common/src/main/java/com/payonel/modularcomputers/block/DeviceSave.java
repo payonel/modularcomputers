@@ -29,13 +29,21 @@ public final class DeviceSave {
 	}
 
 	public static void load(ValueInput input, String name, Device device) {
-		input.read(name, CompoundTag.CODEC).ifPresent(tag -> {
-			if (value(tag) instanceof Map<?, ?> map) {
-				Map<String, Object> saved = new LinkedHashMap<>();
-				map.forEach((key, value) -> saved.put(String.valueOf(key), value));
-				device.restore(saved);
-			}
-		});
+		input.read(name, CompoundTag.CODEC).ifPresent(tag -> restore(tag, device));
+	}
+
+	/** What {@link #save} kept under a name, read now, for a device made later (as its block's level is set). */
+	public static java.util.Optional<CompoundTag> read(ValueInput input, String name) {
+		return input.read(name, CompoundTag.CODEC);
+	}
+
+	/** Gives a device what {@link #read} found. */
+	public static void restore(CompoundTag tag, Device device) {
+		if (value(tag) instanceof Map<?, ?> map) {
+			Map<String, Object> saved = new LinkedHashMap<>();
+			map.forEach((key, value) -> saved.put(String.valueOf(key), value));
+			device.restore(saved);
+		}
 	}
 
 	static CompoundTag tag(Object value) {

@@ -41,9 +41,12 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 - **A full key queue drops a key silently.** `Terminal.INPUT_CAPACITY` (256): past it a key is
   dropped, as a PC's keyboard buffer drops it, but a PC beeps, and terminals have a bell now
   (`TerminalBell`). Recommended: ring it on a dropped key.
-- **The Disk Station doesn't save its disks' change reports.** A case saves its disks' reports with
-  the computer (`BoardAssembly`, `DeviceSave`); `DiskStationBlockEntity` doesn't, so they're lost at
-  an unload.
+- **The operator card's and the internet card's logs aren't saved.** `Device.saved` says a save
+  isn't a power cut (events waiting for a program are kept), and every other device with an
+  `EventQueue` keeps its events through a save; these two logs don't (the operator card's says
+  "Not saved.", its `onChange` a no-op, so an entry doesn't mark its chunk changed either), so a
+  command's or a request's entry not yet read is gone after an unload. Whether that's meant (an
+  internet card's requests can't outlive a save, so its log might go with them) is the user's call.
 - **Signal handlers run only on the way back from a syscall.** A process busy in Lua sees its signal
   at its next syscall (init.lua's signal delivery); Linux runs handlers on any return to user mode.
 - **Nothing starts the shipped NeoForge jar or a NeoForge client.** The tests run NeoForge from its
