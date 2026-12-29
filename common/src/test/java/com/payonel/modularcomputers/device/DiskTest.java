@@ -131,6 +131,39 @@ class DiskTest {
 		assertThat(Files.exists(storage().resolve("moved"))).isFalse();
 	}
 
+	/**
+	 * A path is the program's bytes, UTF-8 (the user's: text in any language): its host files are
+	 * named in the text it spells, so players see the names the program wrote, and the names it gives
+	 * back (list, its changes, a link met) are the same bytes. A name that isn't UTF-8 names nothing.
+	 */
+	@Test
+	void aPathIsUtf8AndItsHostFilesAreNamedInItsText() throws Exception {
+		String dir = com.payonel.modularcomputers.runtime.ProgramText.bytes("/café");
+		String file = com.payonel.modularcomputers.runtime.ProgramText.bytes("/café/日本.txt");
+		String link = com.payonel.modularcomputers.runtime.ProgramText.bytes("/リンク");
+		run(DiskTier.TIER_1, board -> {
+			seen.add(board.invoke("sata:0", "mkdir", dir).failed());
+			Handle handle = (Handle) board.invoke("sata:0", "open", file, "w").first();
+			board.invoke(handle, "write", "hi");
+			board.invoke(handle, "close");
+			seen.add(board.invoke("sata:0", "list", dir).first());
+			seen.add(board.invoke("sata:0", "list", "/", true).first());
+			seen.add(board.invoke("sata:0", "symlink", dir, link).failed());
+			seen.add(board.invoke("sata:0", "stat", link + com.payonel.modularcomputers.runtime.ProgramText.bytes("/日本.txt")).failure().table());
+			seen.add(board.invoke("sata:0", "mkdir", "/\u00ff").failure().table()); // (a byte 0xFF: no UTF-8)
+			seen.add(board.invoke("sata:0", "changes").first()); // (its first change: the directory made)
+			com.payonel.modularcomputers.machine.Program.park(board);
+		});
+		assertThat(seen.get(0)).isEqualTo(false);
+		assertThat(seen.get(1)).isEqualTo(List.of(com.payonel.modularcomputers.runtime.ProgramText.bytes("日本.txt")));
+		assertThat(seen.get(2)).isEqualTo(List.of(Map.of("name", com.payonel.modularcomputers.runtime.ProgramText.bytes("café"), "type", "directory")));
+		assertThat(seen.get(3)).isEqualTo(false);
+		assertThat(seen.get(4)).isEqualTo(Map.of("why", "symbolic_link", "at", link, "target", dir));
+		assertThat(seen.get(5)).isEqualTo(Map.of("why", "bad_argument", "argument", 1L, "value", "/\u00ff", "expected", "name"));
+		assertThat(seen.get(6)).isEqualTo(Map.of("event", "create", "path", dir));
+		assertThat(Files.readString(storage().resolve("café").resolve("日本.txt"))).as("named on the host in its text").isEqualTo("hi");
+	}
+
 	@Test
 	void statSaysWhatAPathIsByItsKindEachKindsFieldsAllThere() throws Exception {
 		run(DiskTier.TIER_1, board -> {

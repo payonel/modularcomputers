@@ -30,9 +30,11 @@ For the item and its sockets, see [Hard disk](/hardware/disk/). To format, wipe 
 
 - **hfs** serves files. They are real files in the world save, in a folder named for the disk.
   Paths are the disk's own, from its root: `/notes/a.txt`. Nothing a program names can reach outside
-  the disk, and `..` at the root stays at the root. Names a host could mistake for something else
-  (a backslash, a colon, a NUL, a name ending in a space or a dot, and names like `con` or `nul`)
-  are refused (`{why = "bad_argument", argument, value = the name, expected = "name"}`).
+  the disk, and `..` at the root stays at the root. A path is UTF-8 text, and the host's files are
+  named in it (`/café.txt` is `café.txt` in the save). A path that isn't UTF-8 is refused, as are
+  names a host could mistake for something else (a backslash, a colon, a NUL, a name ending in a
+  space or a dot, and names like `con` or `nul`): `{why = "bad_argument", argument, value = the
+  name, expected = "name"}`.
 - **raw** is a block device: bytes read and written at any byte offset, from 0 to the disk's
   capacity. A raw image ends where its data does, and past it are zeros.
 

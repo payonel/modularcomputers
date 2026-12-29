@@ -197,9 +197,9 @@ public final class Disk implements Device {
 		}
 	}
 
-	/** A path on it as its reports name it: from its root, with "/" (whatever the caller wrote: "a//b", "./a"). */
+	/** A path on it as its reports name it: from its root, with "/" (whatever the caller wrote: "a//b", "./a"), as the program's bytes (UTF-8). */
 	private String named(Path at) {
-		return "/" + storage.relativize(at).toString().replace('\\', '/');
+		return com.payonel.modularcomputers.runtime.ProgramText.bytes("/" + storage.relativize(at).toString().replace('\\', '/'));
 	}
 
 	/** What a game tick is in a file's time (milliseconds). */
@@ -372,8 +372,10 @@ public final class Disk implements Device {
 	/**
 	 * A path on the disk, as a host path inside its folder. Every path is the disk's own: relative
 	 * or absolute, it starts at the disk's root, {@code ..} at the root stays there, and a name a
-	 * host could read as more than a name (a separator, a drive, a device, a NUL) is refused. The
-	 * result is checked to be inside the folder, through any link on the host too.
+	 * host could read as more than a name (a separator, a drive, a device, a NUL) is refused, as is
+	 * one that isn't UTF-8: a path comes as the program's bytes, and its host files are named in the
+	 * text they spell (so players see the names the program wrote). The result is checked to be
+	 * inside the folder, through any link on the host too.
 	 */
 	Path resolve(String path) {
 		return resolve(path, true);
@@ -387,7 +389,11 @@ public final class Disk implements Device {
 	 * As {@link #resolve(String)}; a link met on the way, or at the end when {@code follow}, fails the
 	 * call {@code symbolic_link} (the OS follows it).
 	 */
-	Path resolve(String path, boolean follow, int argument) {
+	Path resolve(String given, boolean follow, int argument) {
+		String path = com.payonel.modularcomputers.runtime.ProgramText.text(given);
+		if (path == null) {
+			throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, given, "name")); // (not UTF-8: no name a host can hold)
+		}
 		Path root = root();
 		Path at = root;
 		String[] names = path.split("/");
@@ -409,19 +415,19 @@ public final class Disk implements Device {
 			int dot = bare.indexOf('.');
 			if (name.indexOf('\\') >= 0 || name.indexOf('\0') >= 0 || name.indexOf(':') >= 0 || name.endsWith(" ") || name.endsWith(".")
 				|| RESERVED.contains(dot < 0 ? bare : bare.substring(0, dot))) {
-				throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, name, "name"));
+				throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, com.payonel.modularcomputers.runtime.ProgramText.bytes(name), "name"));
 			}
 			at = at.resolve(name);
 			walked.append('/').append(name);
 			if (i < last || follow) {
 				String target = linkTarget(at);
 				if (target != null) {
-					throw new Reparse(walked.toString(), target);
+					throw new Reparse(com.payonel.modularcomputers.runtime.ProgramText.bytes(walked.toString()), target); // (where, as the program's bytes; its target is its bytes as kept)
 				}
 			}
 		}
 		if (!at.normalize().startsWith(root)) {
-			throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, path, "path")); // (outside the disk)
+			throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, given, "path")); // (outside the disk)
 		}
 		try {
 			// Through links: the nearest part that exists must really be inside the folder.
@@ -431,7 +437,7 @@ public final class Disk implements Device {
 				nearest = nearest.getParent();
 			}
 			if (!nearest.toRealPath().startsWith(real)) {
-				throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, path, "path")); // (outside the disk, through a link)
+				throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(argument, given, "path")); // (outside the disk, through a link)
 			}
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
@@ -563,7 +569,7 @@ public final class Disk implements Device {
 			return "";
 		}
 		Path at = Path.of(hostPath).toAbsolutePath().normalize();
-		return at.startsWith(storage) ? "/" + storage.relativize(at).toString().replace(java.io.File.separatorChar, '/') : "";
+		return at.startsWith(storage) ? com.payonel.modularcomputers.runtime.ProgramText.bytes("/" + storage.relativize(at).toString().replace(java.io.File.separatorChar, '/')) : "";
 	}
 
 	Result run(java.util.function.Supplier<Result> action) { // (the tests' too: a host error no call makes on purpose)
@@ -765,7 +771,7 @@ public final class Disk implements Device {
 					Files.createFile(file);
 					report("create", named(file));
 				}
-				String relative = storage.relativize(file).toString().replace('\\', '/');
+				String relative = com.payonel.modularcomputers.runtime.ProgramText.bytes(storage.relativize(file).toString().replace('\\', '/')); // (the program's bytes, as its path came)
 				FileHandle handle = new FileHandle(id(), relative, mode, Files.size(file));
 				handles.add(handle);
 				return Result.ok(handle);
@@ -786,10 +792,10 @@ public final class Disk implements Device {
 			}
 			try (Stream<Path> paths = Files.list(dir)) {
 				if (typed) {
-					return Result.ok(paths.sorted().map(entry -> (Object) Map.of("name", entry.getFileName().toString(),
+					return Result.ok(paths.sorted().map(entry -> (Object) Map.of("name", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.getFileName().toString()),
 						"type", Files.isDirectory(entry) ? DIRECTORY : linkTarget(entry) != null ? LINK : FILE)).toList());
 				}
-				return Result.ok(paths.map(entry -> entry.getFileName() + (Files.isDirectory(entry) ? "/" : "")).sorted().toList());
+				return Result.ok(paths.map(entry -> com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.getFileName() + (Files.isDirectory(entry) ? "/" : ""))).sorted().toList());
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}

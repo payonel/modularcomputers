@@ -703,7 +703,7 @@ Disks in hfs mode serve files themselves (like 9P): real host files in the world
 can look at them. A handle never holds a host file open: writes buffer and commit atomically at
 close (power lost before close loses them). A file's time is the world's (game time, 50 ms a tick), never the host's,
 set as it changes and kept in the host file's own modification time (its one home); an image copied
-onto a disk gets the time it was copied. Paths never leave the disk's folder. Symbolic links are
+onto a disk gets the time it was copied. Paths never leave the disk's folder, and are UTF-8 (a name that isn't is refused), the host's files named in their text. Symbolic links are
 CIFS's Minshall+French `XSym` files, never host links (one could point out of the save); the disk
 never follows them, the OS's VFS does. A raw disk is read and written at any byte offset (`read(offset, n)`,
 `write(offset, data)`), the user's call over real disks' sectors (sectors don't make programs
@@ -1143,8 +1143,9 @@ Lessons from mistakes, each with its test:
   char a byte (ISO-8859-1), and so go its answers. A label kept as given was the program's UTF-8
   bytes, so its limit of 32 counted bytes (8 emoji) and its item showed it garbled; an operator
   card's `say é` said `Ã©`. Text the host keeps or gives as text goes through `ProgramText`:
-  `text` as it comes in (not UTF-8: refused), `bytes` as it goes out.
-  (`aLabelIsTextOnItsHomeAndItsLimitIsInCharacters`, `aCommandAndWhatTheGameSaidAreTheProgramsUtf8`)
+  `text` as it comes in (not UTF-8: refused), `bytes` as it goes out: an hfs disk's paths too, so
+  its host files are named in their text. (`aLabelIsTextOnItsHomeAndItsLimitIsInCharacters`,
+  `aCommandAndWhatTheGameSaidAreTheProgramsUtf8`, `aPathIsUtf8AndItsHostFilesAreNamedInItsText`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than 256 keys at once in a test drops the rest (a terminal's key queue): split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`

@@ -15,11 +15,6 @@ None known.
   `return nil, why, "EINVAL", failure` after the `limit` check, ~line 860) gives every refusal
   `EINVAL`; Linux reports a device's own failure (`fault`: `io_error`, `internal_error`, `missing`)
   as `EIO`. Recommended: `fault` → `EIO`.
-- **An hfs disk names its host files with the program's bytes, a char a byte.** A program's paths
-  reach `Disk` as ISO-8859-1 chars (`ProgramText`), and become host file names as they are: `é.txt`
-  is `Ã©.txt` in the world save, so the files players look at are garbled past ASCII (the game's
-  own view agrees with itself). Decoding paths as UTF-8 (`ProgramText.text`) touches every path
-  method and `list`/`stat`'s names going back; links' targets too.
 - **A shove that only turns the robot says no heading.** Off its spot by heading alone
   (`BotGolem.offPlan`'s `turned`), its `drift` is `{forward = 0, right = 0, up = 0}`: `drift` has
   no heading, so a `shove` notice or a `drifted` end can't say what moved.
