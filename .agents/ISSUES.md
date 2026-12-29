@@ -101,6 +101,4 @@ None known.
 
 ## Unknowns
 
-- **Host I/O on the server thread.** A file's close and the Disk Station's jobs write up to 16 MB
-  on the server thread. Measure whether it stalls a tick; if it does, do the I/O off the thread
-  while the program waits.
+None known.
