@@ -7,6 +7,7 @@ Gradle and exits with a pass/fail code.
 |---|---|---|---|---|
 | Unit tests | `common/src/test/java` | `./gradlew :common:test` (part of `build`) | nothing | seconds |
 | Server game tests | `common/src/gametest/java`, `@GameTest` (the mod's own, `GameTests`) | `./gradlew :fabric:runGameTest` and `:neoforge:runGameTestServer` (part of `testAll`, not `build`) | nothing (headless dedicated server) | ~30s each |
+| NeoForge release jar | the shipped jar alone in a server's `mods` folder (no source set's mod) | `./gradlew :neoforge:runReleaseServer` (part of `testAll` and `testServer`) | nothing | ~20s |
 | Client game tests (dev) | `fabric/src/gametest/java`, `FabricClientGameTest` | `scripts/headless.sh ./gradlew :fabric:runClientGameTest` | Xvfb | ~30s |
 | Client game tests (release jar) | same | `./gradlew :fabric:runProductionClientGameTest` | Xvfb | ~20s |
 | Everything | | `./gradlew testAll` | Xvfb | ~2 min |
@@ -31,7 +32,9 @@ Run `./gradlew testAll` before committing.
 test mod registers the same `GameTests` (Fabric: `FabricGameTests`; NeoForge: `NeoForgeGameTests`),
 so every server test runs on both. The client tests run on Fabric only: NeoForge has no client test
 harness (user's call, 2026-10-20; the one unofficial port found was too young to depend on). A
-NeoForge client that doesn't start would go unnoticed by the tests.
+NeoForge client that doesn't start would go unnoticed by the tests. The NeoForge server does start from
+the shipped jar (`runReleaseServer`: its metadata, nested Lua libraries and mixins, the mod's init
+line required in its log), as Fabric's client tests start from Fabric's.
 
 **The two loaders' test servers tick differently, on purpose** (the user's, 2026-11-14: different
 runs cover more): Fabric's runs ticks as fast as it can (about 1200 a second here, 330 on CI),

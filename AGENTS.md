@@ -42,7 +42,8 @@ computers really work.
 - **Commands:** `./gradlew :common:test --tests '*SomeTest'` while iterating (seconds);
   `./gradlew build` (compile and unit tests, about 20 s: they use the whole host, a JVM a core, so
   tests are written for a loaded host: `.agents/TESTING.md`); `./gradlew testAll` (unit tests,
-  server game tests on both loaders, Fabric client game tests on Xvfb against the release jar)
+  server game tests on both loaders, NeoForge's release jar started alone, Fabric client game tests
+  on Xvfb against the release jar)
   before claiming anything works. `.agents/TESTING.md` has the details; `scripts/headless.sh` runs a
   client on a virtual display (`:fabric:runClient` plays in `fabric/run`).
 - **Tests are the play-testing**, at the lowest layer that can express them: plain-Java unit tests,

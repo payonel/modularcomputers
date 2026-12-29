@@ -33,9 +33,9 @@ None known.
   internet card's requests can't outlive a save, so its log might go with them) is the user's call.
 - **Signal handlers run only on the way back from a syscall.** A process busy in Lua sees its signal
   at its next syscall (init.lua's signal delivery); Linux runs handlers on any return to user mode.
-- **Nothing starts the shipped NeoForge jar or a NeoForge client.** The tests run NeoForge from its
-  dev folders, server only (`.agents/TESTING.md`); a NeoForge release jar or client that doesn't
-  start goes unnoticed.
+- **Nothing starts a NeoForge client.** NeoForge's server starts from the shipped jar
+  (`:neoforge:runReleaseServer`), but no test starts a NeoForge client, from its dev folders or its
+  jar (`.agents/TESTING.md`): a client-only failure there (a client class, a screen) goes unnoticed.
 - **`.agents/OC-DEVICES.md` is out of date.** Written against master of 2026-10-26: it still names
   `pose`, `hover`, `arrived`, `broke`, a `swing` answering `"breaking"`, and other shapes since
   replaced. Redo it against today's devices.
