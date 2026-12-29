@@ -356,13 +356,14 @@ class LuaRunnerTest {
 			local names = {}
 			for name in pairs(debug) do names[#names + 1] = name end
 			table.sort(names)
-			board.invoke("console", "write", table.concat(names, ",") .. " " .. tostring(host) .. " "
+			board.invoke("console", "write", table.concat(names, ",") .. "\\r\\n" .. tostring(host) .. " "
 			  .. tostring(load("return debug")() == debug) .. " " .. tostring(debug.getregistry))
 			while true do board.waitForInterrupt(nil, 'park') end
 			""");
 		untilParked();
-		assertThat(row(0)).as("the sandbox's debug has only what a program needs for its own frozen coroutines, and a traceback")
-			.isEqualTo("isfrozen,thaw,traceback nil true nil");
+		assertThat(row(0)).as("the sandbox's debug has only what a program needs for its own coroutines: frozen ones, hooks, and a traceback")
+			.isEqualTo("gethook,isfrozen,sethook,thaw,traceback");
+		assertThat(row(1)).isEqualTo("nil true nil");
 	}
 
 	@Test
@@ -1018,7 +1019,7 @@ class LuaRunnerTest {
 			local ring = board.ring("console", 4)
 			local child = coroutine.create(function()
 			  local start = board.uptime()
-			  while board.uptime() < start + 40 do end -- busy for 40 ticks
+			  while board.uptime() < start + 40 do board.time() end -- busy for 40 ticks (each call a new slice: the timer never stops it)
 			end)
 			board.addstop(child)
 			local stops = 0
@@ -1152,5 +1153,230 @@ class LuaRunnerTest {
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("nilnilnilnilnil");
+	}
+
+	/** A program that only makes calls answered without the server still comes to safe points: it's saved, and preempted. */
+	@org.junit.jupiter.params.ParameterizedTest
+	@org.junit.jupiter.params.provider.ValueSource(strings = {
+		"board.uptime()", "board.trap()", "board.removestop(co)", "board.addstop(co)"})
+	void aSaveComesWhileAProgramOnlyMakesCallsTheServerNeverSees(String call) throws Exception {
+		boot("local co = coroutine.create(print or type) board.invoke('console', 'write', 'up') while true do " + call + " end");
+		settle(() -> row(0).equals("up"));
+		java.util.concurrent.CompletableFuture<java.util.Optional<byte[]>> save = java.util.concurrent.CompletableFuture.supplyAsync(machine::persistProgram);
+		assertThat(save.get(10, java.util.concurrent.TimeUnit.SECONDS)).as("saved at its next slice").isPresent();
+	}
+
+	// ---- a program's debug hooks (board calls are the host's functions, the firmware's work on its own coroutine) ----
+
+	/** Asks a hook's every event inside a call for an error: the call is made whole or not at all, and its answer comes. */
+	@Test
+	void aHookCantStopABoardCallPartway() {
+		Counter counter = new Counter();
+		Map<String, Device> devices = new LinkedHashMap<>();
+		devices.put("id:screen", screen);
+		devices.put("id:counter", counter);
+		TestBus.of(machine, devices);
+		boot("""
+			local firmware, wrong, made = 0, 0, 0
+			for k = 1, 40 do
+			  local event, on = 0, false
+			  debug.sethook(function()
+			    if not on then return end
+			    if debug.traceback("", 2):find("machine:", 1, true) then firmware = firmware + 1 end
+			    event = event + 1
+			    if event == k then on = false error("injected", 0) end
+			  end, "crl", 1)
+			  local answered -- (its hits, once the call's answer reached the program)
+			  pcall(function() on = true local _, n = board.invoke("id:counter", "hit") answered = n on = false end)
+			  on = false
+			  debug.sethook()
+			  local _, now = board.invoke("id:counter", "hit")
+			  if answered then made = made + 1 end
+			  if answered and answered ~= now - 1 then wrong = wrong + 1 end
+			end
+			board.invoke("console", "write", "firmware " .. firmware .. " wrong " .. wrong .. " some made " .. tostring(made > 0))
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).as("no event in the firmware's code").isEqualTo("firmware 0 wrong 0 some made true");
+	}
+
+	@Test
+	void aHookNeverGetsTheFirmwaresReserve() {
+		ram(1);
+		boot("""
+			local co = coroutine.create(function() end)
+			local hold, n = table.create(512), 0
+			while pcall(function() n = n + 1 hold[n] = string.rep("x", 4096) end) do end
+			for i = 1, 3 do hold[#hold] = nil end -- 12K to work in
+			collectgarbage()
+			local on, events, fits, after = false, 0, 0, 0
+			local function big() local ok = pcall(string.rep, "y", 20000) collectgarbage() return ok end
+			for _, call in ipairs({function() board.addstop(co) end, function() board.uptime() end, function() board.list() end}) do
+			  for k = 1, 20 do
+			    local event = 0
+			    debug.sethook(function()
+			      if not on then return end
+			      event = event + 1
+			      events = events + 1
+			      if big() then fits = fits + 1 end
+			      if event == k then on = false error("injected", 0) end
+			    end, "", 1)
+			    pcall(function() on = true call() on = false end)
+			    on = false
+			    debug.sethook()
+			    if big() then after = after + 1 end -- (left on by the error)
+			  end
+			end
+			hold = nil
+			collectgarbage()
+			board.invoke("console", "write", "events " .. tostring(events > 0) .. " fits " .. fits .. " after " .. after)
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).isEqualTo("events true fits 0 after 0");
+	}
+
+	@Test
+	void aHookThatNeverReturnsIsPreemptedAndSaved() {
+		boot("""
+			board.invoke("console", "write", "up")
+			debug.sethook(function() while true do end end, "", 1)
+			local x = 1
+			x = x + 1
+			""");
+		settle(() -> row(0).equals("up"));
+		byte[] saved = machine.persistProgram().orElseThrow();
+		machine.pressPower();
+		Machine again = reloaded(new Terminal(Resolution.DEFAULT));
+		again.resumeProgram(saved);
+		assertThat(again.persistProgram()).as("restored in its hook, and saved there again").isPresent();
+		again.pressPower();
+	}
+
+	/** Counts every kind of event, its hook longer than a slice now and then and making board calls. */
+	private static final String HOOKED = """
+		local events, calls, sum = 0, 0, 0
+		local co = coroutine.create(function()
+		  local s = 0
+		  local function add(a, b)
+		    return a + b
+		  end
+		  for i = 1, 3000 do
+		    s = add(s, i)
+		  end
+		  return s
+		end)
+		debug.sethook(co, function(event, line)
+		  events = events + 1
+		  local k = 0
+		  for j = 1, 60 do k = k + j end
+		  sum = sum + k + (line or 0) + #event
+		  if events % 2000 == 0 then calls = calls + 1 board.invoke("console", "write", ".") end
+		end, "crl", 7)
+		local _, s = coroutine.resume(co)
+		local hook, mask, count = debug.gethook(co)
+		board.invoke("console", "write", "\\r\\n" .. s .. " " .. events .. " " .. calls .. " " .. sum)
+		board.invoke("console", "write", "\\r\\n" .. type(hook) .. " " .. mask .. " " .. count)
+		while true do board.waitForInterrupt(nil, 'park') end
+		""";
+
+	@Test
+	void aProgramSavedWithAHookSetSeesTheSameEvents() {
+		boot(HOOKED);
+		untilParked();
+		String straight = row(1) + "/" + row(2);
+		assertThat(straight).startsWith("4501500 ").endsWith("/function crl 7");
+		machine.pressPower();
+		boot(HOOKED);
+		settle(() -> row(0).length() >= 5 && row(1).isEmpty());
+		byte[] saved = machine.persistProgram().orElseThrow();
+		machine.pressPower();
+		Terminal screen2 = new Terminal(Resolution.DEFAULT);
+		Machine again = reloaded(screen2);
+		again.resumeProgram(saved);
+		settle(again, () -> com.payonel.modularcomputers.machine.Parked.parked(again));
+		var console = again.board().virtualBus().console().screen();
+		String text = "";
+		for (int row = 0; row < 4; row++) {
+			text += console.row(row).strip() + "/";
+		}
+		assertThat(text).as("as if it had never been saved").contains(straight);
+		again.pressPower();
+	}
+
+	@Test
+	void aBoardCallsWrongArgumentsAreTheProgramsErrors() {
+		boot("""
+			local function why(...) local _, e = pcall(...) return tostring(e) end
+			local out = {
+			  why(function() board.addstop(1) end),
+			  why(function() board.ring("x", 0) end),
+			  why(function() board.waitForInterrupt("x") end),
+			  why(function() board.removestop() end),
+			  why(function() board.invoke("x", "y", table.unpack({}, 1, 100000)) end),
+			}
+			for i = 1, #out do board.invoke("console", "write", out[i]:gsub("bad argument", "bad") .. "\\r\\n") end
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).isEqualTo("eeprom:3: bad #1 to 'addstop' (coroutine expected,");
+		assertThat(row(1)).startsWith("got number)");
+		assertThat(row(2)).startsWith("eeprom:4: bad #2 to 'ring' (an integer");
+		assertThat(machine.isPowered()).as("a call with too many arguments is an error, not the firmware's end").isTrue();
+		assertThat(screenText()).contains("eeprom:5: bad #1 to 'waitForInterrupt'").contains("eeprom:6: bad #1 to 'removestop'").contains("eeprom:7: too many arguments");
+	}
+
+	private String screenText() {
+		StringBuilder text = new StringBuilder();
+		for (int row = 0; row < 16; row++) {
+			text.append(row(row)).append('\n');
+		}
+		return text.toString();
+	}
+
+	@Test
+	void aRingIsTheProgramsMemory() {
+		ram(1);
+		boot("""
+			local hold, n = table.create(512), 0
+			while pcall(function() n = n + 1 hold[n] = string.rep("x", 4096) end) do end
+			for i = 1, 2 do hold[#hold] = nil end -- 8K: less than the ring's 16K, which the firmware's reserve would hold
+			collectgarbage()
+			local ok, err = pcall(board.ring, "console", 1024)
+			hold = nil
+			collectgarbage()
+			board.invoke("console", "write", tostring(ok) .. " " .. tostring(err) .. " " .. tostring((pcall(board.ring, "console", 1024))))
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).isEqualTo("false not enough memory true");
+	}
+
+	/** The firmware serves a call with no budget: a program's metamethod run there would never be stopped. */
+	@Test
+	void aBoardCallNeverRunsAProgramsMetamethods() {
+		boot("""
+			local ran = 0
+			local function forever() ran = ran + 1 while true do end end
+			local meta = {}
+			for _, name in ipairs({"__index", "__newindex", "__call", "__eq", "__lt", "__le", "__len", "__concat", "__tostring",
+			  "__name", "__pairs", "__add", "__mul", "__unm", "__close"}) do meta[name] = forever end
+			local function evil() return setmetatable({}, meta) end
+			getmetatable("").__index = forever -- (strings' too: the firmware shares them)
+			local names = {}
+			for name in pairs(board) do names[#names + 1] = name end
+			for _, name in ipairs(names) do
+			  if name ~= "poweroff" and name ~= "reboot" then
+			    pcall(board[name], evil(), evil(), evil())
+			    if name ~= "waitForInterrupt" then pcall(board[name], "console", evil(), evil()) end
+			  end
+			end
+			pcall(board.waitForInterrupt, 0, evil(), evil())
+			board.invoke("console", "write", "ran " .. ran)
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).isEqualTo("ran 0");
 	}
 }

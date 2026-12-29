@@ -36,7 +36,15 @@ A computer runs three layers, as a real one runs firmware under an operating sys
 3. **User code** is everything budgeted: the EEPROM's program, and with [mcos](/mcos/) the kernel
    and every program. The program that runs first is the root of all user threads.
 
-User code never sees the firmware's variables, the real globals or `debug`.
+User code never sees the firmware's variables or the real globals, and of Lua's `debug` library it
+gets only what concerns its own coroutines: `traceback`, `sethook` and `gethook` (Lua's debug hooks),
+and `isfrozen` and `thaw`, with which a kernel goes on with a program it stopped. That holds for a
+kernel as for any program: to the firmware, both are user code. (These are the board's; [mcos](/mcos/)
+gives its programs `traceback` only.)
+
+A debug hook sees a board call as it sees any function that isn't written in Lua: the call and the
+return, and nothing in between. The firmware's work isn't done on the program's coroutines, so a
+hook can't stop a call halfway.
 
 ## What a budget means
 
@@ -62,10 +70,12 @@ There are three limits.
 
 ## Freezing, not yielding
 
-A syscall does not yield. Every board call, wait or power-off records its request and cuts the program's
-budget to one step; the budget callback then freezes the **whole chain** of the program's
+A syscall does not yield. Every board call, wait or power-off leaves its request and ends the
+program's slice there; the budget callback then freezes the **whole chain** of the program's
 coroutines, wherever it is: inside coroutines, inside a `table.sort` comparison, inside a `gsub`
-callback. When the host has answered, the program thaws and the call returns the answer.
+callback. The firmware does the work, on a coroutine of its own, asking the host when it needs it;
+then the program thaws and the call returns the answer. A read of device data that has already
+arrived is answered at once, with no freeze.
 
 So no coroutine in your program ever sees a yield, and `pcall` cannot catch a freeze. A program
 needs no special care to be saved, or to be stopped by its budget.

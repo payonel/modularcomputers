@@ -6,15 +6,19 @@ import static com.payonel.lungolua.api.LuaAuxLib.luaL_checkstack;
 import static com.payonel.lungolua.api.LuaAuxLib.luaL_error;
 import static com.payonel.lungolua.api.LuaAuxLib.luaL_loadbufferx;
 import static com.payonel.lungolua.api.LuaAuxLib.luaL_newstate;
+import static com.payonel.lungolua.api.LuaAuxLib.luaL_where;
 import static com.payonel.lungolua.lib.Linit.luaL_openselectedlibs;
+import static com.payonel.lungolua.object.Lnames.lua_registerk;
 import static com.payonel.lungolua.lib.Lualib.*;
 import static com.payonel.styxlua.Lstyx.luaL_persiststate;
 import static com.payonel.styxlua.Lstyx.luaL_restorestate;
 import static com.payonel.lungolua.runtime.Ldo.lua_resume;
 import static com.payonel.lungolua.runtime.Lstate.lua_newthread;
+import static com.payonel.lungolua.vm.Ldebug.lua_budgetleft;
 
 import com.payonel.lungolua.api.HostString;
 import com.payonel.lungolua.api.lua_Alloc;
+import com.payonel.lungolua.api.lua_KFunction;
 import com.payonel.lungolua.api.lua_ResumeResult;
 import com.payonel.lungolua.api.lua_UserObject;
 import com.payonel.lungolua.api.lua_Writer;
@@ -531,6 +535,133 @@ public final class LuaRunner implements Runner {
 		return 0;
 	}
 
+	// ---- board calls: the program's side (user design, 2026-12-29) -----------------------------------
+
+	/**
+	 * The board's calls, as the program has them ({@code board}): host functions, which only leave a
+	 * request and freeze the program where it is, as a syscall instruction does. The firmware does
+	 * the work on its own coroutine ({@code machine.lua}) and leaves the answer in the request. So
+	 * none of the firmware's work is on the program's coroutine, where its debug hooks and finalizers
+	 * run: nothing the program sets can stop it partway, or run on its memory reserve.
+	 */
+	private static final List<String> BOARD_CALLS = List.of("list", "status", "type", "methods", "doc", "info", "uptime", "time",
+		"setLabel", "power", "lastShutdown", "hardware", "invoke", "waitForInterrupt", "ring", "addstop", "removestop", "trap",
+		"poweroff", "reboot");
+	/** The one that may answer from the inbox, with no freeze. */
+	private static final String INVOKE = "invoke";
+	/** Registry: {@link #BOARD_CALLS}'s functions by name, for the firmware's sandbox. */
+	private static final String CALLS = "modularcomputers.calls";
+	/** Registry: the request of the call that froze the program: {name, arguments..., n, left}, false when none did. */
+	private static final String REQUEST = "modularcomputers.request";
+	/** Registry: the firmware's inbox: by address, {method, [1] = the oldest item, ...}. */
+	private static final String INBOX = "modularcomputers.inbox";
+	/** The most arguments a board call takes: the firmware copies them on its reserve ({@link Memory#RESERVE}). */
+	private static final int MAX_ARGUMENTS = 250;
+	/** What a thawed call goes on with, by a name for saves. */
+	private static final lua_KFunction BOARD_ANSWER = LuaRunner::boardAnswer;
+
+	static {
+		lua_registerk("modularcomputers.boardAnswer", BOARD_ANSWER);
+	}
+
+	/** {@code invoke(target, method, ...)}: a read of a device's stream the inbox can answer is answered here; else a call. */
+	private static int invoke(lua_State L) {
+		if (lua_gettop(L) == 2 && lua_type(L, 1) == LUA_TSTRING && lua_type(L, 2) == LUA_TSTRING && readInbox(L)) {
+			return 2;
+		}
+		return boardCall(L);
+	}
+
+	/**
+	 * A read of a device's stream from the inbox: its oldest item, or nil when there's none and the
+	 * device has no interrupt raised (level-triggered: it has nothing either, and a key arriving
+	 * meanwhile raises it, so the next wait or read sees it). Leaves {@code true} and the item on
+	 * the stack; or the stack as it was, when only the firmware can answer.
+	 */
+	private static boolean readInbox(lua_State L) {
+		lua_getfield(L, LUA_REGISTRYINDEX, new HostString(INBOX));
+		lua_pushvalue(L, 1);
+		lua_rawget(L, 3);
+		int queue = 4;
+		if (lua_type(L, queue) != LUA_TTABLE) {
+			lua_settop(L, 2);
+			return false;
+		}
+		lua_pushstring(L, new HostString("method"));
+		lua_rawget(L, queue);
+		boolean stream = lua_rawequal(L, -1, 2);
+		lua_settop(L, queue);
+		long count = stream ? lua_rawlen(L, queue) : 0;
+		if (!stream || (count == 0 && ((Memory) lua_getallocf(L)).raised.contains(text(L, 1)))) {
+			lua_settop(L, 2);
+			return false;
+		}
+		lua_pushboolean(L, true);
+		lua_rawgeti(L, queue, 1); // (nil when it's empty)
+		for (long i = 1; i <= count; i++) {
+			lua_rawgeti(L, queue, i + 1);
+			lua_rawseti(L, queue, i);
+		}
+		return true;
+	}
+
+	/** A board call: its request, then a freeze, here; the answer is {@link #boardAnswer}'s. */
+	private static int boardCall(lua_State L) {
+		int count = lua_gettop(L);
+		if (count > MAX_ARGUMENTS) {
+			return luaL_error(L, new HostString("too many arguments to a board call (limit is " + MAX_ARGUMENTS + ")"));
+		}
+		luaL_checkstack(L, 3, new HostString("too many arguments to a board call"));
+		// (made in the program's memory: without room for it, the error is the program's, and nothing was asked)
+		int request = count + 1;
+		lua_createtable(L, count + 1, 2);
+		lua_pushvalue(L, lua_upvalueindex(1));
+		lua_rawseti(L, request, 1);
+		for (int i = 1; i <= count; i++) {
+			lua_pushvalue(L, i);
+			lua_rawseti(L, request, i + 1);
+		}
+		lua_pushinteger(L, count + 1);
+		lua_setfield(L, request, new HostString("n"));
+		long left = lua_budgetleft(L); // what the slice had left: the firmware gives it back
+		lua_pushinteger(L, left);
+		lua_setfield(L, request, new HostString("left"));
+		lua_pushvalue(L, request);
+		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(REQUEST));
+		lua_spend(L, (int) Math.max(1, left));
+		lua_checkpointk(L, request, BOARD_ANSWER);
+		// The firmware's budget callback always freezes the program (or ends it): never here.
+		lua_pushboolean(L, false);
+		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(REQUEST));
+		return luaL_error(L, new HostString("a board call can't be made here"));
+	}
+
+	/** A board call, thawed: what the firmware left in its request ({@code reply}: true and the values; or false, the error, and whether it's about the arguments). */
+	private static int boardAnswer(lua_State L, int status, long request) {
+		lua_getfield(L, (int) request, new HostString("reply"));
+		int reply = lua_gettop(L);
+		lua_rawgeti(L, reply, 1);
+		if (!lua_toboolean(L, -1)) {
+			lua_rawgeti(L, reply, 3);
+			boolean arguments = lua_toboolean(L, -1);
+			if (!arguments) {
+				lua_rawgeti(L, reply, 2);
+				return lua_error(L);
+			}
+			luaL_where(L, 1); // (the program's line, as any function's argument error)
+			lua_rawgeti(L, reply, 2);
+			lua_concat(L, 2);
+			return lua_error(L);
+		}
+		lua_getfield(L, reply, new HostString("n"));
+		int count = (int) lua_tointegerx(L, -1).getAsLong() - 1;
+		luaL_checkstack(L, count, new HostString("too many results"));
+		for (int i = 1; i <= count; i++) {
+			lua_rawgeti(L, reply, i + 1);
+		}
+		return count;
+	}
+
 	/** The same libraries and permanents for a new state and a restored one; leaves the inverse permanents (name to object) on the stack. */
 	private static void prepare(lua_State L) {
 		luaL_openselectedlibs(L, LIBRARIES, 0);
@@ -542,6 +673,13 @@ public final class LuaRunner implements Runner {
 		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(USER_MODE));
 		lua_pushcfunction(L, LuaRunner::pending);
 		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(PENDING));
+		lua_createtable(L, 0, BOARD_CALLS.size());
+		for (String name : BOARD_CALLS) {
+			lua_pushstring(L, new HostString(name));
+			lua_pushcclosure(L, name.equals(INVOKE) ? LuaRunner::invoke : LuaRunner::boardCall, 1);
+			lua_setfield(L, -2, new HostString(name));
+		}
+		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(CALLS));
 		byte[] walk = PERMANENTS_WALK.getBytes(StandardCharsets.UTF_8);
 		if (luaL_loadbufferx(L, new ByteView(walk), new HostString("=permanents"), new HostString("t")) != LUA_OK) {
 			throw new IllegalStateException("the permanents don't load: " + text(L, -1));

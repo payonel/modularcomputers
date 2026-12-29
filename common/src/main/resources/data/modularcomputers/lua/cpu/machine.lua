@@ -4,7 +4,7 @@
 -- standard library (debug included), and resumes it whenever it has an answer. This file builds the sandbox,
 -- loads the EEPROM's text into it as the user coroutine (user_co), budgets user_co and freezes it
 -- when its slice is spent, and serves its syscalls. The EEPROM's code is user code: it never sees
--- this file's locals, the real globals or 'debug'.
+-- this file's locals, the real globals or the whole of 'debug'.
 --
 -- What it asks the host, by yielding firmware_co:
 --   "slice"                       the slice is spent: a point where the host may save the machine;
@@ -57,10 +57,15 @@
 -- and what it ends with: "returned" (the EEPROM's code returned: a panic), "abort", why (the
 -- EEPROM's text didn't load), or an error (the EEPROM's code crashed).
 --
--- Syscalls freeze instead of yielding: every board call, a wait and a power-off records its request and cuts user_co's budget to one step; the budget
--- callback then freezes user_co's whole chain, wherever it is (inside coroutines, a sort's
--- comparison, a gsub callback), and the freeze lands here. The host answers, user_co thaws, and the
--- syscall returns the answer. No user coroutine sees a yield, and pcall can't catch a freeze.
+-- Syscalls freeze instead of yielding, and are served here (user design, 2026-12-29: a real syscall):
+-- the program's board functions are the host's (LuaRunner's boardCall). One only leaves its request
+-- in the registry and spends what's left of the slice, so the budget callback freezes user_co's
+-- whole chain, wherever it is (inside coroutines, a sort's comparison, a gsub callback), and the
+-- freeze lands here. This file does the work on firmware_co, puts the reply in the request, and thaws;
+-- the host's function returns it. No user coroutine sees a yield, and pcall can't catch a freeze.
+-- None of this file's work runs on the program's coroutines, where its debug hooks and finalizers
+-- do: so the program may have debug.sethook, and nothing it sets stops a call partway. (The one call
+-- answered with no freeze, a read the inbox holds, is answered inside the host's function.)
 --
 -- This file never calls methods on strings ("s:sub()"): the string metatable is shared with user
 -- code.
@@ -73,7 +78,7 @@ debug.getregistry()["modularcomputers.image"] = nil
 
 local coroutine_create, coroutine_resume, coroutine_status, coroutine_yield =
   coroutine.create, coroutine.resume, coroutine.status, coroutine.yield
-local setbudget, getbudget, freeze, thaw, isfrozen = debug.setbudget, debug.getbudget, debug.freeze, debug.thaw, debug.isfrozen
+local setbudget, freeze, thaw, isfrozen = debug.setbudget, debug.freeze, debug.thaw, debug.isfrozen
 -- The host's switch: while user code runs it may use the RAM less the firmware's reserve, so a
 -- program that fills its memory gets Lua's error and this file can still answer the host.
 local usermode = debug.getregistry()["modularcomputers.usermode"]
@@ -86,7 +91,7 @@ local drain = debug.getregistry()["modularcomputers.drain"]
 local credit = debug.getregistry()["modularcomputers.credit"]
 local load, pairs, ipairs, select, type, error, tostring = load, pairs, ipairs, select, type, error, tostring
 local table_pack, table_unpack, table_remove = table.pack, table.unpack, table.remove
-local setmetatable, rawget, rawset = setmetatable, rawget, rawset
+local setmetatable, rawget, rawset, pcall = setmetatable, rawget, rawset, pcall
 local math_huge, math_floor, math_type = math.huge, math.floor, math.type
 local table_create = table.create
 
@@ -96,25 +101,12 @@ local SLICE = 100000
 local RING_MAX = 1024
 
 local user_co
--- Syscalls waiting for the host, oldest first; each request (packed) gets its own reply (.reply).
--- One slot shared by all wasn't enough (found by the LungoLua agent, 2026-10-13): a finalizer
--- (__gc) can make a board call inside another syscall that's waiting, which then took its reply
--- or spun forever; and a syscall left by an error after it was recorded was carried out anyway.
-local queue = {}
--- A request left by an error before it was answered withdraws itself.
-local REQUEST = {__close = function(request, err)
-  if err ~= nil and request.reply == nil then
-    for i = 1, #queue do
-      if queue[i] == request then
-        table_remove(queue, i)
-        break
-      end
-    end
-  end
-end}
-
 -- The inbox: a few of each device's data, by address: {method = ..., [1] = oldest, ...}.
+-- In the registry too, for the host's side of invoke, which answers reads from it.
 local inbox = {}
+local registry = debug.getregistry()
+registry["modularcomputers.inbox"] = inbox
+registry["modularcomputers.request"] = false
 
 -- The rings the program gave, by source: {ring = its table, size, tail (this file's own count; the
 -- ring's tail field is a copy for the program), overflow = what came and had no slot yet, armed =
@@ -202,31 +194,17 @@ local function spent(co)
   freeze(user_co)
 end
 
--- A syscall's bookkeeping runs on the firmware's reserve (usermode(false)), though it's in
--- user_co: a program that's filled its memory (or left garbage a dead frame still holds) gets its
--- error in its own code, never in this file's, and device data taken for the inbox is never lost.
--- Returns the reply packed, still in firmware mode; the caller goes back to user mode.
-local function syscall(...)
-  usermode(false)
-  local request <close> = setmetatable(table_pack(...), REQUEST)
-  if request[1] == "trap" then
-    local _, _, left = getbudget(user_co)
-    request.left = left -- what the slice had left: a trap doesn't start a new one
-  end
-  queue[#queue + 1] = request
-  while request.reply == nil do
-    -- The next step freezes the chain; armed again when a nested syscall (a finalizer's) took that freeze.
-    setbudget(user_co, 1, spent)
-  end
-  usermode(false) -- (the thaw went back to user mode)
-  return request.reply
+-- Asks the host for a call or a wait: a safe point, where it may save the machine (so a new slice
+-- begins: see the end of this file).
+local safe = false
+local function call(...)
+  safe = true
+  return ask(...)
 end
 
--- A syscall answered as values, back in user mode.
-local function call(...)
-  local reply = syscall(...)
-  usermode(true)
-  return table_unpack(reply, 1, reply.n)
+-- An argument the program got wrong: its error says the program's line (the host's side adds it).
+local function bad(n, name, expected)
+  error({argument = "bad argument #" .. n .. " to '" .. name .. "' (" .. expected .. ")"}, 0)
 end
 
 local function copy(t)
@@ -265,6 +243,9 @@ sandbox.debug = {
   thaw = function(co)
     return thaw(co)
   end,
+  -- hooks see no firmware: its work is on another coroutine, and a board call is a host function
+  sethook = debug.sethook,
+  gethook = debug.gethook,
 }
 
 sandbox.collectgarbage = function(what, ...)
@@ -275,14 +256,28 @@ sandbox.collectgarbage = function(what, ...)
   error("collectgarbage: '" .. tostring(what) .. "' isn't allowed", 2)
 end
 
-sandbox.board = {
+-- A ring's table, empty.
+local function new_ring(size)
+  local ring = table_create(size, 3)
+  for i = 1, size do
+    ring[i] = false
+  end
+  ring.head, ring.tail, ring.size = 0, 0, size
+  return ring
+end
+
+-- The board's calls, as this file serves them, on firmware_co, by the name the program calls: each
+-- returns its answer, or raises what the program's call raises. They run with no budget, so none may
+-- do with an argument what could call a program's metamethod (index, compare, concatenate or call a
+-- table before its type is known): its code would run past every slice.
+local serve = {
   list = function() return call("call", "list") end,
   status = function() return call("call", "status") end,
   type = function(address) return call("call", "type", address) end,
   methods = function(address) return call("call", "methods", address) end,
   doc = function(address, method) return call("call", "doc", address, method) end,
   info = function(address) return call("call", "info", address) end,
-  uptime = function() return call("clock") end, -- (the machine's clock: answered at once, no server hop)
+  uptime = function() return ask("clock") end, -- (the machine's clock: answered at once, no server hop)
   time = function() return call("call", "time") end,
   setLabel = function(address, label) return call("call", "setLabel", address, label) end,
   power = function() return call("call", "power") end,
@@ -290,37 +285,16 @@ sandbox.board = {
   lastShutdown = function() return call("call", "lastShutdown") end,
   hardware = function() return call("call", "hardware") end,
   -- true and the method's values, or false and why it failed (a device never stops the machine);
-  -- a read of a device's stream comes from the inbox when it has some. An empty queue whose device
-  -- has no interrupt raised answers nil, free: interrupts are level-triggered, so the device has
-  -- nothing either (a key arriving meanwhile raises it, and the next wait or read sees it).
+  -- a read of a device's stream the inbox can answer never comes here: the host's side answers it.
   invoke = function(target, method, ...)
-    local queue = inbox[target]
-    if queue and queue.method == method and select("#", ...) == 0 then
-      if queue[1] ~= nil then
-        return true, table_remove(queue, 1)
-      end
-      usermode(false)
-      local raised = pending()
-      usermode(true)
-      local up = false
-      for i = 1, #raised do
-        if raised[i] == target then
-          up = true
-          break
-        end
-      end
-      if not up then
-        return true, nil
-      end
-    end
     return call("call", "invoke", target, method, ...)
   end,
   -- waits until one of the sources (any, when none) has an interrupt pending, or 'seconds' pass
   waitForInterrupt = function(seconds, ...)
     if seconds ~= nil and type(seconds) ~= "number" then
-      error("bad argument #1 to 'waitForInterrupt' (number expected, got " .. type(seconds) .. ")", 2)
+      bad(1, "waitForInterrupt", "number expected, got " .. type(seconds))
     end
-    -- A warm inbox answers at once, on this thread: free. But news goes cold: a source waited on
+    -- A warm inbox answers at once, here: no server call. But news goes cold: a source waited on
     -- with an interrupt raised and nothing of it in the inbox (a key just typed, a bus change) goes
     -- to the server thread, which answers with everything pending and tops every device's queue up.
     local wanted, ready = table_pack(...), {}
@@ -335,9 +309,7 @@ sandbox.board = {
       end
       return false
     end
-    usermode(false)
     local raised = pending()
-    usermode(true)
     local news = false
     for _, address in ipairs(raised) do
       if unread(address) == 0 and want(address) then
@@ -372,12 +344,13 @@ sandbox.board = {
     for address in pairs(rings) do
       held[address] = unread(address)
     end
-    local reply = syscall("wait", ticks, held, ...)
-    -- Still in firmware mode: the data's out of the devices now, so it must reach the program:
+    -- (its length becomes a deadline)
+    local sources, items = call("wait", ticks < 0 and ticks or ask("clock") + ticks, held, ...)
+    -- The data's out of the devices now, so it must reach the program:
     -- a source's ring when it has one (the host may not know it does: after a restore it learns
     -- the rings again only at the next delivery, and a wait saved partway is answered first), its
     -- inbox queue otherwise.
-    for _, item in ipairs(reply[2]) do
+    for _, item in ipairs(items) do
       local r = rings[item.address]
       if r then
         r.overflow[#r.overflow + 1] = item.value -- (into the ring at the next delivery, before user code runs)
@@ -390,24 +363,23 @@ sandbox.board = {
         queue[#queue + 1] = item.value
       end
     end
-    usermode(true)
-    return reply[1]
+    return sources
   end,
   -- gives this file a ring for a source's data, 'size' packets: it fills the ring as the device
   -- sends, with no call (see "Rings" above); returns the ring, {head, tail, size, [1..size]}
   ring = function(source, size)
     if type(source) ~= "string" then
-      error("bad argument #1 to 'ring' (string expected, got " .. type(source) .. ")", 2)
+      bad(1, "ring", "string expected, got " .. type(source))
     end
     if math_type(size) ~= "integer" or size < 1 or size > RING_MAX then
-      error("bad argument #2 to 'ring' (an integer from 1 to " .. RING_MAX .. " expected)", 2)
+      bad(2, "ring", "an integer from 1 to " .. RING_MAX .. " expected")
     end
-    local ring = table_create(size, 3) -- the program's memory (user mode)
-    for i = 1, size do
-      ring[i] = false
-    end
-    ring.head, ring.tail, ring.size = 0, 0, size
+    usermode(true) -- the program's memory, so not on the reserve: without room, the error is its own
+    local made, ring = pcall(new_ring, size)
     usermode(false)
+    if not made then
+      error(ring, 0)
+    end
     -- what the inbox holds of the source already goes to the ring first: the program reads it there now
     local queue = inbox[source]
     inbox[source] = nil
@@ -419,37 +391,37 @@ sandbox.board = {
     end
     rings[source] = {ring = ring, size = size, tail = 0, overflow = overflow, armed = true}
     credit(source, size - #overflow) -- (it goes in at the next delivery)
-    usermode(true)
     return ring
   end,
   -- names a coroutine whose resumer hears of new input at once (see "Stops" above); removestop
   -- takes it back
   addstop = function(co)
     if type(co) ~= "thread" then
-      error("bad argument #1 to 'addstop' (coroutine expected, got " .. type(co) .. ")", 2)
+      bad(1, "addstop", "coroutine expected, got " .. type(co))
     end
-    usermode(false)
     stops[co] = true
-    usermode(true)
   end,
   removestop = function(co)
+    if type(co) ~= "thread" then
+      bad(1, "removestop", "coroutine expected, got " .. type(co))
+    end
     stops[co] = nil
   end,
   -- the syscall instruction: stops at the nearest stop, whose resumer serves what it was left
   -- (see "Traps and the timer" above); returns when thawed, or at once with no stop in the chain
-  trap = function()
-    syscall("trap")
-    usermode(true)
-  end,
+  trap = function() end,
   -- the machine turns off (ACPI soft-off), as its power button does. It never returns.
-  poweroff = function()
-    syscall("poweroff")
-  end,
+  poweroff = function() ask("poweroff") end,
   -- the machine turns off and on again: the EEPROM boots afresh. It never returns.
-  reboot = function()
-    syscall("reboot")
-  end,
+  reboot = function() ask("reboot") end,
 }
+-- What the program calls: the host's functions, one for each served here.
+sandbox.board = copy(registry["modularcomputers.calls"])
+for name in pairs(sandbox.board) do
+  if not serve[name] then
+    error("the firmware doesn't serve board." .. name)
+  end
+end
 
 -- The sandbox is built: the host measures what's held now as the baseline the program's RAM goes
 -- on top of (so the RAM is all the program's, whatever this file and the libraries take).
@@ -472,39 +444,43 @@ local function user(run)
   return a, b, c
 end
 
--- A trap's reply: nothing.
-local TRAPPED = {n = 0}
+-- Serves the request a board call left: its reply is pcall's, {true, values...}, or {false, the
+-- error, whether it's about the arguments}.
+local function answer(request)
+  local reply = table_pack(pcall(serve[request[1]], table_unpack(request, 2, request.n)))
+  if not reply[1] and type(reply[2]) == "table" then
+    reply = {false, reply[2].argument, true}
+  end
+  request.reply = reply
+end
 
 local result = table_pack(user(coroutine_resume))
 while true do
   if isfrozen(user_co) then
     local stop = false -- a trap or the timer: the thaw stops
-    local budget = SLICE
-    if #queue > 0 then
-      -- Every syscall waiting, answered in order (a finalizer's queues behind the call it ran inside).
-      local asked = false
-      while #queue > 0 do
-        local request = table_remove(queue, 1)
-        if request[1] == "trap" then
-          request.reply = TRAPPED
-          stop = true
-          if not asked and request.left and request.left > 0 then
-            budget = request.left
-          end
-        else
-          asked = true
-          budget = SLICE
-          if request[1] == "wait" and request[2] >= 0 then
-            request[2] = ask("clock") + request[2] -- its length becomes a deadline
-          end
-          request.reply = table_pack(ask(table_unpack(request, 1, request.n)))
-        end
-      end
+    local budget
+    local request = registry["modularcomputers.request"]
+    safe = false
+    if request then
+      registry["modularcomputers.request"] = false
+      stop = request[1] == "trap"
+      budget = request.left
+      answer(request)
+      request = nil
     else
+      budget = 0
+    end
+    -- A new slice begins only at a safe point (the host asked for a call, a wait or a slice): a call
+    -- answered without one goes on with what its slice had left, or a program making only those
+    -- would never come to one, and a save would wait for ever.
+    if safe then
+      budget = SLICE
+    elseif budget <= 0 then
       ask("slice") -- the slice is spent: the timer
       stop = true
+      budget = SLICE
     end
-    setbudget(user_co, budget, spent) -- a new slice, or what a trap's had left
+    setbudget(user_co, budget, spent)
     if deliver() or stop then
       result = table_pack(user(thaw_stopping)) -- new input: the program's scheduler hears at once
     else

@@ -291,14 +291,26 @@ device data), and user code, as a real CPU runs firmware under an OS.
   slice each with the others; tiers don't change Lua's speed; no tier has a clock rate. Waiting for
   a core isn't a safe point (its reply is pushed, its request gone): a save waits for the next.
 - **Syscalls freeze, they don't yield:** a budget callback freezes the whole user chain wherever it
-  is, so no user coroutine sees a yield and `pcall` can't catch it. Traps (`board.trap`) are the
+  is, so no user coroutine sees a yield and `pcall` can't catch it. **A board call is a real syscall**
+  (the user's, 2026-12-29): the program's `board` functions are the host's (`LuaRunner.boardCall`),
+  which only leave a request and freeze; the firmware does all its work on its own coroutine. So
+  nothing of the firmware's runs where a program's debug hooks and finalizers do, and the sandbox
+  has `debug.sethook` and `gethook` as they are, with no wrapper, no marks and nothing special in
+  LungoLua. (A mark on firmware functions, a letter in `load`'s mode, and telling sides by budget
+  came first, and were set aside: each cost every function call, or an order hosts get wrong.)
+  Keep it: no firmware function on a program's coroutine that holds state or uses the reserve, and
+  nothing in a served call that could run a program's metamethod (it would run with no budget).
+  **A new slice begins only at a safe point** (the host asked for a call, a wait or a slice); any
+  other call goes on with what its slice had left. **The one trust barrier** is here, between the
+  host with its firmware and everything the EEPROM runs: a kernel is a player's code, as untrusted
+  as any program (the user's, 2026-12-29); mcos is one kernel. Traps (`board.trap`) are the
   syscall instruction; a spent slice stops the same way.
 - **Interrupts are level-triggered.** Device data is pushed into rings by credit (DMA-like), so
   input needs no call; news "goes cold" at once, so a key's latency is one round trip. Only the
   firmware caches device data; tier 1 RAM has no cache (every read is a call, slow on purpose).
   **The inbox is what makes reads free** (`LuaRunner.take`, `machine.lua`'s cache): a wait answered
   at the server brings the data of the streams it names, as much as each device's room in the inbox
-  (from the RAM), so the reads after it are served by the firmware, no call; and a read past the
+  (from the RAM), so the reads after it are served from it, no call and no freeze (`LuaRunner.readInbox`); and a read past the
   last item, its device's interrupt not raised, is answered nil by the firmware too, as nothing new
   can have come (level-triggered: news raises the line). A read goes to the server only when the
   inbox is empty and the line is raised. The fill is bounded by the tick's server time
@@ -1098,6 +1110,10 @@ Lessons from mistakes, each with its test:
   (a tick each), so a loop reading the time ran a tick a read and its timeouts came late; it's the
   firmware's `clock` now, answered at once. A read of something the firmware has never goes to
   the server. (`McosTest.readingTheClockCostsNoTicks`)
+- **A call answered without the server isn't a safe point:** `board.uptime` gave its caller a new
+  slice and never let the host save, so `while true do board.uptime() end` ran for ever with no safe
+  point: the world's save, which waits with no timeout, hung the server, and a kernel's timer never
+  stopped such a process. (`aSaveComesWhileAProgramOnlyMakesCallsTheServerNeverSees`)
 - **A trend needs readings apart:** one look at a file reads it several times (a stat, an open), so a
   store's last reading was always a moment ago and never showed it charging. Compare against one at
   least a second old. (`sysShowsThePowerSupplies`)

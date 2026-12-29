@@ -7,7 +7,10 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-None known.
+- **Killing a process that yielded at its top runs its `__close` in the kernel.** `exit` and
+  `endthread` (`init.lua`) call `coroutine.close` on a coroutine that's suspended and not frozen, so
+  its pending `__close` handlers run on the kernel's coroutine: with one that loops, `kill -9` hung
+  mcos (seen in a probe, 2026-12-29). None of a killed process's code should run.
 
 ## Gaps
 
