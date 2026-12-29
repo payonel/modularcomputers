@@ -36,9 +36,6 @@ None known.
 - **Nothing starts a NeoForge client.** NeoForge's server starts from the shipped jar
   (`:neoforge:runReleaseServer`), but no test starts a NeoForge client, from its dev folders or its
   jar (`.agents/TESTING.md`): a client-only failure there (a client class, a screen) goes unnoticed.
-- **`.agents/OC-DEVICES.md` is out of date.** Written against master of 2026-10-26: it still names
-  `pose`, `hover`, `arrived`, `broke`, a `swing` answering `"breaking"`, and other shapes since
-  replaced. Redo it against today's devices.
 
 ## Decisions for the user
 
