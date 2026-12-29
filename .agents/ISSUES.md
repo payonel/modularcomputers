@@ -33,9 +33,6 @@ None known.
   internet card's requests can't outlive a save, so its log might go with them) is the user's call.
 - **Signal handlers run only on the way back from a syscall.** A process busy in Lua sees its signal
   at its next syscall (init.lua's signal delivery); Linux runs handlers on any return to user mode.
-- **Nothing starts a NeoForge client.** NeoForge's server starts from the shipped jar
-  (`:neoforge:runReleaseServer`), but no test starts a NeoForge client, from its dev folders or its
-  jar (`.agents/TESTING.md`): a client-only failure there (a client class, a screen) goes unnoticed.
 
 ## Decisions for the user
 

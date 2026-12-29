@@ -10,9 +10,6 @@ sourceSets {
 		compileClasspath += main.compileClasspath + main.output
 		runtimeClasspath += main.runtimeClasspath + main.output
 	}
-	// None of its own: the release run's classpath, the game and NeoForge only.
-	release {
-	}
 }
 
 neoForge {
@@ -26,14 +23,6 @@ neoForge {
 			type = "gameTestServer"
 			gameDirectory = layout.buildDirectory.dir("run/gameTestServer")
 			systemProperty "neoforge.enabledGameTestNamespaces", "modularcomputers"
-		}
-		// The release jar alone (releaseServerMods, below), on a game test server: it starts, runs,
-		// saves and stops. testAll's and CI's.
-		releaseServer {
-			type = "gameTestServer"
-			sourceSet = sourceSets.release
-			loadedMods = []
-			gameDirectory = layout.buildDirectory.dir("run/releaseServer")
 		}
 		client {
 			client()
@@ -56,27 +45,6 @@ neoForge {
 }
 
 neoForge.addModdingDependenciesTo(sourceSets.gametest)
-neoForge.addModdingDependenciesTo(sourceSets.release)
-
-// The shipped jar, alone in a server's mods folder (the release run loads no source set's mod), so a
-// jar that doesn't start (its metadata, its nested libraries, its mixins) fails the build: the
-// other runs load the mod from its dev folders.
-def releaseMods = tasks.register("releaseServerMods", Sync) {
-	from(tasks.named("jar"))
-	into(layout.buildDirectory.dir("run/releaseServer/mods"))
-}
-neoForge.runs.releaseServer.taskBefore(releaseMods)
-// Its game test server passes with no mod at all: the mod must have said it started.
-def releaseLog = layout.buildDirectory.file("run/releaseServer/logs/latest.log")
-tasks.matching { it.name == "runReleaseServer" }.configureEach {
-	doFirst { releaseLog.get().asFile.delete() }
-	doLast {
-		def log = releaseLog.get().asFile
-		if (!log.exists() || !log.text.contains("Modular Computers initialized")) {
-			throw new GradleException("The release jar didn't start: no \"Modular Computers initialized\" in ${log}")
-		}
-	}
-}
 
 // The common code (its main and client sources: NeoForge keeps both in one jar, and loads client
 // classes only on a client) compiled into this jar, with its resources.

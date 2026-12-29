@@ -42,8 +42,7 @@ computers really work.
 - **Commands:** `./gradlew :common:test --tests '*SomeTest'` while iterating (seconds);
   `./gradlew build` (compile and unit tests, about 20 s: they use the whole host, a JVM a core, so
   tests are written for a loaded host: `.agents/TESTING.md`); `./gradlew testAll` (unit tests,
-  server game tests on both loaders, NeoForge's release jar started alone, Fabric client game tests
-  on Xvfb against the release jar)
+  server game tests on both loaders, Fabric client game tests on Xvfb against the release jar)
   before claiming anything works. `.agents/TESTING.md` has the details; `scripts/headless.sh` runs a
   client on a virtual display (`:fabric:runClient` plays in `fabric/run`).
 - **Tests are the play-testing**, at the lowest layer that can express them: plain-Java unit tests,
@@ -157,7 +156,9 @@ what the game can't do:
   event before a save.
 - **Server game tests** are the mod's own `@GameTest`, registered by each loader's test mod, so all
   run on both. **Client tests run on Fabric only**: NeoForge has no client test harness (the one
-  port of Fabric's found was unlicensed and abandoned).
+  port of Fabric's found was unlicensed and abandoned). NeoForge is a second build, not a second test target (the user's,
+  2026-12-28): it gets the shared server tests and nothing more (no release-jar run, no client);
+  the two loaders needn't be tested alike.
 
 ### Faces
 

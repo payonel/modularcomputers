@@ -31,7 +31,7 @@ public final class ModularComputers {
 	public static final String MOD_ID = "modularcomputers";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-	/** Logged once common init finishes; the headless test scripts and NeoForge's release run look for this line. */
+	/** Logged once common init finishes; the headless test scripts look for this line. */
 	public static final String INIT_MARKER = "Modular Computers initialized";
 
 	private static volatile boolean initialized;
