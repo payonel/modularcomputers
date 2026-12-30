@@ -11,7 +11,7 @@
 --   redirects  < > >> n< n> n>> n>&m n<&m n>&-
 --   builtins   cd [-|dir], pwd, exit [n], export [NAME[=value]...], unset NAME..., . file, source
 --              file, alias [name[=value]...], unalias name..., read [NAME...], set, type name...,
---              true, false, :
+--              wait [pid...], true, false, :
 --   prompts    PS1 (default "\w \$ ": \w the working directory, ~ for HOME; \W its last part; \h the host's name; \$;
 --              \n; \\), PS2 ("> ") while a line goes on (an open quote, a trailing | && || or \)
 --
@@ -38,6 +38,7 @@ local positional = {n = 0}
 local name0 = "sh"
 local status = 0 -- $?
 local lastbg = nil -- $!
+local jobs = {} -- background processes wait knows, by pid: true while running, then their status
 local interactive = false -- reading commands at a terminal (not -c, not a script)
 
 -- Where the shell's messages go: its stderr, or a builtin's while it runs (2>; false: closed).
@@ -827,10 +828,11 @@ local function runbuiltin(cmd, argv)
   return result
 end
 
--- A job started in the background: its pid is $!, and said at a terminal.
+-- A job started in the background: its pid is $!, and said at a prompt.
 local function started(pid)
   lastbg = pid
-  if sys.isatty(0) then
+  jobs[pid] = true
+  if interactive then
     io.stderr:write("[" .. pid .. "]\n")
   end
 end
@@ -1258,6 +1260,67 @@ function builtins.type(argv, out)
   return describe(argv, 2, out, true)
 end
 
+-- Says how a background job ended, at a prompt's shell; its status.
+local function report(pid, how, value)
+  local s = statusof(how, value)
+  if interactive then
+    io.stderr:write("[" .. pid .. "] " .. (how == "exited" and (s == 0 and "Done" or "Exit " .. s) or value) .. "\n")
+  end
+  return s
+end
+
+-- A background job's status, waiting for it to end, then forgotten (POSIX's: a status is given
+-- once); nil for a pid that isn't one's; and whether ^C came first (it's still one then).
+local function jobstatus(pid)
+  local s = jobs[pid]
+  if s == true then
+    local got, how, value = sys.waitpid(pid)
+    if not got and value == "EINTR" then
+      return SIGNALED + sys.SIGNALS.SIGINT, true
+    end
+    s = got and report(pid, how, value) or nil
+  end
+  jobs[pid] = nil
+  return s
+end
+
+-- wait [pid...]: waits for the background processes named, its status the last one's (127 for a pid
+-- that isn't one); with none, for all of them, its status 0.
+function builtins.wait(argv)
+  local result = 0
+  if #argv == 1 then
+    local pids = {}
+    for pid in pairs(jobs) do
+      pids[#pids + 1] = pid
+    end
+    table.sort(pids)
+    for _, pid in ipairs(pids) do
+      local s, interrupted = jobstatus(pid)
+      if interrupted then
+        return s
+      end
+    end
+    return 0
+  end
+  for k = 2, #argv do
+    local pid = argv[k]:match("^%d+$") and math.tointeger(tonumber(argv[k]))
+    local interrupted
+    if not pid then
+      say("wait: `" .. argv[k] .. "': not a pid")
+      result = 1
+    else
+      result, interrupted = jobstatus(pid)
+      if interrupted then
+        return result
+      elseif not result then
+        say("wait: pid " .. pid .. " is not a child of this shell")
+        result = NOT_FOUND
+      end
+    end
+  end
+  return result
+end
+
 -- command -v name..., command -V name...: see describe. (command name [args] runs it: see
 -- runpipeline.)
 function builtins.command(argv, out)
@@ -1376,15 +1439,14 @@ local function completions(before, word)
 end
 
 
--- Background jobs that ended, reported before a prompt.
+-- Background jobs that ended, reported before a prompt; their statuses are kept for wait.
 local function reap()
   while true do
     local pid, how, value = sys.waitpid(-1, "nohang")
     if not pid or pid == 0 then
       return
     end
-    local s = statusof(how, value)
-    io.stderr:write("[" .. pid .. "] " .. (how == "exited" and (s == 0 and "Done" or "Exit " .. s) or value) .. "\n")
+    jobs[pid] = report(pid, how, value)
   end
 end
 

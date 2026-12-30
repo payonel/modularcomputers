@@ -34,7 +34,16 @@ and globs (`*`, `?`, `[...]`). Commands are joined with `|`, `&&`, `||`, `;`, a 
 (in the background). Redirections are `<`, `>`, `>>`, `n>&m` and `n>&-`.
 
 The builtins are `cd`, `pwd`, `exit`, `export`, `unset`, `set`, `.`, `source`, `alias`, `unalias`,
-`read`, `type`, `command`, `true`, `false` and `:`.
+`read`, `type`, `command`, `wait`, `true`, `false` and `:`.
+
+A command ended with `&` runs in the background, and `$!` is its process id. `wait` with ids waits for
+those to end, and its status is the last one's; `wait` alone waits for all of them:
+
+```
+$ rcp big.txt lab:/ &
+$ rcp big.txt attic:/ &
+$ wait; echo both copied
+```
 
 The shell has no `if`, `for`, `while`, `case`, functions, here-documents or job control. A
 line is simple commands joined by the operators above. For logic, write the program in Lua: every

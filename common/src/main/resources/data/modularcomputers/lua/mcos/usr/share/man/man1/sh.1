@@ -213,14 +213,14 @@ and are replaced by its output, the new lines at its end dropped. They
 nest, and set
 .BR $? .
 .SS Field splitting
-The result of an unquoted expansion is split into fields at runs of the
+The result of an unquoted expansion is split into fields at the
 characters in
 .B IFS
-(space, tab and new line when it isn't set). An empty
+(space, tab and new line when it isn't set). A run of white space is one
+separator, dropped at the ends; each other character ends a field, so two
+in a row make an empty one. An empty
 .B IFS
-splits nothing. Unlike POSIX, every run of
-.B IFS
-characters is one separator, so splitting never makes empty fields.
+splits nothing.
 .SS Globs
 After splitting, a field with an unquoted
 .BR * ,
@@ -463,6 +463,14 @@ Says it in words, as
 .B type
 does.
 .TP
+\fBwait\fR [\fIpid\fR...]
+Waits for the background processes named to end; its status is the last
+one's, or 127 for a
+.I pid
+that isn't one of this shell's. A status is given once. With none, waits
+for all of them, with status 0. ^C ends the wait (status 130), not the
+processes.
+.TP
 .BR true ", " :
 Does nothing, with status 0.
 .TP
@@ -502,6 +510,9 @@ is
 .TP
 .B \eW
 Its last part.
+.TP
+.B \eh
+The host's name, up to its first dot.
 .TP
 .B \e$
 A
@@ -652,6 +663,7 @@ echo "$HOME" ${USER:\-nobody}
 n=$(ls | head \-n 1); echo $n
 cat *.lua 2> /dev/null || echo none
 sleep 5 &
+wait $!; echo $?
 sh \-c 'echo $0 $1' me hi
 .fi
 .SH NOTES

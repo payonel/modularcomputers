@@ -95,7 +95,7 @@ Anything else in <strong>$\{...\}</strong> is a bad substitution: a syntax error
 
 ### Field splitting
 
-The result of an unquoted expansion is split into fields at runs of the characters in <strong>IFS</strong> (space, tab and new line when it isn't set). An empty <strong>IFS</strong> splits nothing. Unlike POSIX, every run of <strong>IFS</strong> characters is one separator, so splitting never makes empty fields.
+The result of an unquoted expansion is split into fields at the characters in <strong>IFS</strong> (space, tab and new line when it isn't set). A run of white space is one separator, dropped at the ends; each other character ends a field, so two in a row make an empty one. An empty <strong>IFS</strong> splits nothing.
 
 ### Globs
 
@@ -206,6 +206,9 @@ The file's word is expanded, and must give exactly one field (else "ambiguous re
 <strong>command -V</strong> <em>name</em>...
 : Says it in words, as <strong>type</strong> does.
 
+<strong>wait</strong> \[<em>pid</em>...\]
+: Waits for the background processes named to end; its status is the last one's, or 127 for a <em>pid</em> that isn't one of this shell's. A status is given once. With none, waits for all of them, with status 0. ^C ends the wait (status 130), not the processes.
+
 <strong>true</strong>, <strong>:</strong>
 : Does nothing, with status 0.
 
@@ -221,6 +224,9 @@ An interactive shell prompts with <strong>PS1</strong> (default <strong>\\w \\$<
 
 <strong>\\W</strong>
 : Its last part.
+
+<strong>\\h</strong>
+: The host's name, up to its first dot.
 
 <strong>\\$</strong>
 : A <strong>$</strong>.
@@ -329,6 +335,7 @@ echo "$HOME" ${USER:-nobody}
 n=$(ls | head -n 1); echo $n
 cat *.lua 2> /dev/null || echo none
 sleep 5 &
+wait $!; echo $?
 sh -c 'echo $0 $1' me hi
 ```
 

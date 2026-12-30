@@ -2355,6 +2355,53 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("st"), "1\n");
 	}
 
+	/** The shell's {@code wait}, each answer as bash's in POSIX mode gives for the same script. */
+	@Test
+	void waitGivesTheStatusOfBackgroundProcesses() {
+		file("w.sh", """
+			sh -c 'exit 3' & p=$!; wait $p; echo "pid $?"; wait $p 2> /dev/null; echo "again $?"
+			sh -c 'exit 4' & p=$!; sh -c 'exit 5' & q=$!; wait $p $q; echo "two $?"
+			sh -c 'sleep 0.3; echo x > /slow' & p=$!; sh -c 'exit 5' & wait; echo "all $?"; cat /slow; wait $p 2> /dev/null; echo "after $?"
+			wait 99999 2> /dev/null; echo "unknown $?"
+			wait abc 2> /dev/null; echo "bad $?"
+			sleep 50 & p=$!; kill $p; wait $p; echo "killed $?"
+			true | sh -c 'exit 7' & wait $!; echo "pipeline $?"
+			sh -c 'exit 7' & p=$!; sleep 0.3; wait $p; echo "ended before $?"
+			""");
+		boot();
+		type("sh /w.sh > /result 2> /err; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("result"))).isEqualTo("""
+			pid 3
+			again 127
+			two 5
+			all 0
+			x
+			after 127
+			unknown 127
+			bad 1
+			killed 143
+			pipeline 7
+			ended before 7
+			""");
+		// at a prompt: a job reported as ended keeps its status, and ^C ends a wait, not the job
+		type("sh -c 'exit 6' &\r");
+		untilIdle();
+		type("sleep 0.3\r");
+		untilIdle();
+		type("wait $!; echo $? > /kept\r");
+		untilFile(root().resolve("kept"), "6\n");
+		type("sleep 1000 &\r");
+		untilIdle();
+		type("wait; echo $? > /stopped\r");
+		untilIdle();
+		type("\u0003");
+		untilFile(root().resolve("stopped"), "130\n");
+		type("kill $!; wait $!; echo $? > /ended\r");
+		untilFile(root().resolve("ended"), "143\n");
+	}
+
 	@Test
 	void aStreamCarriesEveryByteInOrderAndEndsAtItsShutdown() {
 		java.util.UUID mine = java.util.UUID.randomUUID();
