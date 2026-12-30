@@ -399,6 +399,10 @@ Only that computer is affected. The server and the other computers run on, and t
 always; a computer saved while it hangs loads still hanging. To clean something up at a known moment,
 use Lua's to-be-closed variables (`local f <close> = ...`), which run in your own program.
 
+Metamethods can do the same. The kernel uses a system call's arguments as you pass them, so a table
+with a `__pairs` given to `sys.poll`, for one, has it called in the kernel; and all strings share one
+metatable, the kernel's too. They're yours to use: only be sure they return.
+
 ## A complete example
 
 A program that logs the weather to a file. It reads a weather sensor's file, which gives a line each time

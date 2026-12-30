@@ -943,11 +943,14 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   divide the slice evenly had the timer fire in the kernel every time, and no other process ran again
   (`aLoopOfSyscallsOfAnyLengthLeavesTheOthersTheirTurns`). It's answered by the host's function, no
   freeze, as it's asked at every syscall. No `board.timer` (the user's): the slice is the firmware's.
-- **A program's `__gc` can hang mcos, and that's documented, not prevented** (the user's, 2026-12-29:
-  no exploit, as the host and the world's save are safe). Everything the EEPROM runs is one budget
-  group to LungoLua, so a finalizer runs on whichever coroutine is running, the kernel's too, where
-  one that never returns keeps the scheduler from going on (on another process's, only that process).
-  The manual says so (`docs/mcos/sys-api.md`); `__gc` stays as Lua has it.
+- **A program's own code can lock mcos up, and that's the program's bug** (the user's, 2026-12-29): mcos
+  isn't responsible for never locking up, and takes no Lua away (`__gc`, metatables) to prevent it, as
+  clever code may have a good reason for it. The host, the firmware and the world's save are safe, so
+  it's no exploit. The ways known, each only if it never returns: a finalizer, which runs on whichever
+  coroutine is running, the kernel's too (all the EEPROM runs is one budget group to LungoLua); a
+  metamethod of a syscall's argument (`poll`'s `pairs(fds)`, `open`'s mode), and the string metatable's
+  (one for the computer), as the kernel serves a syscall on its own coroutine. Not open issues; the
+  manual says it (`docs/mcos/sys-api.md`).
 - **`sys.poll(fds, seconds)`** is poll(2) (`IN`, `PRI`, `OUT`; `HUP`, `ERR` unasked), in `sys` (mcos's
   POSIX layer), since Lua's `io` is C's stdio; `sys.fileno` gives an io file's descriptor. A
   redstone file is always readable and reports a change as `PRI` (a sysfs GPIO's way).

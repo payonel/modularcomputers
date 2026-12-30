@@ -7,12 +7,7 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **A process's Lua can still reach the kernel's coroutine.** Read from the code, not probed: a syscall
-  is served on the kernel's coroutine with the arguments as given, so one that calls a method of an
-  argument or walks it with `pairs` runs the process's metamethods there (`open`'s `mode:gsub`,
-  `poll`'s `pairs(fds)`), and `getmetatable("")` is the one string metatable, the kernel's too, so a
-  process can replace `__index` for it. One that loops would hang mcos. Recommended: arguments copied
-  raw at the syscall's door (`fromuser`), and `getmetatable` giving a process no string metatable.
+None known.
 
 ## Gaps
 
