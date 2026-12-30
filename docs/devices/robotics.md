@@ -134,6 +134,10 @@ elsewhere, it has to be told where it is (`setPosition`, from a fix) if that mat
 is how a tier 1 golem gets up a cliff: [the tree job](/hardware/bot-golem/) is carried up one, feeling its way
 with the field's moves (it can't look while it's held), and set down on the ledge.
 
+In [mcos](/mcos/), a call refused `held` waits until the robot is let go. So a program that holds its
+own robot releases it before it calls `scan` or works its hand: called first, the call waits for a
+`release` the program never comes to (unless another of its [threads](/mcos/threads/) does it).
+
 ## In mcos
 
 `/dev/robotics0` reads as what it's doing now, a word (`idle`, `walking`, `turning`, `breaking`,

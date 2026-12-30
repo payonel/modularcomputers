@@ -75,8 +75,8 @@ computers really work.
 ## Working rules
 
 - **Commits:** on `master` (`git add -A`), autonomously, when an addition is done and `testAll`
-  passes, gated on its exit status (never on grepping its log); a change only to what no test
-  reads (AGENTS.md, `.agents/`) needs no tests (the user's). Each is pushed to `origin` (a failed
+  passes, gated on its exit status (never on grepping its log); a change only to docs
+  (the manual's text, AGENTS.md, `.agents/`) needs no test run (the user's), only `scripts/docs_check.py`. Each is pushed to `origin` (a failed
   push tried again). Never branch. No model
   identifiers in commits or code. End messages with the co-author line.
 - **The manual (`docs/`) moves with the mod:** a commit that changes the mod's behavior or
@@ -522,7 +522,8 @@ what it broke it `kept` and `dropped`.
   catches it where it is (the user's, 2026-11-03: no `stop(true)`, no hover; a `stop()` lets a fall
   go on, as it isn't something the robot does, but takes where it is). Or carried in **a field**, its own too, legs and all (10 blocks a second): stasis, as for
   any creature (the user's, 2026-10-27): its robotics freezes (a command over time given then is taken and waits in stasis till it's let go, the user's, 2026-11-04; one at once is refused `held`, mcos waiting; held from the moment a field takes hold, `Body.held`;
-  a swing under way pauses, its break going on once let go, the user's, as a move's does; no tools, no looking), and only its robotics (the user's, 2026-10-29: its
+  a swing under way pauses, its break going on once let go, the user's, as a move's does; no tools, no looking: `scan` is positional, so it keeps its turn as every
+  ordered command does, no exception for a field, the user's, 2026-12-29), and only its robotics (the user's, 2026-10-29: its
   body is held, and robotics is its one device acting in the world), so its other devices go on (a
   crafting card's craft under way goes on); what a held robot would do waits, judged by the actor
   (the user's): every crafting card command, its start of a craft and its moves between its own

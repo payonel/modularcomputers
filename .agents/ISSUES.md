@@ -63,9 +63,6 @@ None known.
 - **Fair order for threads waiting on one device.** devfs's `command` asks a busy device again for
   each waiting thread; whichever asks first after its end gets it, so no thread is promised its turn.
   Open: whether waiters take turns in order (a FIFO a device in devfs).
-- **A look while held in a field.** A held golem's robotics is frozen: `scan` and the other
-  commands answering at once are refused `held`, so it's blind (the tree job feels its way with the
-  field's moves). Open: whether `scan` is allowed in stasis.
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
