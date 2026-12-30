@@ -46,9 +46,13 @@ class SavedStateTest {
 		assertThat(card.interruptPending()).isFalse();
 	}
 
+	/** ...and its bell says so, a PC's beep; but not for keys at a computer that's off. */
 	@Test
-	void aTerminalsKeyQueueHasItsOwnLimitAndDropsWhatHasNoRoom() {
+	void aTerminalsKeyQueueHasItsOwnLimitAndRingsForWhatHasNoRoom() {
 		Terminal terminal = new Terminal(Resolution.DEFAULT);
+		int[] rang = {0};
+		terminal.onBell(() -> rang[0]++);
+		terminal.press("typed while it's off");
 		terminal.accepting(true); // on a running board\'s bus
 		StringBuilder expected = new StringBuilder();
 		for (int i = 0; i < Terminal.INPUT_CAPACITY + 10; i++) {
@@ -57,6 +61,7 @@ class SavedStateTest {
 				expected.append("k").append(i).append(",");
 			}
 		}
+		assertThat(rang[0]).as("a beep a key dropped").isEqualTo(10);
 		assertThat(terminal.read(args()).first()).as("what waited stays; the newest are dropped").isEqualTo(expected.toString());
 		assertThat(terminal.read(args()).first()).isNull();
 	}

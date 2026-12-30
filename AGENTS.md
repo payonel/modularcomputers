@@ -692,6 +692,8 @@ the farther it reaches (OC's wirelessCostPerRange); any tier hears any other.
   `/usr/bin/vtdemo.lua` shows every tier's colors and a picture.
 - **BEL rings the terminal's bell** at its block (`TerminalBell`, a sound from `scripts/art/bell.py`);
   bells closer than 200 ms ring once (xterm's bellSuppressTime: `\a\a\a` is one beep).
+  It rings for input dropped with the key queue full too (a PC's beep, Linux's IMAXBEL; the user's,
+  2026-12-29), never for keys at a computer that's off.
 - **Paste** (Ctrl+Shift+V, Shift+Insert in a screen's view; Ctrl+V stays ^V): the clipboard as typed,
   new lines as Enter, but no control characters or ESC (a paste can't fake its end or send
   sequences); with bracketed paste on (mode 2004) it comes wrapped, and readline turns that on while

@@ -93,8 +93,8 @@ the size and `ESC[19t` the largest. [`resize`](/programs/resize/) does it from t
 ## Events
 
 A terminal raises its interrupt while it has bytes waiting. The queue holds at most 256 keys
-and reports; past that, new keys are dropped. Keys typed while no program runs on the computer are
-dropped too.
+and reports; past that, new keys are dropped, and the terminal's bell rings to say so, as a PC
+beeps. Keys typed while no program runs on the computer are dropped too, in silence.
 
 Typing comes from the screen view: only the terminal a player has open gets the keys.
 

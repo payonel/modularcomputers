@@ -22,9 +22,6 @@ None known.
   device reports every change to its state"): the robotic piston (its arms), the photomask (its
   work), the screen (what it shows; its keys come as data), a case's battery (its charge). Each
   needs events of its own.
-- **A full key queue drops a key silently.** `Terminal.INPUT_CAPACITY` (256): past it a key is
-  dropped, as a PC's keyboard buffer drops it, but a PC beeps, and terminals have a bell now
-  (`TerminalBell`). Recommended: ring it on a dropped key.
 - **The operator card's and the internet card's logs aren't saved.** `Device.saved` says a save
   isn't a power cut (events waiting for a program are kept), and every other device with an
   `EventQueue` keeps its events through a save; these two logs don't (the operator card's says

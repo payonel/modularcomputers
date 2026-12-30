@@ -56,8 +56,8 @@ public final class Terminal implements Device {
 	private final Deque<String> input = new ArrayDeque<>();
 	/**
 	 * How many keys (and report answers) wait, at most (user, 2026-10-13: devices keep their own
-	 * rings). Past it a key is dropped, as a PC's keyboard buffer drops what it has no room for
-	 * (a PC's also beeps; this one is silent); what waits isn't overwritten.
+	 * rings). Past it a key is dropped and the bell rings, as a PC's keyboard buffer beeps for what it
+	 * has no room for (and Linux's tty, with IMAXBEL); what waits isn't overwritten.
 	 */
 	public static final int INPUT_CAPACITY = 256;
 	private final VtDecoder decoder;
@@ -286,8 +286,13 @@ public final class Terminal implements Device {
 		liveTiles = null;
 	}
 
-	/** What rings at a BEL (\a): its block's bell. */
+	/** Its bell (its block's). */
+	private Runnable bell = () -> {
+	};
+
+	/** What rings at a BEL (\a), and at input dropped for want of room: its block's bell. */
 	public void onBell(Runnable bell) {
+		this.bell = bell;
 		decoder.onBell(bell);
 	}
 
@@ -479,10 +484,14 @@ public final class Terminal implements Device {
 		}
 	}
 
-	/** Puts a key (or a report's answer) in the queue, if it takes keys and there's room: whether it went in. */
+	/** Puts a key (or a report's answer) in the queue, if it takes keys and there's room (none: its bell rings): whether it went in. */
 	private boolean queue(String key) {
-		if (!accepting || input.size() >= INPUT_CAPACITY) {
-			return false; // not taking data, or full: dropped
+		if (!accepting) {
+			return false; // its computer's off: a key goes nowhere, and nothing's there to beep
+		}
+		if (input.size() >= INPUT_CAPACITY) {
+			bell.run();
+			return false;
 		}
 		input.addLast(key);
 		changed.run();
