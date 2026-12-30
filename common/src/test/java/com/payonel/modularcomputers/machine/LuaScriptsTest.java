@@ -9,9 +9,24 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The mod's Lua scripts: read as their bytes, and every one of them compiles. */
 class LuaScriptsTest {
+	@Test
+	void anUpdateWithWindowsPathsPreservesHomeAndReplacesSystemFiles(@TempDir Path disk) throws Exception {
+		Path home = Files.createDirectories(disk.resolve("home")).resolve(".shrc");
+		Path profile = Files.createDirectories(disk.resolve("etc")).resolve("profile");
+		Files.writeString(home, "mine\n");
+		Files.writeString(profile, "old\n");
+		var written = LuaScripts.copyTree(LuaScripts.ROOT + "mcos", disk, true, List.of("home\\.shrc", "etc\\profile"));
+		assertThat(written).containsExactly(profile);
+		assertThat(Files.readString(home)).isEqualTo("mine\n");
+		try (var expected = LuaScripts.class.getResourceAsStream(LuaScripts.ROOT + "mcos/etc/profile")) {
+			assertThat(Files.readAllBytes(profile)).isEqualTo(expected.readAllBytes());
+		}
+	}
+
 	@Test
 	void aScriptIsReadAsItsBytes() {
 		assertThat(LuaScripts.read("eeprom/hello")).startsWith("-- hello, world").contains("board.waitForInterrupt()");

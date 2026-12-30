@@ -39,13 +39,18 @@ public final class LuaScripts {
 	 */
 	public static java.util.List<java.nio.file.Path> copyTree(String name, java.nio.file.Path target, boolean replace) {
 		String folder = ROOT + name;
-		java.util.List<String> files = Platform.INSTANCE.files(folder);
+		return copyTree(folder, target, replace, Platform.INSTANCE.files(folder));
+	}
+
+	static java.util.List<java.nio.file.Path> copyTree(String folder, java.nio.file.Path target, boolean replace, java.util.List<String> files) {
 		if (files.isEmpty()) {
 			throw new IllegalStateException("no Lua files " + folder + " in the mod");
 		}
 		java.util.List<java.nio.file.Path> written = new java.util.ArrayList<>();
 		try {
-			for (String file : files) {
+			for (String path : files) {
+				// A directory on Windows uses backslashes. HOME and classpath resources use slashes.
+				String file = path.replace('\\', '/');
 				java.nio.file.Path to = target.resolve(file);
 				if (replace && file.startsWith(HOME) && java.nio.file.Files.exists(to)) {
 					continue; // (the user's: left as it is)
