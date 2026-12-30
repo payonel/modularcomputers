@@ -44,15 +44,14 @@ def wrap(font, s):
     return s[:lead] + f"<{tag}>{core}</{tag}>" + (s[len(s) - trail:] if trail else "")
 
 
-def inline(text):
-    """Text with \\fB \\fI \\fR escapes, as Markdown."""
-    text = unescape(text)
-    out, font, pos = [], "R", 0
-    for m in FONT.finditer(text):
-        out.append(wrap(font, text[pos:m.start()]))
-        font = "R" if m.group(1) in "RP" else m.group(1)
+def inline(text, base="R"):
+    """Text with \\fB \\fI \\fR \\fP escapes, as Markdown: it starts in font 'base', which \\fP goes back to."""
+    out, font, pos = [], base, 0
+    for m in FONT.finditer(text):  # (before unescape: \\efB is a backslash and "fB", no font)
+        out.append(wrap(font, unescape(text[pos:m.start()])))
+        font = base if m.group(1) == "P" else m.group(1)
         pos = m.end()
-    out.append(wrap(font, text[pos:]))
+    out.append(wrap(font, unescape(text[pos:])))
     return "".join(out)
 
 
@@ -67,9 +66,9 @@ ALTERNATE = {"BR": "BR", "RB": "RB", "BI": "BI", "IB": "IB", "IR": "IR", "RI": "
 def macro_text(name, args):
     """The text a font macro (.B, .I, .BR...) makes from its arguments."""
     if name in ("B", "I"):
-        return wrap(name, unescape(" ".join(args)))
+        return inline(" ".join(args), name)
     fonts = name  # two letters, alternating, arguments joined with no space between them
-    return "".join(wrap(fonts[i % 2], unescape(a)) for i, a in enumerate(args))
+    return "".join(inline(a, fonts[i % 2]) for i, a in enumerate(args))
 
 
 def convert(path):

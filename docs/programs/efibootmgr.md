@@ -28,28 +28,28 @@ With no options, <strong>efibootmgr</strong> shows the variables. After a change
 <strong>-C</strong>, <strong>--create-only</strong>
 : Makes a new entry as <strong>-c</strong> does, but leaves it out of <strong>BootOrder</strong>: to boot it once with <strong>-n</strong>, or order it later.
 
-<strong>-d</strong>, <strong>--disk</strong> \\fIdisk\\fR
-: The new entry's disk: its name in <strong>/dev</strong> (<strong>storage1</strong>, <strong>/dev/storage1</strong>), or its id (<strong>id:\\fIuuid\\fR</strong>), which may name a disk that isn't on the bus yet.
+<strong>-d</strong>, <strong>--disk</strong> <em>disk</em>
+: The new entry's disk: its name in <strong>/dev</strong> (<strong>storage1</strong>, <strong>/dev/storage1</strong>), or its id (<strong>id:</strong><em>uuid</em>), which may name a disk that isn't on the bus yet.
 
-<strong>-l</strong>, <strong>--loader</strong> \\fIpath\\fR
+<strong>-l</strong>, <strong>--loader</strong> <em>path</em>
 : The file the new entry boots; <strong>/init.lua</strong> when not given.
 
-<strong>-L</strong>, <strong>--label</strong> \\fIlabel\\fR
+<strong>-L</strong>, <strong>--label</strong> <em>label</em>
 : The new entry's label.
 
-<strong>-b</strong>, <strong>--bootnum</strong> \\fIXXXX\\fR
+<strong>-b</strong>, <strong>--bootnum</strong> <em>XXXX</em>
 : The entry <strong>-c</strong> or <strong>-C</strong> makes, or <strong>-B</strong> deletes.
 
 <strong>-B</strong>, <strong>--delete-bootnum</strong>
 : Deletes entry <strong>-b</strong>'s, from <strong>BootOrder</strong> and <strong>BootNext</strong> too.
 
-<strong>-o</strong>, <strong>--bootorder</strong> \\fIX,Y\\fR
+<strong>-o</strong>, <strong>--bootorder</strong> <em>X,Y</em>
 : Sets <strong>BootOrder</strong>.
 
 <strong>-O</strong>, <strong>--delete-bootorder</strong>
 : Clears <strong>BootOrder</strong>.
 
-<strong>-n</strong>, <strong>--bootnext</strong> \\fIX\\fR
+<strong>-n</strong>, <strong>--bootnext</strong> <em>X</em>
 : Boots entry <em>X</em> next time only.
 
 <strong>-N</strong>, <strong>--delete-bootnext</strong>

@@ -11,7 +11,7 @@ hidden: true
 
 ## Synopsis
 
-<strong>ls</strong> \[<strong>-1aChlFS</strong>\] \[<strong>--color</strong>\[<strong>=\\fIwhen\\fP</strong>\]\] \[<em>path</em>...\]
+<strong>ls</strong> \[<strong>-1aChlFS</strong>\] \[<strong>--color</strong>\[<strong>=</strong><em>when</em>\]\] \[<em>path</em>...\]
 
 ## Description
 
