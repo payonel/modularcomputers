@@ -60,9 +60,6 @@ None known.
   (`NetworkCard`: `wiredSend`), undercutting WLAN's cost a block. None of it is in
   `docs/devices/bluetooth-card.md`. Open: a range limit or a cost, and whether links show
   differently in the bus order.
-- **Fair order for threads waiting on one device.** devfs's `command` asks a busy device again for
-  each waiting thread; whichever asks first after its end gets it, so no thread is promised its turn.
-  Open: whether waiters take turns in order (a FIFO a device in devfs).
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one

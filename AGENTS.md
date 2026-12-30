@@ -815,7 +815,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   own flow control) runs one command at a time; a command while one runs is refused `busy`
   at the board (the manual's layer 1, which can't wait: a board call freezes the whole program), and mcos blocks
   the calling thread only until the device is free (devfs's `command`, asked again as each command's
-  end event comes), so more work in flight means threads. Its events, `stop` and `sync` are free
+  end event comes), so more work in flight means threads; of several
+  waiting on one device, which goes next isn't promised, and there's no queue (the user's, 2026-12-29:
+  a program shouldn't expect determinism there; the manual says so). Its events, `stop` and `sync` are free
   (`Buffered.free`); a `stop` also ends the threads waiting on it (`ECANCELED`). **A reading of its
   state is a command, in order behind the commands given before it** (the user's, 2026-11-21: so a
   program reads what its own commands did, the same every run, never a set not yet propagated: the

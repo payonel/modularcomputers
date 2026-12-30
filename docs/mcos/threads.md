@@ -49,6 +49,10 @@ print(ticker:join())                     -- true   done
   thread waits until it returns; the others go on.
 - **A thread's error** ends that thread only: it's said on the process's stderr, and its `join` gives
   `false` and the error.
+- **Threads waiting for one device have no order.** While a device that does [one command at a
+  time](/concepts/interrupts/#one-command-at-a-time) is busy, every thread giving it a command waits,
+  and which goes next isn't promised, nor that they share it evenly. The same goes for two programs.
+  Give a device's commands from one thread when their order matters.
 - **Shared tables need a mutex** when more than one thread changes them: a thread can be stopped between
   any two instructions.
 
