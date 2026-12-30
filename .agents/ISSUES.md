@@ -7,7 +7,14 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-None known.
+- **A program that only writes to a device's file stops working, and holds the device's readers back.**
+  Every file open on a device gets its own copy of each event, a write-only one too, and one with 32
+  unread (`FILE_EVENTS`, devfs) stops the device's events for all. Each line written ends in an event,
+  so (both probed, 2026-12-30): another program's read of an operator card's log stopped after 32 of 50
+  commands; and with the device's own 512 ends unread too, its next command is refused, so
+  `redstone-blink.lua`'s writes fail after 545 (some 4 minutes, in silence: it ignores them), and
+  `motion-alarm.lua` and `redstone-mirror.lua` write the same way. Recommended: a file opened only to
+  write gets no events, and ends no file is open to read are dropped by the kernel.
 
 ## Gaps
 
@@ -27,12 +34,6 @@ None known.
   counts its handles from 1 again (`InternetCard.nextHandle` isn't saved), so a saved program's old
   handle can name a new request, another program's. Read from the code, not probed. Recommended: save
   the count, and log each such request's end, `interrupted`.
-- **A file only written to holds its device's readers back.** Every file open on a device gets its own
-  copy of each event, and one with 32 unread (`FILE_EVENTS`, devfs) stops the device's events for all.
-  A program that opens an operator card's file to write, and never reads, fills its copy: another
-  program's read of the log stopped after 32 of 50 commands (probed, 2026-12-30; the daylight example
-  keeps such a file open). Any device with events whose file takes lines has it. Open: a file opened to write
-  only gets no events (its `pull` ioctl then answers nil), or gets them from its first `pull` on.
 - **A Disk Station's action refused after it's paid.** `DiskStation.onTarget` pays before the action is
   checked, so a clone refused as too large, or an update refused on a raw disk, spends its power for
   nothing. Recommended: check first, then pay.
