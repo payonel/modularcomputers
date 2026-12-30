@@ -11,6 +11,13 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   `endthread` (`init.lua`) call `coroutine.close` on a coroutine that's suspended and not frozen, so
   its pending `__close` handlers run on the kernel's coroutine: with one that loops, `kill -9` hung
   mcos (seen in a probe, 2026-12-29). None of a killed process's code should run.
+- **A process's finalizers run in other processes, and in the kernel.** Everything the EEPROM runs
+  is one budget group to LungoLua, so a `__gc` a process set runs on whichever coroutine reaches the
+  next instruction boundary: with one that loops, another process never ran again in 5 of 6 probe
+  runs, and mcos stopped answering in the other (2026-12-29). Killing the process doesn't stop it. On
+  Linux a process's finalizers run in it, or not at all. Any kernel on the machine has the same. Open:
+  a group a process (the engine keeps a queue a group; the firmware would have to offer it), or mcos
+  giving its processes no `__gc`.
 
 ## Gaps
 
