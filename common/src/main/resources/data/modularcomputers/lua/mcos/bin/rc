@@ -47,7 +47,7 @@ local function settings(path)
   end
   local found = {}
   for _, line in ipairs(all) do
-    local key, value = string.match(line, "^%s*([%w_]+)=(.*)$")
+    local key, value = string.match(line, "^%s*([%w_.-]+)=(.*)$")
     if key then
       value = string.match(value, '^"(.*)"%s*$') or string.match(value, "^'(.*)'%s*$") or string.match(value, "^(.-)%s*$")
       found[key] = value
@@ -187,7 +187,7 @@ local function setenabled(name, on)
   local line = name .. "_enable=" .. (on and "YES" or "NO")
   local found = false
   for i, text in ipairs(all) do
-    if string.match(text, "^%s*([%w_]+)=") == name .. "_enable" then
+    if string.match(text, "^%s*([%w_.-]+)=") == name .. "_enable" then
       all[i], found = line, true
     end
   end

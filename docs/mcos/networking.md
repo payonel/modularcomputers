@@ -20,7 +20,8 @@ A frame to one of this computer's own cards, or a broadcast, reaches this comput
 too, as Linux's loopback does.
 
 The card never drops a frame: it takes it, or refuses it at once and says why. The sender gets
-`ENOBUFS` when the card on the other end is busy, and `EHOSTUNREACH` when no card there takes it.
+`ENOBUFS` when the card on the other end is busy, `EHOSTUNREACH` when no card there takes it, and
+`ENETUNREACH` when this computer has no network card.
 The card never tries again: that is software's job, and TCP does it. "Taken" is the card's, not the
 program's.
 
@@ -79,7 +80,9 @@ sys.shutdown(c)                                      -- no more to send; reading
   when the card there stayed busy.
 - `sys.shutdown(fd)`: sends the end of the stream; reading goes on.
 - `sys.read` and `sys.write` work as on any file; a closed peer reads as the end (an empty string),
-  and a write to one fails with `EPIPE`.
+  and a write to one fails with `EPIPE`. An end closed with data still unread, or sent more once it's
+  closed, resets the connection, as Linux does: the other end's read fails with `ECONNRESET`. A program
+  done early that wants its last words read calls `sys.shutdown`, then reads to the end before it closes.
 
 TCP is TCP's shape, kept small for cards that never lose a frame. Segments carry sequence numbers
 and acknowledgements, and a receiver says how much room it has (its *window*, 8192 bytes); a sender

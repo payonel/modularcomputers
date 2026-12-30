@@ -677,7 +677,19 @@ class McosTest extends McosHarness {
 		String url = "http://127.0.0.1:" + web.getAddress().getPort();
 		com.payonel.modularcomputers.device.InternetCard.policyFrom(
 			() -> new com.payonel.modularcomputers.internet.InternetPolicy(true, java.util.List.of("127.0.0.1"), java.util.List.of()));
-		try {
+		// (a server whose body ends before the length it said)
+		try (var cut = new java.net.ServerSocket(0, 0, java.net.InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				try (var socket = cut.accept()) {
+					var in = new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream()));
+					for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine()) {
+						// (its request's head)
+					}
+					socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nshort".getBytes());
+				} catch (IOException e) {
+					// (the test's over)
+				}
+			});
 			var card = new com.payonel.modularcomputers.device.InternetCard();
 			devices.put(Motherboard.exp(0), card);
 			ticks.add(card::tick); // (its block's tick)
@@ -685,11 +697,14 @@ class McosTest extends McosHarness {
 			type("curl -d hi " + url + "/post > /c1; wget -q " + url + "/moved; curl -sf " + url + "/missing > /c2; echo $? > /c3; "
 				+ "curl -s http://127.0.0.2:1/ > /dev/null; echo $? > /c4; touch /done\r");
 			untilFile(root().resolve("done"), "");
+			type("curl -s http://127.0.0.1:" + cut.getLocalPort() + "/ > /dev/null; echo $? > /c5; touch /done2\r");
+			untilFile(root().resolve("done2"), "");
 			assertThat(read(root().resolve("c1"))).as("a POST and its body").isEqualTo("POST hi");
 			assertThat(read(root().resolve("home/file.txt"))).as("followed, named by its URL, every byte, where the shell is (home)").isEqualTo("x".repeat(10_000));
 			assertThat(read(root().resolve("c3"))).as("-f: an HTTP error, no output").isEqualTo("22\n");
 			assertThat(read(root().resolve("c2"))).isEmpty();
 			assertThat(read(root().resolve("c4"))).as("not allowed: refused").isEqualTo("7\n");
+			assertThat(read(root().resolve("c5"))).as("its body ended early: curl's own status for it").isEqualTo("18\n");
 		} finally {
 			com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
 			web.stop(0);
@@ -2355,6 +2370,25 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("st"), "1\n");
 	}
 
+	/** A service's name may have what its script's file name may ({@code -}, {@code .}): its line in rc.conf is read back. */
+	@Test
+	void aServiceWithADashInItsNameIsEnabledOnceAndStartsAtBoot() {
+		file("etc/rc.d/my-svc.x", """
+			command = "/svc.lua"
+			""");
+		file("svc.lua", """
+			io.open("/started", "w"):close()
+			require("sys").sleep(1000)
+			""");
+		boot();
+		type("rc my-svc.x enable; rc my-svc.x enable; cp /etc/rc.conf /conf; rc boot; rc my-svc.x disable; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("conf")).lines().filter(line -> line.startsWith("my-svc.x"))).as("one line, however often it's enabled")
+			.containsExactly("my-svc.x_enable=YES");
+		untilFile(root().resolve("started"), "");
+		assertThat(read(root().resolve("etc/rc.conf"))).contains("my-svc.x_enable=NO\n").doesNotContain("my-svc.x_enable=YES");
+	}
+
 	/** The shell's {@code wait}, each answer as bash's in POSIX mode gives for the same script. */
 	@Test
 	void waitGivesTheStatusOfBackgroundProcesses() {
@@ -2400,6 +2434,33 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("stopped"), "130\n");
 		type("kill $!; wait $!; echo $? > /ended\r");
 		untilFile(root().resolve("ended"), "143\n");
+	}
+
+	/** A command that ends with its input unread still gives its output and its status, and rsh doesn't wait for ever. */
+	@Test
+	void rshOfACommandThatLeavesItsInputUnreadEndsWithItsStatus() {
+		java.util.UUID mine = java.util.UUID.randomUUID();
+		devices.put(Motherboard.exp(0), networkCard(new Object(), mine));
+		file("big", "0123456789".repeat(6000)); // (more than the pipe and both ends' windows hold)
+		boot();
+		type("rc rshd start; sleep 0.5; rsh " + mine + " 'echo hi; exit 3' < /big > /o 2> /e; echo $? > /st\r");
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("st")) && !read(root().resolve("st")).isEmpty());
+		assertThat(read(root().resolve("e"))).isEmpty();
+		assertThat(read(root().resolve("st"))).isEqualTo("3\n");
+		assertThat(read(root().resolve("o"))).isEqualTo("hi\n");
+	}
+
+	/** A command that writes much before it reads its input doesn't lock rshd up: each side waits only for its own. */
+	@Test
+	void rshOfACommandThatWritesMuchBeforeItReadsGivesAllOfIt() {
+		java.util.UUID mine = java.util.UUID.randomUUID();
+		devices.put(Motherboard.exp(0), networkCard(new Object(), mine));
+		file("big", "0123456789".repeat(3000)); // (more than a pipe holds, each way)
+		boot();
+		type("rc rshd start; sleep 0.5; rsh " + mine + " 'cat /big -' < /big > /o 2> /e; echo $? > /st\r");
+		untilFile(root().resolve("st"), "0\n");
+		assertThat(read(root().resolve("e"))).isEmpty();
+		assertThat(read(root().resolve("o"))).isEqualTo("0123456789".repeat(6000));
 	}
 
 	@Test

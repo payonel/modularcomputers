@@ -230,6 +230,58 @@ class TcpMcosTest extends McosHarness {
 		assertThat(peer.got.toString()).isEqualTo("hello");
 	}
 
+	/**
+	 * A socket its program closed takes nothing more: what comes for it, or what it left unread, is
+	 * answered RST, as Linux's TCP does, so the peer hears nobody will read it and never waits for ever.
+	 */
+	@Test
+	void whatNobodyWillReadIsAnsweredReset() {
+		devices.put(Motherboard.exp(0), networkCard(world, mine));
+		file("c.lua", """
+			local sys = require("sys")
+			sys.signal("SIGPIPE", "ignore")
+			local l = assert(sys.socket("stream"))
+			assert(sys.bind(l, 7))
+			assert(sys.listen(l))
+			local function pair()
+			  local s = assert(sys.socket("stream"))
+			  assert(sys.connect(s, arg[1], 7))
+			  return s, (assert(sys.accept(l)))
+			end
+			local out = io.open("/result", "w")
+			-- data after its close: the peer's write fails
+			local s, c = pair()
+			sys.close(c)
+			local wrote, why, errno = 0
+			repeat
+			  local n
+			  n, why, errno = sys.write(s, string.rep("x", 4096))
+			  wrote = wrote + (n or 0)
+			until not n or wrote > 100000
+			out:write(tostring(errno), " ")
+			-- closed with data unread: the peer's read says so, not a clean end
+			s, c = pair()
+			assert(sys.write(s, "hello"))
+			while not sys.poll({[c] = {IN = true}}, 1)[c] do end
+			sys.close(c)
+			local _
+			_, _, errno = sys.read(s)
+			out:write(tostring(errno), " ")
+			-- closed with all of it read: a clean end
+			s, c = pair()
+			assert(sys.write(s, "hello"))
+			assert(sys.read(c) == "hello")
+			sys.close(c)
+			out:write(tostring(sys.read(s) == ""))
+			out:close()
+			""");
+		boot();
+		type("lua /c.lua " + mine + " 2> /err; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("result"))).isEqualTo("EPIPE ECONNRESET true");
+	}
+
 	/** A peer that stops reading closes its window, and the sender waits, however long: no reset, nothing sent past it. */
 	@Test
 	void aPeerThatStopsReadingHoldsTheSenderWaitingWithNoReset() {

@@ -26,7 +26,8 @@ shows goes back. A command runs with
 .BR "sh \-c" ,
 on pipes: its input from rsh, its output and errors back apart, then how it
 ended. When rsh goes, a login's line hangs up (SIGHUP to its shell), and a
-command's input ends.
+command's input ends. A command that ends without reading all its input is
+fine: the rest is dropped.
 .SH FILES
 .TP
 .B /etc/rc.d/rshd

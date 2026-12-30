@@ -83,12 +83,9 @@ local function restore()
   end
 end
 
--- What's typed, with rlogin's escape at the start of a line: ~. disconnects, ~~ sends a ~.
+-- What's typed at a login, with rlogin's escape at the start of a line: ~. disconnects, ~~ sends a ~.
 local atstart, tilde = true, false
 local function typed(data)
-  if not login then
-    return data, false
-  end
   local out = {}
   for c in data:gmatch(".") do
     if tilde then
@@ -110,6 +107,20 @@ end
 local wanted = {[conn] = {IN = true}}
 if noinput then
   rsh.send(sys, conn, rsh.END)
+elseif not login then
+  -- A command's input goes in a thread of its own (BSD's rsh forked for it), so what the command
+  -- writes is still taken while it isn't reading: each end waiting on the other would wait for ever.
+  sys.thread(function()
+    repeat
+      local data = sys.read(0, rsh.CHUNK)
+      local more = data and data ~= ""
+      if more then
+        more = rsh.send(sys, conn, rsh.INPUT, data)
+      else
+        rsh.send(sys, conn, rsh.END)
+      end
+    until not more
+  end)
 else
   wanted[0] = {IN = true}
 end

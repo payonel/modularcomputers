@@ -27,7 +27,7 @@ local function login(conn, decoder, columns, rows)
     return "exited 1"
   end
   sys.ioctl(master, "TIOCSWINSZ", {columns, rows})
-  local pid = sys.spawn("/bin/sh", {"-l"}, {setsid = true, fds = {[0] = terminal, [1] = terminal, [2] = terminal}}) -- (a login)
+  local pid = sys.spawn("/bin/sh", {"-l"}, {setsid = true, default = {"SIGPIPE"}, fds = {[0] = terminal, [1] = terminal, [2] = terminal}}) -- (a login)
   sys.close(terminal)
   if not pid then
     sys.close(master)
@@ -79,7 +79,7 @@ local function command(conn, decoder, text)
   local inr, inw = sys.pipe()
   local outr, outw = sys.pipe()
   local errr, errw = sys.pipe()
-  local pid, why = sys.spawn("/bin/sh", {"-c", text}, {setsid = true, fds = {[0] = inr, [1] = outw, [2] = errw}})
+  local pid, why = sys.spawn("/bin/sh", {"-c", text}, {setsid = true, default = {"SIGPIPE"}, fds = {[0] = inr, [1] = outw, [2] = errw}})
   sys.close(inr)
   sys.close(outw)
   sys.close(errw)
@@ -87,22 +87,44 @@ local function command(conn, decoder, text)
     rsh.send(sys, conn, rsh.ERRORS, "rshd: sh: " .. tostring(why) .. "\n")
     return "exited 127"
   end
-  -- what rsh sent (frames that came with its request first: they're already here)
-  local function frames()
-    for kind, payload in decoder.next do
-      if kind == rsh.INPUT and inw then
-        sys.write(inw, payload)
-      elseif kind == rsh.END and inw then
-        sys.close(inw)
-        inw = nil
-      end
+  local wanted = {[conn] = {IN = true}, [outr] = {IN = true}, [errr] = {IN = true}}
+  local gone = false -- rsh is
+  -- The command's input is over: it ended, or the command reads no more.
+  local function endinput()
+    if inw then
+      wanted[inw] = nil
+      sys.close(inw)
+      inw = nil
     end
   end
+  -- What rsh sent for the command's input, a piece at a time, each written once the pipe has room (so
+  -- its output is still passed on while it isn't reading); no more is read from rsh meanwhile.
+  local waiting
+  local function frames()
+    waiting = nil
+    for kind, payload in decoder.next do
+      if kind == rsh.INPUT and inw then
+        waiting = payload
+        break
+      elseif kind == rsh.END then
+        endinput()
+      end
+    end
+    if inw then
+      wanted[inw] = waiting and {OUT = true} or nil
+    end
+    wanted[conn] = not waiting and not gone and {IN = true} or nil
+  end
   frames()
-  local wanted = {[conn] = {IN = true}, [outr] = {IN = true}, [errr] = {IN = true}}
   local kinds = {[outr] = rsh.OUTPUT, [errr] = rsh.ERRORS}
   while wanted[outr] or wanted[errr] do
     local ready = sys.poll(wanted)
+    if inw and ready[inw] then
+      if not sys.write(inw, waiting) then
+        endinput() -- (EPIPE: the command reads no more, and what else comes for it is dropped)
+      end
+      frames()
+    end
     for fd, kind in pairs(kinds) do
       if ready[fd] then
         local data = sys.read(fd, rsh.CHUNK)
@@ -117,25 +139,21 @@ local function command(conn, decoder, text)
     if ready[conn] then
       local data = sys.read(conn, rsh.CHUNK)
       if not data or data == "" then
-        wanted[conn] = nil -- rsh's gone: the command's input ends, and it goes on
-        if inw then
-          sys.close(inw)
-          inw = nil
-        end
+        gone, wanted[conn] = true, nil -- rsh's gone: the command's input ends, and it goes on
+        endinput()
       else
         decoder.feed(data)
         frames()
       end
     end
   end
-  if inw then
-    sys.close(inw)
-  end
+  endinput()
   return ended(pid)
 end
 
 -- rshd -s: one connection, on standard input.
 local function session()
+  sys.signal("SIGPIPE", "ignore") -- (a write that fails says so: the command, or rsh, is gone)
   local conn = 0
   local decoder = rsh.decoder()
   local kind, request
@@ -166,6 +184,12 @@ local function session()
   end
   if how then
     rsh.send(sys, conn, rsh.EXIT, how)
+    -- What rsh sent that the command never read is read here, until rsh closes: closing with it
+    -- unread would reset the connection, and rsh could lose how the command ended.
+    sys.shutdown(conn)
+    repeat
+      local data = sys.read(conn, rsh.CHUNK)
+    until not data or data == ""
   end
   sys.close(conn)
   return 0

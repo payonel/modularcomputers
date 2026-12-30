@@ -254,6 +254,30 @@ local function output(c)
   end
 end
 
+-- Ends a connection with an RST, as Linux does when data comes for a socket its program closed, or
+-- it's closed with data unread: the peer hears that nobody will read it (its writes fail EPIPE).
+local function abort(c)
+  local frame = string.pack(TCP_HEADER, TCP, c.lport, c.rport, RST | ACK, c.snd_nxt % SEQ_SPACE, c.rcv_nxt % SEQ_SPACE, 0)
+  reset(c)
+  refuse(c.raddr, frame)
+end
+
+-- A connection whose program closed its socket (connected or accepted): its FIN goes once what's unsent
+-- is sent, but with data unread, it's reset.
+local function shut(c)
+  c.closing, c.closed = true, true
+  if c.state ~= ESTABLISHED then
+    reset(c)
+  elseif #c.inbuf > 0 then
+    abort(c)
+  else
+    output(c)
+    if finished(c) then
+      reset(c)
+    end
+  end
+end
+
 -- A new connection: its sequence numbers start where nothing old could be confused for it.
 local function newconn(address, lport, rport, owner)
   local isn = (k.now() * 7919 + lport * 31 + rport) % SEQ_SPACE
@@ -320,6 +344,10 @@ local function tcp(data, from)
     c.snd_una = ack
   end
   c.peerwnd = wnd
+  if c.closed and #payload > 0 then
+    abort(c) -- (its program closed it: nobody will read this)
+    return
+  end
   local answer = false
   if #payload > 0 then
     answer = true
@@ -553,17 +581,12 @@ function net.socket(kind)
     if socket.listening then
       socket.listening = false
       for _, c in ipairs(socket.pending) do
-        reset(c)
-        refuse(c.raddr, string.pack(TCP_HEADER, TCP, c.lport, c.rport, RST | ACK, c.snd_nxt % SEQ_SPACE, c.rcv_nxt % SEQ_SPACE, 0))
+        abort(c)
       end
     end
     local c = socket.conn
     if c and c.state ~= CLOSED then
-      c.closing, c.closed = true, true
-      output(c) -- (its FIN goes once what's unsent is sent)
-      if c.state ~= ESTABLISHED then
-        reset(c)
-      end
+      shut(c)
     end
     local protocol = kind == "stream" and TCP or UDP
     if socket.port and ports[protocol][socket.port] == socket and not (c and c.state ~= CLOSED) then
@@ -672,12 +695,8 @@ function net.accept(socket, request)
   end
   local conn = streamfile({type = "socket", kind = "stream", queue = {}, port = c.lport}, c)
   conn.close = function()
-    c.closing, c.closed = true, true
-    output(c)
-    if c.state ~= ESTABLISHED then
-      reset(c)
-    elseif finished(c) then
-      reset(c)
+    if c.state ~= CLOSED then
+      shut(c)
     end
     return true
   end

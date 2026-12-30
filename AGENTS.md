@@ -987,7 +987,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   segment no card was there to take ends the connection at once with EHOSTUNREACH (as Linux
   reports a peer gone with a host unreachable; ECONNRESET is the peer's RST); a peer that stops
   reading holds the sender in a zero window, with no timer and no probes (its window update is a
-  segment as any, so it can't be lost). No keepalive (an idle connection to a peer gone waits, as
+  segment as any, so it can't be lost). A socket its program closed reads nothing more: data that comes
+  for it, or that it left unread, is answered RST, as Linux does (the peer's writes then fail EPIPE).
+  No keepalive (an idle connection to a peer gone waits, as
   Linux's does), congestion control or TIME_WAIT. Its timers run from kernel hooks (`k.timer`,
   `k.service`, `k.raised`), so the kernel knows nothing of TCP.
 - **rsh, rshd, rcp:** the user's psh done again, named for Berkeley's r-commands because it has what
@@ -1186,6 +1188,14 @@ Lessons from mistakes, each with its test:
   nobody asked for any more). What leaves a request and stops takes it back however it's left: `sys`'s
   wrappers close their task (`local me <close> = running`).
   (`aHooksErrorLeavesNoCallToBeMadeLaterAndItsOwnCallsAreItsOwn`)
+- **A thing made two ways is closed two ways:** an accepted socket had a `close` of its own, a copy of a
+  connected one's, so a fix to one missed the other. One function closes a connection (`net.lua`'s
+  `shut`). (`whatNobodyWillReadIsAnsweredReset`)
+- **A relay never waits on one side only:** `rsh` wrote a command's input while the command, not reading
+  yet, waited for its output to be taken, so each end waited for the other for ever; and a command that
+  never read its input hung `rsh` at its end. A relay writes only where there's room (`rshd` polls
+  `OUT`), or gives each way a thread (`rsh`, as BSD's forked), and reads to the end before it closes.
+  (`rshOfACommandThatWritesMuchBeforeItReadsGivesAllOfIt`, `rshOfACommandThatLeavesItsInputUnread...`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than 256 keys at once in a test drops the rest (a terminal's key queue): split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`

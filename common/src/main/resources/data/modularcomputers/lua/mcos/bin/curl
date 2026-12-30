@@ -139,12 +139,12 @@ if include or head then
 end
 local code = 0
 while true do
-  local data, failed = reply:read(READ_SIZE)
+  local data, failed, failure = reply:read(READ_SIZE)
   if not data then
     if not silent then
       io.stderr:write("curl: ", tostring(failed), "\n")
     end
-    code = status(failed)
+    code = status(failed, failure)
     break
   elseif data == "" then
     break
