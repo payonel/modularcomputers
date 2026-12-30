@@ -43,8 +43,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   "Not saved.", its `onChange` a no-op, so an entry doesn't mark its chunk changed either), so a
   command's or a request's entry not yet read is gone after an unload. Whether that's meant (an
   internet card's requests can't outlive a save, so its log might go with them) is the user's call.
-- **Signal handlers run only on the way back from a syscall.** A process busy in Lua sees its signal
-  at its next syscall (init.lua's signal delivery); Linux runs handlers on any return to user mode.
 
 ## Decisions for the user
 

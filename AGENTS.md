@@ -923,6 +923,16 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   alone (said on stderr, its join's). `sys.thread`, `join`, `cancel`, `gettid`, `threads`, `mutex`,
   `lock`, `unlock`; `lib/thread.lua` over them. A syscall's task is the one it's given, never "the
   one resumed last" (a blocked one is served without being resumed).
+- **A signal's handler runs as its signal comes, as Linux's** (the user's, 2026-12-29), a loop making no
+  syscall too: `sys.signal` takes a plain function, and the kernel runs it in a coroutine of its own, a
+  frame on the thread it interrupts (a process's signals, its main thread; SIGPIPE, the one writing), as
+  Linux puts a handler's frame on that thread's stack. The thread waits till it returns, the process's
+  others run on; a blocked syscall then returns `EINTR`. The frame is its thread (`gettid`, its
+  mutexes). Its own signal waits meanwhile and comes once; another's handler comes over it. Its error
+  ends the process: the interrupted code is on another coroutine, so none can be raised in it, as C has
+  none to raise. What Lua's own interpreter does for ^C works instead: the handler sets a debug hook on
+  the main coroutine, and the hook raises the error there (`/bin/lua`'s REPL, `lua.c`'s `laction` and
+  `lstop`).
 - **`sys.poll(fds, seconds)`** is poll(2) (`IN`, `PRI`, `OUT`; `HUP`, `ERR` unasked), in `sys` (mcos's
   POSIX layer), since Lua's `io` is C's stdio; `sys.fileno` gives an io file's descriptor. A
   redstone file is always readable and reports a change as `PRI` (a sysfs GPIO's way).
@@ -1171,6 +1181,11 @@ Lessons from mistakes, each with its test:
   saying a thread's error through its `__tostring`. An ended task's coroutine is dropped where it
   stopped, never closed, and its error is said without its metamethods (`errortext`).
   (`aProcessKilledWhileItHadYieldedRunsNoneOfItsCode`, `aThreadsEndRunsNoneOfItsCodeInTheKernel`)
+- **A request given up is taken back:** a program's debug hook can raise an error between a syscall's
+  request and its trap, and the request, left on the task, was made at the process's next stop (a write
+  nobody asked for any more). What leaves a request and stops takes it back however it's left: `sys`'s
+  wrappers close their task (`local me <close> = running`).
+  (`aHooksErrorLeavesNoCallToBeMadeLaterAndItsOwnCallsAreItsOwn`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than 256 keys at once in a test drops the rest (a terminal's key queue): split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`

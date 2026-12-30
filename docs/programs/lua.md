@@ -81,7 +81,7 @@ Lines are read with <em>/lib/readline.lua</em> and its keys:
 : Complete a Lua name: a global, or a field of the table named before the last <strong>.</strong> or <strong>:</strong> (methods through <strong>\_\_index</strong> too). A table's name gets a <strong>.</strong>, a function's a <strong>(</strong>. A second Tab lists the choices.
 
 <strong>^C</strong>
-: Drop the line being typed; while code runs, end it with <strong>interrupted!</strong> at its next system call (code that makes none runs on).
+: Drop the line being typed; while code runs, end it with <strong>interrupted!</strong>, whatever it's doing. A second one before the next prompt ends the interpreter, as in Lua's own (code in a coroutine of its own isn't interrupted by the first).
 
 <strong>^D</strong>
 : On an empty line, leave the REPL.

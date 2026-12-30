@@ -40,7 +40,7 @@ User code never sees the firmware's variables or the real globals, and of Lua's 
 gets only what concerns its own coroutines: `traceback`, `sethook` and `gethook` (Lua's debug hooks),
 and `isfrozen` and `thaw`, with which a kernel goes on with a program it stopped. That holds for a
 kernel as for any program: to the firmware, both are user code. (These are the board's; [mcos](/mcos/)
-gives its programs `traceback` only.)
+gives its programs `traceback`, `sethook` and `gethook`.)
 
 A debug hook sees a board call as it sees any function that isn't written in Lua: the call and the
 return, and nothing in between. The firmware's work isn't done on the program's coroutines, so a

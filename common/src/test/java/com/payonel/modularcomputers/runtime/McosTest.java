@@ -2319,7 +2319,6 @@ class McosTest extends McosHarness {
 			sys.signal("SIGWINCH", function() heard = heard + 1 end)
 			local pid = sys.spawn("/bin/resize", {"-s", "10", "30"}, {fds = {[1] = sys.open("/dev/null", "w")}})
 			sys.waitpid(pid)
-			sys.sleep(0.1) -- (a signal is handled on the way back from a syscall)
 			local out = io.open("/w", "w")
 			out:write(heard, " ", table.concat({sys.ioctl(0, "TIOCGWINSZ")}, " "))
 			out:close()

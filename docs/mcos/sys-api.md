@@ -345,8 +345,8 @@ raw while a line is typed. `lua` and `sh` both use it.
 ## The standard library
 
 `ld.lua` sets up each program with Lua's base library, `coroutine`, `string`, `table`, `math` and
-`utf8`, and its own `io`, `os`, `print`, `require`, `package`, `loadfile` and `dofile`. `debug` has only
-`traceback`.
+`utf8`, and its own `io`, `os`, `print`, `require`, `package`, `loadfile` and `dofile`. `debug` has
+`traceback`, and Lua's debug hooks (`sethook`, `gethook`) for the program's own coroutines.
 
 - `io` is C's stdio: a file buffers (a terminal's output by line), and `file:read(n)` waits until it has all
   `n` bytes or the end. A program that passes a stream on reads the descriptor instead.

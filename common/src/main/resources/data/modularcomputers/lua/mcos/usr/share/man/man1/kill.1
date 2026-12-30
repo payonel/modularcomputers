@@ -34,12 +34,16 @@ The signals mcos knows are
 (2),
 .B SIGKILL
 (9),
+.B SIGSEGV
+(11),
 .B SIGPIPE
 (13),
 .B SIGTERM
-(15) and
+(15),
 .B SIGCHLD
-(17).
+(17) and
+.B SIGWINCH
+(28).
 .B SIGKILL
 cannot be caught or ignored: the process ends at once and runs none of
 its code.

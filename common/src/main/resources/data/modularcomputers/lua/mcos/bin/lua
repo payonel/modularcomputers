@@ -9,7 +9,9 @@
 -- The REPL reads with readline (/lib/readline.lua: history, and Tab completes Lua names: globals, a
 -- table's fields after . or :), prints what an expression gives (a table as its contents:
 -- serialization's readable form), and ^C drops the line being typed, or ends what's running with
--- "interrupted!" (at its next syscall: code that makes none runs on).
+-- "interrupted!", as lua.c does it: SIGINT's handler sets a debug hook on what's running, which raises
+-- the error at its next instruction. A second ^C before the next prompt ends the interpreter (code in
+-- a coroutine of its own has no hook set on it, as in lua.c).
 local sys = require("sys")
 
 local readline, serialization -- (the REPL's: loaded only when it runs)
@@ -131,8 +133,22 @@ end
 local function repl()
   readline, serialization = require("readline"), require("serialization")
   local editor = readline.new({complete = luanames, breaks = "[^%w_%.:]"})
-  local function interrupted()
-    error("interrupted!", 0) -- (as lua.c's ^C: the running chunk fails)
+  local main, busy = coroutine.running(), false
+  local function stop() -- (lua.c's lstop)
+    debug.sethook()
+    if busy then -- (else the chunk ended as ^C came)
+      error("interrupted!", 0)
+    end
+  end
+  local function interrupted() -- (lua.c's laction)
+    sys.signal("SIGINT", "default")
+    debug.sethook(main, stop, "crl", 1)
+  end
+  local function evaluate(chunk)
+    busy = true
+    local results = table.pack(docall(chunk, true))
+    busy = false
+    return results
   end
   local function nextline(prompt)
     sys.signal("SIGINT", function() end) -- (^C while typing: the line is dropped)
@@ -166,8 +182,11 @@ local function repl()
       elseif not chunk then
         report(err, true)
       else
-        local results = table.pack(docall(chunk, true))
-        if results[1] and results.n > 1 then
+        local ok, results = pcall(evaluate, chunk) -- (stopped in docall itself, past the chunk's own xpcall)
+        busy = false
+        if not ok then
+          report(tostring(results), true)
+        elseif results[1] and results.n > 1 then
           local texts = {}
           for k = 2, results.n do
             texts[#texts + 1] = shown(results[k])

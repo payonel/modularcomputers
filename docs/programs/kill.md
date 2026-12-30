@@ -18,7 +18,7 @@ hidden: true
 
 <strong>kill</strong> sends a signal to each <em>pid</em>, <strong>SIGTERM</strong> unless another is given. A negative <em>pid</em> is a process group: every process in it gets the signal. Give it after <strong>--</strong> so it isn't read as a signal.
 
-A signal is a name, with or without its <strong>SIG</strong> prefix, in any case (<strong>-KILL</strong>, <strong>-sigint</strong>), or its number (<strong>-9</strong>). The signals mcos knows are <strong>SIGHUP</strong> (1), <strong>SIGINT</strong> (2), <strong>SIGKILL</strong> (9), <strong>SIGPIPE</strong> (13), <strong>SIGTERM</strong> (15) and <strong>SIGCHLD</strong> (17). <strong>SIGKILL</strong> cannot be caught or ignored: the process ends at once and runs none of its code.
+A signal is a name, with or without its <strong>SIG</strong> prefix, in any case (<strong>-KILL</strong>, <strong>-sigint</strong>), or its number (<strong>-9</strong>). The signals mcos knows are <strong>SIGHUP</strong> (1), <strong>SIGINT</strong> (2), <strong>SIGKILL</strong> (9), <strong>SIGSEGV</strong> (11), <strong>SIGPIPE</strong> (13), <strong>SIGTERM</strong> (15), <strong>SIGCHLD</strong> (17) and <strong>SIGWINCH</strong> (28). <strong>SIGKILL</strong> cannot be caught or ignored: the process ends at once and runs none of its code.
 
 ## Options
 

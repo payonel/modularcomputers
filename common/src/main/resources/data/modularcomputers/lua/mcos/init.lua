@@ -283,16 +283,17 @@ end
 -- ---- processes ----------------------------------------------------------------------------------
 
 -- Processes by pid; each: {pid, ppid, pgid, path, argv, co, fds, cwd, environ, tty, handlers (by
--- signal: "ignore", or a function, run in the process), caught (signals for it to handle), request
--- (a syscall it trapped with), reply, blocked, zombie, status}.
+-- signal: "ignore", or a function), frames (its handlers under way: see "signals"), request (the
+-- syscall it's asking for: {name, args...}, its answer put in the name's place), blocked, zombie, status}.
 local processes = {}
 local order = {} -- pids in the order they run (round robin)
--- The task the kernel resumed last: whose syscall a trap is (a process's main thread, or a thread).
+-- The task running, nil in the kernel: whose syscall a trap is (a process's main thread, a thread, or a
+-- signal's handler on one).
 local running
 local nextpid = 1
 local kernel = {pid = 0, cwd = "/", fds = {}, environ = {PATH = "/bin", HOME = "/"}, handlers = {}}
 
-local SIGNALS = {SIGHUP = 1, SIGINT = 2, SIGKILL = 9, SIGPIPE = 13, SIGTERM = 15, SIGCHLD = 17, SIGWINCH = 28}
+local SIGNALS = {SIGHUP = 1, SIGINT = 2, SIGKILL = 9, SIGSEGV = 11, SIGPIPE = 13, SIGTERM = 15, SIGCHLD = 17, SIGWINCH = 28}
 -- What a signal does when a process hasn't said: end it, or nothing.
 local IGNORED_BY_DEFAULT = {SIGCHLD = true, SIGWINCH = true}
 
@@ -334,14 +335,22 @@ local respawn
 -- ---- threads -----------------------------------------------------------------------------------
 
 -- A thread's own fields; the rest of a thread's table is its process's, read and written through.
-local OWN = {co = true, request = true, reply = true, blocked = true, wakeat = true, tid = true, proc = true,
-  results = true, ended = true}
+local OWN = {co = true, request = true, blocked = true, wakeat = true, tid = true, proc = true,
+  results = true, ended = true, frames = true, on = true, signal = true, again = true}
 
--- A thread of process 'p': its own task's fields here, everything else the process's. Its own fields
--- never read through, even unset: a new thread isn't blocked because its main thread is, nor asking
--- what its main thread asks.
+-- A task's __close: a syscall it was making ends, answered or given up (systable).
+local function giveup(t)
+  rawset(t, "request", nil)
+end
+
+local PROCESS = {__close = giveup} -- the metatable of a process's table (its main thread's task)
+
+-- A thread of process 'p' (or a signal handler's frame on one): its own task's fields here, everything
+-- else the process's. Its own fields never read through, even unset: a new thread isn't blocked
+-- because its main thread is, nor asking what its main thread asks.
 local function task(p, tid, co)
   return setmetatable({tid = tid, proc = p, co = co, blocked = false}, {
+    __close = giveup,
     __index = function(t, key)
       if OWN[key] then
         return nil
@@ -358,25 +367,47 @@ local function task(p, tid, co)
   })
 end
 
--- A process's tasks, in the order they run: its main thread (the process), then its threads.
+-- What runs of a thread: the handler under way on it, the last begun, or the thread itself.
+local function front(t)
+  local frames = t.frames
+  return frames and frames[#frames] or t
+end
+
+-- A process's tasks, in the order they run: its main thread (the process), then its threads, each its
+-- handler while one is under way.
 local function tasks(p)
-  local list = {p}
+  local list = {front(p)}
   for _, t in ipairs(p.threads or {}) do
-    list[#list + 1] = t
+    list[#list + 1] = front(t)
   end
   return list
+end
+
+-- The thread a task is: itself, or the one a handler's frame is on (what a handler does, its thread
+-- does: its id, its mutexes).
+local function threadid(t)
+  return rawget(t, "on") or t
+end
+
+-- A thread's handlers dropped where they are, with it.
+local function dropframes(t)
+  for _, frame in ipairs(t.frames or {}) do
+    board.removestop(frame.co)
+  end
+  t.frames = nil
 end
 
 -- A thread ends (returned, failed, or cancelled): its coroutine dropped where it stopped (never
 -- closed: its __close handlers would run on the kernel's coroutine), its mutexes let go, its results
 -- kept for the thread that joins it.
 local function endthread(t, results)
+  dropframes(t)
   if t.co then
     board.removestop(t.co)
     t.co = nil
   end
   t.ended, t.results = true, results
-  t.request, t.reply, t.blocked = nil, nil, false
+  t.request, t.blocked = nil, false
   for _, mutex in pairs(t.proc.mutexes or {}) do
     if mutex.owner == t then
       mutex.owner = nil
@@ -403,7 +434,7 @@ local function finish(p, how, value)
     p.tty.session = nil -- its session's over: the tty is free for another
   end
   p.zombie, p.status = true, {how, value}
-  p.request, p.reply, p.blocked = nil, nil, false
+  p.request, p.blocked = nil, false
   for _, child in ipairs(children(p)) do
     if child.zombie then
       reap(child) -- an orphan that had ended: the kernel reaps it (as init reaps orphans)
@@ -469,6 +500,7 @@ local function exit(p, how, value)
     endthread(t, table.pack(false, "killed")) -- (its threads end with it)
   end
   p.threads = {}
+  dropframes(p)
   if p.co then
     board.removestop(p.co)
     p.co = nil -- dropped where it stopped: none of its code runs (SIGKILL)
@@ -486,23 +518,67 @@ local function exit(p, how, value)
   closing(p, drop)
 end
 
--- Delivers a signal: ignored, caught (the process's handler runs when its syscall returns; a
--- blocked syscall returns EINTR), or it ends the process.
+-- ---- signals ------------------------------------------------------------------------------------
+
+-- A handler's frame on thread 'on', ready to run.
+local function newframe(on, signal, handler)
+  local co = coroutine.create(function()
+    handler(signal)
+  end)
+  local frame = task(rawget(on, "proc") or on, rawget(on, "tid") or on.pid, co)
+  frame.on, frame.signal = on, signal
+  local frames = on.frames or {}
+  frames[#frames + 1] = frame
+  on.frames = frames
+  board.addstop(co)
+end
+
+-- Delivers a signal to a thread (a process's, its main one): ignored, or it ends the process, or its
+-- handler begins, now, as Linux's: on a stack of its own (a new coroutine: a thread stopped anywhere
+-- is never entered) in place of the thread, which goes on where it was once the handler returns; the
+-- process's other threads run meanwhile. A blocked syscall returns EINTR then. The handler is a frame
+-- on its thread: a task that is the thread (its id, its mutexes) while it runs. Another signal's
+-- handler comes over it; its own signal waits till it returns, and comes once however often it was sent
+-- (as Linux blocks a signal in its handler, and keeps one pending).
 local function post(p, signal)
-  if p.zombie then
-    return
+  if p.zombie or p.closing and signal ~= "SIGKILL" then
+    return -- (only SIGKILL stops an exit)
   end
   local disposition = signal ~= "SIGKILL" and p.handlers[signal]
   if disposition == "ignore" or (not disposition and IGNORED_BY_DEFAULT[signal]) then
     return
-  elseif type(disposition) == "function" then
-    p.caught[#p.caught + 1] = signal
-    if p.blocked then
-      p.blocked, p.request = false, nil
-      p.reply = table.pack(true, fail("EINTR"))
-    end
-  else
+  elseif type(disposition) ~= "function" then
     p.killed = signal
+    return
+  end
+  local on = threadid(p)
+  for _, frame in ipairs(on.frames or {}) do
+    if frame.signal == signal then
+      frame.again = true
+      return
+    end
+  end
+  local stopped = front(on)
+  if not pcall(newframe, on, signal, disposition) then -- (no memory for it: ended, as Linux ends a process with no room for the handler's stack)
+    p.killed = "SIGSEGV"
+    return
+  end
+  if stopped.blocked then
+    stopped.request[1] = table.pack(true, fail("EINTR"))
+    stopped.blocked, stopped.request, stopped.wakeat = false, nil, nil
+  end
+end
+
+-- A handler returned: its thread goes on, or the handler again if its signal came meanwhile.
+local function endframe(frame)
+  board.removestop(frame.co)
+  local on = frame.on
+  table.remove(on.frames) -- (the last: only the last runs)
+  if #on.frames == 0 then
+    on.frames = nil
+  end
+  if frame.again then
+    post(on, frame.signal)
   end
 end
 
@@ -517,8 +593,7 @@ end
 
 local syscalls = {}
 
--- The syscall table a process is given: each traps to the kernel and returns its answer; then any
--- signal the process caught is handled, in the process, as Linux does on the way back to user mode.
+-- The syscall table a process is given: each traps to the kernel and returns its answer.
 local function systable(p)
   -- (each made the first time the process looks it up: most use a few, and a syscall costs a
   -- process nothing until it does)
@@ -527,21 +602,19 @@ local function systable(p)
       return nil
     end
     local function call(...)
-      local me = running -- (the task that's calling: the process's main thread, or one of its threads)
-      me.request = table.pack(name, ...)
-      trap()
-      local reply = me.reply
-      me.reply = nil
-      if reply == nil then
-        error("sys." .. name .. ": not called from its process", 2)
+      -- The task that's calling: a thread of the process, or a signal's handler. Closed as the call
+      -- ends (giveup): given up between its asking and its trap (an error a debug hook raised there),
+      -- it isn't asked for any more, so the kernel never makes it later.
+      local me <close> = running
+      if not me then
+        error("sys." .. name .. ": not called from its process", 2) -- (a __gc the kernel's coroutine ran)
       end
-      while p.caught[1] do -- (a signal's handler runs in whichever of its threads comes back first)
-        local signal = table.remove(p.caught, 1)
-        local handler = p.handlers[signal]
-        if type(handler) == "function" then
-          handler(signal)
-        end
-      end
+      local request = table.pack(name, ...)
+      repeat -- (again if another call of the task's took its trap: a __gc's, a debug hook's)
+        me.request = request
+        trap()
+      until request[1] ~= name -- (its answer is put there: no new field, which would cost each call a rehash)
+      local reply = request[1]
       return table.unpack(reply, 2, reply.n)
     end
     sys[name] = call
@@ -596,7 +669,8 @@ local function environment(p)
   env.load = function(chunk, name, mode, scope)
     return load(chunk, name, mode, scope or env)
   end
-  env.debug = {traceback = debug.traceback} -- (for error reports; the rest of debug is the kernel's)
+  -- (for error reports, and its debug hooks: a process reaches only coroutines of its own; the rest of debug is the kernel's)
+  env.debug = {traceback = debug.traceback, sethook = debug.sethook, gethook = debug.gethook}
   env._G = env
   env.sys = systable(p)
   return env
@@ -680,11 +754,11 @@ local function spawn(parent, path, argv, opts)
   if not loader then
     return nil, why, errno
   end
-  local p = {
+  local p = setmetatable({
     pid = nextpid, ppid = parent.pid, pgid = parent.pgid, path = path, argv = argv or {},
     fds = {}, cwd = parent.cwd, environ = copy(opts.env or parent.environ), tty = parent.tty,
-    handlers = {}, caught = {}, threads = {}, mutexes = {},
-  }
+    handlers = {}, threads = {}, mutexes = {},
+  }, PROCESS)
   local env = environment(p)
   if opts.pgid == 0 or opts.setsid then
     p.pgid = p.pid
@@ -1228,9 +1302,9 @@ end
 -- dead (ended, not yet joined): Lua's coroutine words, as OpenOS's threads used.
 function syscalls.threads(p)
   local proc = rawget(p, "proc") or p
-  local list = {{tid = proc.pid, state = proc.blocked and "suspended" or "running"}}
+  local list = {{tid = proc.pid, state = front(proc).blocked and "suspended" or "running"}}
   for _, t in ipairs(proc.threads) do
-    list[#list + 1] = {tid = t.tid, state = t.ended and "dead" or t.blocked and "suspended" or "running"}
+    list[#list + 1] = {tid = t.tid, state = t.ended and "dead" or front(t).blocked and "suspended" or "running"}
   end
   return list
 end
@@ -1251,7 +1325,7 @@ function syscalls.lock(p, request, id, seconds)
   if not mutex or seconds ~= nil and (type(seconds) ~= "number" or seconds < 0) then
     return fail("EINVAL")
   end
-  local me = p -- (the task that asked: its process's table for the main thread, or the thread's)
+  local me = threadid(p) -- (the thread that asked: its process's table for the main thread, or the thread's)
   if mutex.owner == me then
     return fail("EDEADLK")
   elseif mutex.owner == nil then
@@ -1274,7 +1348,7 @@ function syscalls.unlock(p, request, id)
   local mutex = proc.mutexes[id]
   if not mutex then
     return fail("EINVAL")
-  elseif mutex.owner ~= p then
+  elseif mutex.owner ~= threadid(p) then
     return fail("EPERM")
   end
   mutex.owner = nil
@@ -1288,7 +1362,7 @@ function syscalls.processes()
     local q = processes[pid]
     list[#list + 1] = {
       pid = q.pid, ppid = q.ppid, pgid = q.pgid, path = q.path, argv = copy(q.argv),
-      state = q.zombie and "zombie" or (q.blocked or q.closing) and "sleeping" or "running",
+      state = q.zombie and "zombie" or (front(q).blocked or q.closing) and "sleeping" or "running",
       threads = 1 + #(q.threads or {}),
     }
   end
@@ -1525,7 +1599,8 @@ local function serve(p)
     p.blocked = true
     return
   end
-  p.blocked, p.request, p.reply, p.wakeat = false, nil, reply, nil
+  request[1] = reply -- (in its name's place: systable)
+  p.blocked, p.request, p.wakeat = false, nil, nil
 end
 
 -- ---- the console and init -----------------------------------------------------------------------
@@ -1620,12 +1695,24 @@ local function run(p)
   else
     packed = table.pack(coroutine.resume(co))
   end
+  running = nil
   ok, result = packed[1], packed[2]
   if p.zombie or rawget(p, "ended") then
     return -- (it ended itself: exit, or a cancel)
   end
   if isfrozen(co) then
     serve(p) -- (if it trapped; else it was stopped for input or by the timer: the handlers run first)
+  elseif rawget(p, "on") and coroutine.status(co) == "dead" then
+    -- A handler's end: its thread goes on; or its error, which ends the process, as one nothing
+    -- caught does (its thread, on another stack, can't be made to raise it).
+    endframe(p)
+    if not ok then
+      local stderr = p.fds[2]
+      if stderr and stderr.write then
+        stderr:write(p.path .. ": " .. p.signal .. " handler: " .. errortext(result) .. "\n")
+      end
+      exit(p, "exited", 1)
+    end
   elseif rawget(p, "proc") and coroutine.status(co) == "dead" then
     -- A thread's end: what it returned, or its error (said on the process's stderr, as an
     -- uncaught exception in a thread is), kept for its join.
@@ -1770,7 +1857,7 @@ while true do
       end
     elseif p and not p.zombie then
       for _, t in ipairs(tasks(p)) do
-        if not p.killed and not p.zombie and t.co and not rawget(t, "ended") then
+        if not p.killed and not p.zombie and t.co and not rawget(t, "ended") and front(threadid(t)) == t then
           if t.blocked then
             serve(t) -- what it waits for may have come
             if k.delivered then
@@ -1778,7 +1865,7 @@ while true do
               progressed = true -- (its retry took news into others' files: they're served again before an idle)
             end
           end
-          if not t.blocked and t.co then
+          if not t.blocked and t.co and front(threadid(t)) == t then -- (not if its call was given a signal: SIGPIPE's handler first)
             run(t)
             interrupt()
             progressed = true

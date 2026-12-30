@@ -147,8 +147,10 @@ A second Tab lists the choices.
 .TP
 .B ^C
 Drop the line being typed; while code runs, end it with
-.B interrupted!
-at its next system call (code that makes none runs on).
+.BR interrupted! ,
+whatever it's doing.
+A second one before the next prompt ends the interpreter, as in Lua's own
+(code in a coroutine of its own isn't interrupted by the first).
 .TP
 .B ^D
 On an empty line, leave the REPL.
