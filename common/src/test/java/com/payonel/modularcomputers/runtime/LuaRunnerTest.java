@@ -924,6 +924,17 @@ class LuaRunnerTest {
 
 	@Test
 	void whatsOnItsWayToARingIsSavedWithTheComputer() {
+		typedAcrossASave(false);
+	}
+
+	/** Keys typed before the restored wait is answered (its host hasn't heard of the ring yet) come after those the save held. */
+	@Test
+	void whatsTypedRightAfterALoadComesAfterWhatTheSaveHeld() {
+		typedAcrossASave(true);
+	}
+
+	/** "ab" on its way to a ring at a save, "cd" typed once it's loaded: before its first tick, or once its wait is over. */
+	private void typedAcrossASave(boolean atOnce) {
 		boot(READ_RING + """
 			local ring = board.ring("console", 8)
 			board.waitForInterrupt(0.5, "nothing") -- parked: what's typed meanwhile waits in the mailbox, not in the ring
@@ -957,7 +968,10 @@ class LuaRunnerTest {
 		loaded.restore(terminalSaved);
 		Machine again = reloaded(loaded);
 		again.resumeProgram(saved);
-		settle(again, () -> again.runner().map(r -> r.state() == Runner.State.RUNNING).orElse(false));
+		if (!atOnce) {
+			settle(again, () -> again.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false)); // (its wait asked again)
+			settle(again, () -> again.runner().map(r -> r.state() == Runner.State.RUNNING).orElse(false)); // (and over)
+		}
 		loaded.press("c");
 		loaded.press("d");
 		settle(again, () -> com.payonel.modularcomputers.machine.Parked.parked(again));

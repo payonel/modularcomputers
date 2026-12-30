@@ -1188,6 +1188,11 @@ Lessons from mistakes, each with its test:
   nobody asked for any more). What leaves a request and stops takes it back however it's left: `sys`'s
   wrappers close their task (`local me <close> = running`).
   (`aHooksErrorLeavesNoCallToBeMadeLaterAndItsOwnCallsAreItsOwn`)
+- **Data that comes by two ways keeps its order only where they meet:** after a load, a wait's answer
+  brought keys typed since, and they went into the program's ring ahead of those the save held (`cdab`),
+  as the answer was put away before the push was taken. The older way is emptied first. CI showed it as a
+  test failing now and then: a rare failure is a real order of events till it's shown not to be, and the
+  test then makes that order on purpose. (`whatsTypedRightAfterALoadComesAfterWhatTheSaveHeld`)
 - **A thing made two ways is closed two ways:** an accepted socket had a `close` of its own, a copy of a
   connected one's, so a fix to one missed the other. One function closes a connection (`net.lua`'s
   `shut`). (`whatNobodyWillReadIsAnsweredReset`)

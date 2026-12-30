@@ -148,10 +148,8 @@ local function unread(address)
   return queue and #queue or 0
 end
 
--- Before user code resumes (firmware mode): what the host pushed goes into the rings, and the host
--- hears how much room each has now. Whether a ring got news: data where the program had taken
--- everything (so a stop isn't repeated until it has taken what came before).
-local function deliver()
+-- What the host pushed (and what a save held of it), each to its ring's queue, in the order it came.
+local function gather()
   local got = drain()
   if got then
     for i = 1, #got, 2 do
@@ -161,6 +159,13 @@ local function deliver()
       end
     end
   end
+end
+
+-- Before user code resumes (firmware mode): what the host pushed goes into the rings, and the host
+-- hears how much room each has now. Whether a ring got news: data where the program had taken
+-- everything (so a stop isn't repeated until it has taken what came before).
+local function deliver()
+  gather()
   local news = false
   for address, r in pairs(rings) do
     if head_of(r) == r.tail and r.overflow[1] == nil then
@@ -349,7 +354,8 @@ local serve = {
     -- The data's out of the devices now, so it must reach the program:
     -- a source's ring when it has one (the host may not know it does: after a restore it learns
     -- the rings again only at the next delivery, and a wait saved partway is answered first), its
-    -- inbox queue otherwise.
+    -- inbox queue otherwise. What was pushed before (a save's, then) came first, so it goes first.
+    gather()
     for _, item in ipairs(items) do
       local r = rings[item.address]
       if r then
