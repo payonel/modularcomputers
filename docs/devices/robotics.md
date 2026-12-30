@@ -61,7 +61,8 @@ two blocks from where the first began, whatever happened between. Every move end
 block's middle, whole blocks from its origin, a flight's height too (within a 4096th of a block).
 A move that wouldn't is refused, `bad_argument` and the argument that wouldn't end squared, as
 given: from a block's middle, `walk(4.4)` fails with
-`{why = "bad_argument", argument = 1, value = 4.4, expected = "squared"}`.
+`{why = "bad_argument", argument = 1, value = 4.4, expected = "squared"}`. A face it doesn't know is refused
+the same way, with `expected = "face"`.
 
 What happens to it that no program asked for comes as one kind of event, a **notice**
 (`{event = "notice", why = ...}`: a shove, a fall, a field's hold, or a pathfinding walk's way

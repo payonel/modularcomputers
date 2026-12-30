@@ -43,7 +43,7 @@ A golem with a crafting card carries a tiny chest on its back.
 ## Robotics needed
 
 Programs work the card only in a robot: crafting, moving its items and its file need a robot's
-robotics to do the work. In a case every method but `stop`, `pull` and `sync` fails with a fault,
+robotics to do the work. In a case, or an expansion hub, every method but `stop`, `pull` and `sync` fails with a fault,
 `{why = "fault", condition = "missing", part = "robotics", message}` (the card's details, with Shift
 held, say so); its tab still works by hand.
 

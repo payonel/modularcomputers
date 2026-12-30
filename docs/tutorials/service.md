@@ -190,3 +190,5 @@ you. Type `reboot`, and once the computer's up, `rc visitors status` says it's r
 - [`rshd`](/programs/rshd/), the remote shell, is a service like yours: `cat /etc/rc.d/rshd`.
 - A service that waits for several things at once (a sensor and a socket, say) uses `sys.poll`; one
   that listens on the network uses [sockets](/mcos/networking/).
+
+Next: [One device, three ways](/tutorials/device-layers/).
