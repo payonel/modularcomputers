@@ -27,7 +27,7 @@ class BootVariablesTest {
 		assertThat(refused(() -> vars.withEntry(0, "id:not-a-uuid", null, null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 2L, "value", "id:not-a-uuid", "expected", "disk_id"));
 		assertThat(refused(() -> vars.withEntry(0, DISK.toUpperCase().replace("ID:", "id:"), null, null)).get("expected")).isEqualTo("disk_id");
 		assertThat(refused(() -> vars.withEntry(0, DISK, "init.lua", null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 3L, "value", "init.lua", "expected", "absolute_path"));
-		assertThat(refused(() -> vars.withEntry(0, DISK, "/my os.lua", null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 3L, "value", "/my os.lua", "expected", "printable"));
+		assertThat(refused(() -> vars.withEntry(0, DISK, "/my\tos.lua", null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 3L, "value", "/my\tos.lua", "expected", "printable"));
 		assertThat(refused(() -> vars.withEntry(0, DISK, "/" + "a".repeat(BootVariables.MAX_PATH), null)))
 			.isEqualTo(java.util.Map.of("why", "limit", "of", "path", "max", (long) BootVariables.MAX_PATH));
 		assertThat(refused(() -> vars.withEntry(0, DISK, null, "x".repeat(40))))

@@ -175,12 +175,12 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 	/**
 	 * Why {@code path}, text (decoded from the program's UTF-8; null when it wasn't), can't be an
 	 * entry's file (setBootEntry's third, {@code given} the program's bytes), or null: it must be
-	 * UTF-8, absolute, printable with no spaces (no control, C0 or C1), and at most {@link
-	 * #MAX_PATH} characters.
+	 * UTF-8, absolute, printable (no control, C0 or C1; spaces as any other: UEFI's file
+	 * paths take them), and at most {@link #MAX_PATH} characters.
 	 */
 	public static com.payonel.modularcomputers.runtime.Failure pathInvalid(String path, String given) {
-		if (path == null || !path.codePoints().allMatch(c -> c > ' ' && (c < 0x7F || c > 0x9F))) {
-			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "printable"); // (nor a space)
+		if (path == null || !path.codePoints().allMatch(c -> c >= ' ' && (c < 0x7F || c > 0x9F))) {
+			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "printable");
 		} else if (!path.startsWith("/")) {
 			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "absolute_path");
 		} else if (path.codePointCount(0, path.length()) > MAX_PATH) {

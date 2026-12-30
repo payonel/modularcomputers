@@ -9,7 +9,7 @@
 -- the class tree. And the firmware's: the EEPROM's NVRAM, its boot variables, a file each, as
 -- Linux's efivarfs, as text (Linux's are binary), and without UEFI's vendor GUID in the names (a
 -- closed set, no vendors); efibootmgr changes them, through /dev/eeprom's ioctls:
---   /sys/firmware/efi/efivars/Boot0001      id:<uuid> /init.lua label (and "not present", off the bus)
+--   /sys/firmware/efi/efivars/Boot0001      id:<uuid> /init.lua<tab>label (and "not present", off the bus)
 --   /sys/firmware/efi/efivars/BootOrder     an entry's number a line, in order
 --   /sys/firmware/efi/efivars/BootNext      (while it's set)
 --   /sys/firmware/efi/efivars/BootCurrent   the entry booted (when one was: not by the fallback)
@@ -93,7 +93,7 @@ local function efivars()
         end
         local order = {}
         for _, entry in ipairs(boot.entries) do
-          vars[string.format("Boot%04X", entry.number)] = entry.disk .. " " .. entry.path .. (entry.label ~= "" and " " .. entry.label or "")
+          vars[string.format("Boot%04X", entry.number)] = entry.disk .. " " .. entry.path .. (entry.label ~= "" and "\t" .. entry.label or "") -- (a tab: a path may hold spaces, never a tab)
             .. "\n" .. (present[entry.disk] and "" or "not present\n")
         end
         for i, number in ipairs(boot.order) do

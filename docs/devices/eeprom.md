@@ -53,8 +53,8 @@ image keeps them), as a UEFI board keeps `Boot####`, `BootOrder` and `BootNext`:
 | `BootCurrent` | The entry that booted the computer this time; none when it booted by the fallback. Not kept in NVRAM: it's gone when the power goes, as UEFI's |
 
 They're a closed set of typed values, never free text: every change is checked by the chip, and a
-change that isn't valid is refused with why (an id that isn't one, a path that doesn't start at `/`
-or has spaces, an entry that doesn't exist). An entry is checked for its form, not for its disk
+change that isn't valid is refused with why (an id that isn't one, a path that doesn't start at `/`,
+an entry that doesn't exist). An entry is checked for its form, not for its disk
 being on the bus, so you can make one for a disk you haven't put in yet, as a UEFI board keeps a USB
 stick's entry while it's unplugged. At boot, an entry whose disk isn't there is skipped.
 
@@ -99,13 +99,14 @@ Boot0000  Boot0001  BootCurrent  BootOrder  RestoreOnPowerLoss
 $ cat /sys/firmware/efi/efivars/BootCurrent
 0001
 $ cat /sys/firmware/efi/efivars/Boot0001
-id:9a02c3e1-5b7d-4f0e-8c21-3d6e7f1a2b4c /init.lua tiny OS
+id:9a02c3e1-5b7d-4f0e-8c21-3d6e7f1a2b4c /init.lua	tiny OS
 $ cat /sys/firmware/efi/efivars/BootOrder
 0001
 0000
 ```
 
-An entry whose disk isn't on the bus says `not present` on a second line. Linux's files are binary
+An entry is its disk, a space, its file (which may have spaces in its path), a tab and its label. One
+whose disk isn't on the bus says `not present` on a second line. Linux's files are binary
 and named with UEFI's vendor GUID (`BootOrder-8be4df61-...`); mcos's are text, with plain names (a
 closed set: no vendors). To change them, use [`efibootmgr`](/programs/efibootmgr/), or the methods
 below.
@@ -140,9 +141,10 @@ numbers; `next`, BootNext's number; and `current`, the entry that booted. `next`
 ### setBootEntry(number, disk[, path[, label]]) → nothing
 
 Makes boot entry `number` (0 to 7), or replaces it: `disk` its id (`id:<uuid>`, on the bus or not),
-`path` the file it boots (`/init.lua` if none: starting at `/`, printable, no spaces, at most 128
-characters), and `label` (at most 32 printable characters). Both are text in any language, as a
-program writes it (UTF-8), and come back from `getBoot` as written. Fails, with why, for anything else.
+`path` the file it boots (`/init.lua` if none: starting at `/`, printable, at most 128
+characters; spaces are fine), and `label` (at most 32 printable characters). Both are text in any
+language, as a program writes it (UTF-8), and come back from `getBoot` as written. Fails, with why,
+for anything else.
 
 ### removeBootEntry(number) → nothing
 

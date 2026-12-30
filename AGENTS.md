@@ -719,7 +719,7 @@ close (power lost before close loses them). Its I/O stays on the server thread, 
 15 MiB commit 7 to 21 ms, a Disk Station's 15 MiB clone 5 ms, a format 1 ms; no fsync, the page
 cache takes it), under a tick. A file's time is the world's (game time, 50 ms a tick), never the host's,
 set as it changes and kept in the host file's own modification time (its one home); an image copied
-onto a disk gets the time it was copied. Paths never leave the disk's folder, and are UTF-8 (a name that isn't is refused), the host's files named in their text. Symbolic links are
+onto a disk gets the time it was copied. Paths never leave the disk's folder, and are UTF-8 (a name that isn't is refused), the host's files named in their text, so a world saved on one host works moved to any other (the user's, 2026-12-29). Symbolic links are
 CIFS's Minshall+French `XSym` files, never host links (one could point out of the save); the disk
 never follows them, the OS's VFS does. A raw disk is read and written at any byte offset (`read(offset, n)`,
 `write(offset, data)`), the user's call over real disks' sectors (sectors don't make programs

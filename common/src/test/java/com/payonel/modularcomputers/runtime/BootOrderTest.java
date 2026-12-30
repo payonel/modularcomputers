@@ -89,6 +89,18 @@ class BootOrderTest extends McosHarness {
 	}
 
 	@Test
+	void anEntrysFileMayHaveSpacesInItsPath() throws Exception {
+		twoDisks();
+		Files.createDirectories(second.resolve("my systems"));
+		Files.move(second.resolve("init.lua"), second.resolve("my systems/tiny os.lua"));
+		eeprom.setBootEntry(args(0L, Motherboard.id(SECOND), "/my systems/tiny os.lua"));
+		eeprom.setBootOrder(args(Map.of(1L, 0L)));
+		bootOnce();
+		assertThat(booted(second)).as("the entry's file").isTrue();
+		assertThat(booted(first)).isFalse();
+	}
+
+	@Test
 	void bootCurrentIsTheEntryBootedNoneForTheFallbackAndGoesWithThePower() throws Exception {
 		twoDisks();
 		eeprom.setBootEntry(args(3L, Motherboard.id(SECOND)));
@@ -148,7 +160,7 @@ class BootOrderTest extends McosHarness {
 		untilFile(root().resolve("listed"), "");
 		String id = read(root().resolve("id")).strip();
 		assertThat(id).startsWith("id:");
-		assertThat(read(root().resolve("b0"))).isEqualTo(id + " /init.lua tiny\n");
+		assertThat(read(root().resolve("b0"))).isEqualTo(id + " /init.lua\ttiny\n");
 		assertThat(read(root().resolve("b1"))).as("a disk not on the bus: kept, and said").isEqualTo(ABSENT + " /init.lua\nnot present\n");
 		assertThat(read(root().resolve("order"))).as("a new entry goes first").isEqualTo("0001\n0000\n");
 		assertThat(read(root().resolve("next"))).isEqualTo("0000\n");
@@ -175,6 +187,11 @@ class BootOrderTest extends McosHarness {
 		untilFile(root().resolve("current"), "0001\n");
 		settle(() -> Files.exists(root().resolve("shown")) && read(root().resolve("shown")).contains("Boot0001"));
 		assertThat(read(root().resolve("shown"))).startsWith("BootCurrent: 0001\n");
+		// A path with spaces: its end told from its label's start by the tab between them.
+		type("efibootmgr -q -C -b 7 -d storage1 -l '/my os.lua' -L 'my os'; cat /sys/firmware/efi/efivars/Boot0007 > /b7; efibootmgr -q -b 7 -B; touch /spaces\r");
+		untilFile(root().resolve("spaces"), "");
+		assertThat(read(root().resolve("b7"))).isEqualTo(id + " /my os.lua\tmy os\n");
+		untilIdle();
 		// -C: an entry left out of the order.
 		var order = eeprom().nvram().order();
 		type("efibootmgr -q -C -d storage1 -L only; touch /only\r");
