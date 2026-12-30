@@ -55,7 +55,9 @@ There are four limits.
   can answer a call. Then the program is thawed at once and goes on. A program that loops forever
   cannot hang the computer or the server; it is just cut into slices. A kernel gets control back from
   the program it runs as a slice runs out, and `board.expired()` tells it of one that ran out in its
-  own code: whether one has since it last asked.
+  own code: whether one has since it last asked. A finalizer (`__gc`) is called on whichever coroutine
+  is running as the garbage is collected, a kernel's own too, so one that never returns can hang a
+  kernel, as it can [mcos](/mcos/sys-api/#finalizers); the server runs on and the world still saves.
 - **Server time.** Devices live on the server thread, so a program's calls to them (a **board
   call**) get 1 millisecond of the server's time each tick for each computer. A program that makes
   too many calls waits for the next tick. Each computer costs the server a bounded amount. Lua

@@ -34,7 +34,8 @@ operating system works, because the parts are small enough to read.
   through `sys`, the table of system calls. A system call stops the process where it is (this is
   what the CPU's *trap* does: see [Persistence](/concepts/persistence/)) and the kernel serves it on
   its own stack. A process is also stopped when input arrives, and when its time slice is spent, so
-  a busy program never keeps the others, or the kernel, from running.
+  a busy program never keeps the others, or the kernel, from running (but for a
+  [finalizer that never returns](/mcos/sys-api/#finalizers)).
 - **Every program is Lua.** Every process starts in `/lib/ld.lua`, which plays the part of Linux's
   `ld.so` and `crt1`: it gives the program its standard library (`io`, `os`, `print`, `require`)
   over the process's system calls, calls it, and ends the process with what it returns. `/bin/lua`

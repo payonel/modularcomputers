@@ -383,6 +383,22 @@ A program that returns an integer exits with it. One that returns `false` or `ni
 the message to standard error and exits 1. An error prints the message and a stack traceback to standard
 error and exits 1.
 
+### Finalizers
+
+A finalizer (`__gc`) works, with one thing to know: Lua calls it on whatever is running when the garbage is
+collected, so on mcos it can run in another process, or in the kernel. (On Linux, a process's
+finalizers run only in that process.) Keep one short, make no system calls in it, and be sure it
+returns. One that never does:
+
+- **in another process**, keeps that process from going on until it's killed (killing the program that
+  set the `__gc` doesn't help); the others run on;
+- **in the kernel**, hangs mcos: its scheduler can't go on, so nothing runs again and `Ctrl+C` does
+  nothing. Turn the computer off and on with its power button.
+
+Only that computer is affected. The server and the other computers run on, and the world saves as
+always; a computer saved while it hangs loads still hanging. To clean something up at a known moment,
+use Lua's to-be-closed variables (`local f <close> = ...`), which run in your own program.
+
 ## A complete example
 
 A program that logs the weather to a file. It reads a weather sensor's file, which gives a line each time
