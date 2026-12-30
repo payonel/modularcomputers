@@ -494,6 +494,41 @@ class LuaRunnerTest {
 		assertThat(row(0)).as("every reply its own call's, and no call left spinning").isEqualTo("bad 0 finalized");
 	}
 
+	/**
+	 * The collector runs during a board call too: a program's finalizer due then still runs in the program,
+	 * never in the firmware's work. Its memory is part free, so that collections come at any allocation (with
+	 * it full, they'd come only where the program's own fail).
+	 */
+	@Test
+	void aFinalizerNeverRunsInTheFirmwareNorGetsItsReserve() {
+		ram(1);
+		boot("""
+			local me = coroutine.running()
+			local live = string.rep("x", 300000)
+			collectgarbage()
+			local over -- more than the program has free, by less than the reserve (32K)
+			do local ram = board.hardware() over = ram.memoryTotal - ram.memoryUsed + 12000 end
+			local function big() collectgarbage() return (pcall(string.rep, "y", over)) end
+			local user = big()
+			local ran, firmware, elsewhere, fits = 0, 0, 0, 0
+			local meta = {__gc = function()
+			  ran = ran + 1
+			  if coroutine.running() ~= me then elsewhere = elsewhere + 1 end
+			  if debug.traceback("", 2):find("machine:", 1, true) then firmware = firmware + 1 end
+			  if big() then fits = fits + 1 end
+			end}
+			for i = 1, 1000 do
+			  setmetatable({}, meta)
+			  for j = 1, 20 do board.uptime() end
+			end
+			board.invoke("console", "write", (ran > 100 and "ran" or "few ran: " .. ran) .. " firmware " .. firmware
+			  .. " elsewhere " .. elsewhere .. " fits " .. fits .. " " .. tostring(user))
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).isEqualTo("ran firmware 0 elsewhere 0 fits 0 false");
+	}
+
 	@Test
 	void aSaveCarriesOutNoCallsSoTheDevicesAndTheProgramAgree() {
 		Counter counter = new Counter();
