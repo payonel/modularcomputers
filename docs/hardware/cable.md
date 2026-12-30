@@ -21,7 +21,8 @@ A cable joins a computer to the devices outside it.
 
 Place cables between a computer and the screens, hubs and other devices you want on its
 [bus](/concepts/bus/). A cable reaches out to every neighbor that takes one on that side: other
-cables, and screens, computers, hubs and the other cabled blocks on any side but their front. Its
+cables and hubs on any side; screens, computers and the other cabled blocks on any side but their
+front; a [robotic piston](/hardware/robotic-piston/) only on its one port. Its
 model shows each connection it makes.
 
 A block right against a computer, not against its front, is on its bus without a cable.
@@ -43,5 +44,4 @@ A copper ingot in the middle with dried kelp in the eight places around it makes
 
 ## Notes
 
-- A cabled block can close the port on a side, so no cable joins there.
 - External devices are hot-plugged: one that is not connected is not on the bus.

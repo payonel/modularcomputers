@@ -76,8 +76,9 @@ cat /sys/class/robotics/robotics0/methods/walk
 
 ```
 walk(forward[, right[, up]])
-    walks to the point that many blocks from it, in its own frame (forward the
-    way it faces, right to its right, up), by the way it finds; ...
+    walks that far from where its last command left it, in its own frame
+    (forward the way it faces, right to its right, up its elevation's change,
+    whole blocks), facing as it was. ...
 ```
 
 Programs read them as any files; the [devices library](/mcos/devices-library/) does it for you.
@@ -115,7 +116,7 @@ its read is a line or a few, from the methods that say its state, and each line 
 call of one of the device's methods, by the method's own name, then its arguments, the same names
 as its methods and ioctls, with no exceptions (`walk 3` is `walk(3)`; `true` and `false` as Lua
 writes them; an argument left off is the method's own default), the method and nothing standing
-in for it. A line that isn't a call fails the write with `EINVAL`. A device with nothing to read gives what it is: its type, id, label
+in for it. A line that isn't a call fails the write with `EINVAL`. A device with nothing to read gives what it is: its type, id, path, label
 and methods, a line each. A write to a device that can't be set, or a read from one that can't
 be read, fails with `EACCES`. The kernel does not let a read-only open write, or the other way round.
 
@@ -159,6 +160,19 @@ written names an action: `format`, `wipe`, `clone`, `install` or `update`.
 `command` is the server command it runs, as a command block does (a leading `/` is allowed). A read
 gives its log, a line a command it ran, from the file's open on.
 
+**Robotics.** A read says what the robot is doing, where it is, and where its last command left it. A line
+written is a method's call: `walk 3`, `turn left`, `stop`. See [Robotics](/devices/robotics/).
+
+**Energy field card.** A read says what it's doing, what it holds and where. A line written is a method's
+call: `capture self`, `move 0 0 3`, `release`, `stop`. See the
+[energy field card](/devices/energy-field-card/).
+
+**Charging pad.** Read-only: `charging` or `idle`, the id of what's docked (`-` for nothing), and its buffer
+out of its capacity. See the [charging pad](/devices/charger/).
+
+**Robotic piston.** Its events, a line as each move ends: `push ok`, `retract failed stopped`. See the
+[robotic piston](/devices/robotic-piston/).
+
 **Network card, WLAN card.** Read-only: its traffic, a line a frame, in or out: the other card's
 address (or `broadcast`), how far it is, the frame's size and how it went (`taken`; a refusal's
 why and its fields, `limit frames` and the depth; a broadcast's: how many took it). The card keeps as many as its [ring depth](/concepts/interrupts/) (each that pushed an older one out saying `lost`). Its data is read
@@ -180,7 +194,8 @@ on, and a read with none waiting waits for one, as a keyboard does.
 - audio: `name forward right up`, e.g. `minecraft:entity.pig.ambient 1.5 -3.0 0.0`
 - weather: the weather now: `clear`, `rain`, `snow` or `thunder`
 
-Positions are relative to the sensor's block. If the sensor's buffer filled and events were
+Positions are in blocks from the computer's middle, in its own frame: forward the way its front faces,
+right to its own right. If the sensor's buffer filled and events were
 dropped, a line `lost n` comes before the next event, as an input device's `SYN_DROPPED` does.
 
 See the device pages for the details of each: [redstone card](/devices/redstone-card/),

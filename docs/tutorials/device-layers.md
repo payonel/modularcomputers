@@ -15,7 +15,9 @@ same events; only the code around them changes. Then the same three ways for a r
   [redstone card](/devices/redstone-card/) in it (`ls /dev` lists `redstone0`).
 - [ ] A lever on the case's west side and a redstone lamp on its east side. (Other sides: change
   `LEVER` and `LAMP` at the top of each program.)
-- [ ] For layer 1, a second disk for an OS of its own (see [Booting your own code](/os/boot/)).
+- [ ] For layer 1, a second disk for an OS of its own (see [Booting your own code](/os/boot/)), in place
+  of the first, or beside it with a [tier 2 CPU](/hardware/cpu/): a tier 1's bus holds four devices, and
+  a fifth (the screen) would be left off.
 
 ## The whole thing
 
@@ -156,8 +158,8 @@ print(devices.event(robot).ok)  -- the walk's end: true, or false (its why says 
 
 - **Nothing happens when you flip the lever:** check the sides (`cat /dev/redstone0` shows the west
   face's level change), and that the program's still running (`ps`).
-- **`no redstone card`** (layer 1) or **`no such device`** (layers 2 and 3): the card isn't in the
-  computer, or it's not the computer you think (`lsdev`).
+- **`no redstone card`** (layer 1), **`No such file or directory`** (layer 2), or nothing said at all
+  (layer 3 waits for a card to come): the card isn't in the computer, or its bus is full (`lsdev`).
 - **The lamp stays lit after the program ends:** a card's signal stays as it was set. `echo "set east 0" >
   /dev/redstone0` turns it off.
 

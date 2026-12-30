@@ -22,8 +22,9 @@ Says it in words:
 .SH EXIT STATUS
 0; 1, with a usage message, for any other argument.
 .SH NOTES
-mcos has no real-time clock, so there is no time of day; and no load
-average or user count either. The uptime is the machine's own clock, which
+It doesn't show the time of day
+.RB ( date (1)
+does), a load average or a user count. The uptime is the machine's own clock, which
 stands still while its chunk is unloaded.
 .SH SEE ALSO
 .BR ps (1),

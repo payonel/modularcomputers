@@ -65,8 +65,8 @@ Place a lever against the case (on its east face, say), and flip it. Run `cat /d
 again: you will see the `east` line change, `east 15 0` (a signal coming in, none of it from the
 card). Flip it back and the line returns to zero.
 
-To wait for a change instead of asking again, run `tail -f /dev/redstone0`: it shows a line each time
-a face changes, until you press `Ctrl+C`. See [tail](/programs/tail/).
+To wait for a change instead of asking again, run `tail -f /dev/redstone0`: it shows all
+six faces again each time one changes (after a line saying `file truncated`), until you press `Ctrl+C`. See [tail](/programs/tail/).
 
 ### 5. Drive a lamp
 
@@ -136,7 +136,7 @@ on your right). A program written that way works however the case is placed. The
 
 | What you see | What it means | The fix |
 |---|---|---|
-| No `redstone0` in `lsdev` | The card is not in a socket, or the computer was started before it was fitted. | Turn the computer off, fit the card, start again. |
+| No `redstone0` in `lsdev` | The card is not in a socket, or the bus is full (a tier 1 CPU's holds four devices). | Fit the card (the computer can be on), or take another device off the bus. |
 | `/dev/redstone0: No such file or directory` | Same as above. | The same. |
 | The lamp does not light | The card has no power, or the lamp is not touching that face. | Check the computer is on and that the face you wrote is the one the lamp touches. |
 | A write fails | The line is not `set face number`. | Write `set west 15`, not `west 15` or `set west on`. |

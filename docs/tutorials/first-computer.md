@@ -23,7 +23,8 @@ Collect these first. Every recipe is on the part's page, linked here.
 
 Most of these recipes use a **Chip**. Chips are printed from **Silicon** by a
 [Photomask](/hardware/photomask/): smelt nether quartz in a blast furnace to get Silicon, put it in
-the photomask, and turn the photomask's gear until chips come out. Its page has the details.
+the photomask, and turn the photomask's gear until chips come out. The photomask itself takes two chips: your first
+ones come from an ancient lab's chests ([where to find one](/hardware/photomask/#your-first-chips)).
 {: .note}
 
 ## Steps
@@ -58,7 +59,7 @@ Move each part into its socket, by dragging or Shift-clicking:
 | Battery | a UPS socket |
 
 A socket takes only its own kind of part, so a part that does not go in a slot is in the wrong one.
-A tier 1 case has one battery bay, two RAM sockets, two SATA sockets and two expansion (EXP)
+A tier 1 case has one battery bay, one RAM socket, two SATA sockets and two expansion (EXP)
 sockets; sockets it does not have are greyed out. A higher tier case has more
 ([Case](/hardware/case/)).
 
@@ -121,7 +122,7 @@ computer runs aborts it too, as does taking out its CPU.
 ## Turning it off
 
 At the prompt, type `poweroff`: mcos closes its files and turns the computer off. Pressing the power
-button does the same without the courtesy. See [poweroff](/programs/poweroff/) and
+button turns it off at once, without the courtesy: what a running program hadn't closed yet is lost. See [poweroff](/programs/poweroff/) and
 [halt](/programs/halt/).
 
 ## Congratulations

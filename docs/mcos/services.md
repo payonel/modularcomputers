@@ -89,8 +89,8 @@ Then `rc ticker start` runs it, `rc ticker stop` stops it, and `rc ticker enable
 - **Sleep, or wait on something** (`sys.sleep`, a device's file, `sys.poll`, a socket): a waiting
   process uses no CPU, so the computer draws its waiting power.
 - **`rc stop` sends `SIGTERM`.** With no handler it ends the process wherever it is. With a handler
-  (`sys.signal`, in [The sys library](/mcos/sys-api/)) the handler runs and a waiting call returns
-  early with `EINTR`, so the loop can finish and clean up. Five seconds later, `SIGKILL` ends it
+  (`sys.signal`, in [The sys library](/mcos/sys-api/)) it runs at once, and a waiting call then
+  returns early with `EINTR`, so the loop can finish and clean up. Five seconds later, `SIGKILL` ends it
   regardless.
 
 The kernel stays init: it runs the console's shell and starts it again when it ends. A user-space

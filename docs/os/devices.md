@@ -30,16 +30,16 @@ At your OS's prompt:
 ```
 # methods redstone
 get([sides]): every face as {level ..., powered ...} by name ...
-pull(): the oldest change to a face, from wherever it came, as {event = "change", face, level, powered} ...
+pull(): its oldest event, or nil: a face the world changed, {event = "change", face, level, powered} ...
 set(sides): sets each face named: powered, the signal it puts out (0 to 15) ...
 # call redstone set {north = {powered = 15}}
-{down = {level = 0, powered = 0}, east = ..., north = {level = 15, powered = 15}, ...}
+true
 # call redstone set {north = {powered = 0}}
-...
+true
 # wait 1
 exp:0
 # call redstone pull
-{event = "change", face = "north", level = 15, powered = 15}
+{event = "set", ok = true, result = {down = {level = 0, powered = 0}, ..., north = {level = 15, powered = 15}, ...}}
 # run /blink.lua 3
 blink 1
 blink 2
@@ -64,26 +64,27 @@ you've never used: try it on `sata:0` or `eeprom`.
 board.invoke("exp:0", "set", {north = {powered = 15}})
 ```
 
-`set` takes a table of faces, each with the signal to put out (`powered`, 0 to 15), and answers with
-every face as it is now: `level` is the signal there, `powered` this card's own. Faces are `north`,
+`set` takes a table of faces, each with the signal to put out (`powered`, 0 to 15), and answers `true` at
+once. Its end comes as an event, whose `result` has every face as it is then: `level` is the signal
+there, `powered` this card's own. Faces are `north`,
 `south`, `east`, `west`, `up` and `down`, or `front`, `back`, `left` and `right` from the case's front
 (see [Faces](/concepts/faces/)).
 
 ### 3. Take its events
 
 A device with news raises its [interrupt](/concepts/interrupts/), and keeps the news until a
-program takes it. The redstone card keeps an event for every change to a face, whoever made it: your
-`set`, a lever, another card.
+program takes it. The redstone card keeps a `change` event for a face the world or another card
+changed (a lever, say), and a `set` event as each `set` of yours is applied.
 
 - `wait 1` waits up to a second for any device's interrupt (but the keyboard's) and names the ones
   raised: `exp:0`, the card.
-- `call redstone pull` takes its oldest event: the face, its level, and this card's own signal.
+- `call redstone pull` takes its oldest event: here, your first `set`'s end, with every face.
 - Call `pull` until it answers `nil`, and the card has nothing left: its interrupt drops, and
   `wait` waits again.
 
 That's the pattern for every device: wait for its interrupt, then call the method its page names to
-take what it has (`pull` for a redstone card or a sensor, `read` for a terminal, `changes` for a
-disk). Interrupts are *level-triggered*: a device's stays raised while it has news, so nothing is
+take what it has (`pull` for a redstone card or a sensor, `read` for a terminal, `receive` for a network
+card, `changes` for a disk). Interrupts are *level-triggered*: a device's stays raised while it has news, so nothing is
 missed between the wait and the take.
 
 Flip a lever beside the case, then `wait 1` and `call redstone pull`: the event's `level` is the
@@ -114,7 +115,7 @@ the same `board` calls.
 
 - **More commands.** A `sleep`, a `blink` of your own, a `label` that calls `board.setLabel`: each
   is a function in the `commands` table.
-- **Other devices.** A [network card](/devices/network-card/)'s `send` and `pull` let two of your
+- **Other devices.** A [network card](/devices/network-card/)'s `send` and `receive` let two of your
   computers talk; a [sound card](/devices/sound-card/) plays samples. Their pages list every method.
 - **Running two things at once.** Your shell runs one command at a time. An OS that runs several
   programs uses Lua's coroutines, one a program, and the board's `trap` and `addstop` to switch

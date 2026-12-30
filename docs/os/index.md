@@ -19,7 +19,7 @@ and you'll see exactly how a program talks to the computer's hardware.
 2. [Reading the keyboard](/os/keyboard/). An OS that reads a line you type and says it back. You
    learn the two calls everything else is built on: waiting for a device, and calling one.
 3. [A command shell](/os/shell/). A prompt that runs commands: list the devices, call their methods,
-   read and write files, run programs. About 250 lines, all of it on the page.
+   read and write files, run programs. About 270 lines, all of it on the page.
 4. [Talking to devices](/os/devices/). Using your shell to drive a redstone card, take its events,
    and run programs you write for your OS.
 

@@ -282,7 +282,8 @@ local things = {
 
 ### held([hand]) → item or nil
 
-What its hand holds (`"off"`: its off hand): `{name, count, damage, maxDamage, label}`, every field
+What its hand holds (`hand` is `"main"`, the default, or `"off"`; anything else fails with
+`bad_argument`, `expected = "hand"`): `{name, count, damage, maxDamage, label}`, every field
 always there (`damage` and `maxDamage` 0 for what doesn't wear; `label` `""` when it isn't named), or
 nil.
 
@@ -338,8 +339,8 @@ slots with something in, each `{slot, name, count, ...}` (slots from 1). It fail
 Puts what it holds (or `count` of it) into the container at a face (in front, when none is
 given), into its slot `to` or where it fits, as a hopper
 would (a furnace takes fuel from its side, what it smelts from above). One answer says it all: `true,
-0` when none of it is left in its hand (an empty hand too), else `false` and how many are left (the
-container is full), so a program never has to look again to know. It fails (nil and why) with `not_found`:
+0` when all it was asked to move went (an empty hand too), else `false` and how many of those are
+left (the container is full, or won't take them there), so a program never has to look again to know. It fails (nil and why) with `not_found`:
 `{why = "not_found", kind = "container", value = the face}` (no container there), or `kind =
 "slot"` (no slot `to` in it).
 
@@ -379,8 +380,7 @@ Its event: `flyTo`. Fails with `bad_argument` (`expected = "integer"`).
 
 Comes down onto its legs, standing below where its last command left it however far down (within
 three blocks to its side), and onto them: a move, so from that spot, getting there from wherever
-it really is. It comes down as a drone does: at its flight's pace until it's a few blocks above
-where it lands, then slowly for those last blocks. A thing in its way down (a creature under it)
+it really is. A thing in its way down (a creature under it)
 stops it, `blocked`, `face = "down"`, by the thing's type, and it hovers on: on its thrusters it
 can't push. With
 `force` (`land(true)`) and no legs there, it comes straight down onto the ground beneath it without
@@ -398,7 +398,7 @@ Live, never waiting: what it's doing now (`idle`, `walking`, `turning`, `breakin
 `hovering`, `landing`, `falling` or `held`), whether it stands on its legs, whether it
 finds its way round things, where it really is and where its last command left it (`planned`; each
 as `position` gives it), and how far it's away from there (`{forward, right, up}`; all 0 when it's
-there). It answers while a field
+there, and while a command of its own runs: it's on its way). It answers while a field
 holds it too: a program can follow the carry.
 
 ### sync() → boolean
@@ -419,8 +419,8 @@ its position. Not where it is in the world: no coordinates (`turn` can face it n
 position is its origin's frame, never the world's).
 
 - **Its origin** is where it stood, on its block's middle, and the way it faced, a right angle. It's
-  set the first time the golem runs (powered on, or set down), by `setPosition`, and in each
-  dimension it first comes to: each dimension keeps its own, so back in the overworld it has its old
+  set as the golem is set down (powered on or not), by `setPosition`, and in each dimension it first
+  comes to: each dimension keeps its own, so back in the overworld it has its old
   origin again.
 - **Where its last command left it** is what its next command goes from; `position` gives it. A
   shove moves it away for a while (`get`'s `drift`), never that.
@@ -607,7 +607,9 @@ was going.
 | `why = "blocked"` | `name`, `face`, `position` | a pathfinding walk, going the way it found, met something that way didn't expect (`name` the block, `""` when no one block can be named; `face` its own that met it; `position` where it stood, as `position` gives one): it looks again for a way back onto its line, and goes on or ends blocked |
 
 Its interrupt is raised when an event comes, and stays raised while one waits. With no program
-running on its board it takes no data: its events go, and it stops.
+running on its board it takes no data: its events go, and it stops. At most its [ring
+depth](/concepts/interrupts/) of notices wait: when more come the oldest goes, and the next event
+carries `lost`, how many went. A command's end is never dropped.
 
 ## Examples
 

@@ -48,7 +48,7 @@ hook can't stop a call halfway.
 
 ## What a budget means
 
-There are three limits.
+There are four limits.
 
 - **Steps.** The firmware lets user code run for a *slice* of 100,000 steps, then freezes it. The
   firmware gets control and the host gets a *safe point*: a moment when the machine can be saved or

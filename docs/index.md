@@ -41,7 +41,7 @@ A [case](/hardware/case/), a [CPU](/hardware/cpu/), [memory](/hardware/memory/),
 
 ### An operating system
 [mcos](/mcos/) has a shell, a filesystem, processes, sockets, services and
-[53 programs](/programs/), with man pages for each. Its files are real files in your world save.
+[54 programs](/programs/), with man pages for each. Its files are real files in your world save.
 
 </div>
 <div markdown="1">

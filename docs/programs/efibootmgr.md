@@ -63,7 +63,7 @@ With no options, <strong>efibootmgr</strong> shows the variables. After a change
 
 ## Exit status
 
-0 when done; 1 when the EEPROM refuses a change (why is on standard error: an id that isn't one, a path that isn't absolute, an entry that doesn't exist), or there's no EEPROM; 2 for bad usage.
+0 when done; 1 when the EEPROM refuses a change (why is on standard error: an id that isn't one, a path that isn't absolute, an entry that doesn't exist), a new entry names no disk or one that isn't on the bus, or there's no EEPROM; 2 for bad usage.
 
 ## Files
 

@@ -44,6 +44,16 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   command's or a request's entry not yet read is gone after an unload. Whether that's meant (an
   internet card's requests can't outlive a save, so its log might go with them) is the user's call.
 
+- **A Disk Station's action refused after it's paid.** `DiskStation.onTarget` pays before the action is
+  checked, so a clone refused as too large, or an update refused on a raw disk, spends its power for
+  nothing. Recommended: check first, then pay.
+- **An idle energy field's `get` leaves fields out.** It answers `{state = "idle"}` alone, against
+  "every field always there" (AGENTS.md): `name`, `forward`, `right` and `up` are missing. Open: their
+  none (`name = ""` and 0s, as `drift`'s, though 0s read as a place).
+
+- **A charging pad charges only a golem's first battery.** `ChargingPadBlockEntity.charge` fills the one
+  in the first bay (`UPS_SLOT`), so a tier 2 golem's second never charges on a pad.
+
 ## Decisions for the user
 
 - **The rename to "Unyielding Computers".** Syscalls freeze, they don't yield. It touches the mod id,

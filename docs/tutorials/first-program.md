@@ -97,8 +97,8 @@ program as `...`, which is how `name` got its value.
 ### 4. When it goes wrong
 
 Open the file again with `edit hello.lua`, delete the `do` on the `for` line, save, and run it. Lua
-refuses to run it and prints a line starting `lua:` that names the file and line, and a traceback.
-Fix the line and run it again. Errors always say where they are; read the first line.
+refuses to run it and prints a line starting `lua:` that names the file and line. Fix the line and
+run it again. (An error while a program runs adds a traceback below that line.) Errors always say where they are; read the first line.
 
 ### 5. Try Lua interactively
 
@@ -132,9 +132,8 @@ back earlier lines, and Tab completes command and file names. See the [shell](/m
 ### 7. Shut down properly
 
 Type `poweroff` ([page](/programs/poweroff/)). mcos closes its files and turns the computer off, so
-what you saved is on the disk. Switching the power off with the button does the same; the disk
-writes a file when it is closed, so a program that never closes its file loses what it wrote if the
-power is cut.
+what you saved is on the disk. Switching the power off with the button cuts it at once: the disk
+writes a file when it is closed, so whatever a running program had not closed yet is lost.
 
 ## Congratulations
 

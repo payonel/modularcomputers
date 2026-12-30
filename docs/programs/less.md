@@ -76,11 +76,11 @@ Other keys are ignored. ^C ends <strong>less</strong>, restoring the screen and 
 
 ## Exit status
 
-0 on success; 1 if the file cannot be opened or no input was given; 130 if ended by ^C.
+0 on success; 1 for another option, a file that cannot be opened or no input; 130 if ended by ^C.
 
 ## Notes
 
-There are no options; a word starting with <strong>-</strong> other than <strong>-</strong> itself is taken as a file name. The terminal's size is read once, at start.
+<strong>-R</strong> is the only option. The terminal's size is read once, at start.
 
 ## See also
 

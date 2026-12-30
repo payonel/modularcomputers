@@ -55,7 +55,7 @@ Options may be combined (<strong>-la</strong>) and may come anywhere among the p
 
 ## Notes
 
-Colors are on by default on a terminal, as if <strong>--color=auto</strong> were given (GNU ls colors only when asked; distributions' shell aliases ask). There are no owners, permissions or times to show, so <strong>-l</strong> gives only the type, the size and the name. A symbolic link to nothing is listed as the link.
+Colors are on by default on a terminal, as if <strong>--color=auto</strong> were given (GNU ls colors only when asked; distributions' shell aliases ask). There are no owners or permissions to show, and a file's time isn't shown, so <strong>-l</strong> gives only the type, the size and the name. A symbolic link to nothing is listed as the link.
 
 ## See also
 

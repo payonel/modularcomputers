@@ -26,7 +26,7 @@ its block hear them.
 
 A write takes what fits in the buffer and says how much (nothing is dropped silently). A program
 that is refused waits for the card's interrupt, which comes when at least half the buffer is free.
-The card plays by game time: each tick its block sends what is due, still encoded, to the players
+The card plays by game time: its block sends what is due, still encoded, to the players
 within 40 blocks, and their games decode and play it. It decodes IMA ADPCM itself.
 
 Mono comes from the card's block. Stereo is two speakers half a block either side of the block, its left
@@ -48,7 +48,7 @@ The card is OSS's `/dev/dsp` (`/dev/dsp1` for the next card), as on Linux.
   record).
 - **Poll:** it is always ready for `OUT` (a write waits by itself). It is ready for `PRI` while the
   card has news: its interrupt came since the file was last asked an ioctl (room after a refused
-  `write`, or the queue played out after a `sync` that said not yet).
+  `write`).
 
 ```sh
 cat /clip.raw > /dev/dsp
@@ -107,8 +107,8 @@ The bytes queued and not yet played (OSS's `SNDCTL_DSP_GETODELAY`).
 
 ### sync() → boolean
 
-True once what is queued has played out. False: not yet, and the interrupt says when (OSS's
-`SNDCTL_DSP_SYNC`, which waits for it).
+True once what is queued has played out. At the board, false means not yet, and the interrupt says
+when. In mcos its ioctl waits until it has, then gives `true`, as OSS's `SNDCTL_DSP_SYNC` does.
 
 ### reset() → nothing
 

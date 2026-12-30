@@ -16,6 +16,8 @@ In this tutorial you join two computers with [network cards](/devices/network-ca
 - [ ] Two **Network Cards** (a wired card: its recipe uses a cable; see its
   [page](/devices/network-card/)). Wireless [WLAN cards](/devices/wlan-card/) work the same way in
   this tutorial and need no cable, within their range.
+- [ ] Room on each bus. A tier 1 CPU's bus holds four devices: the EEPROM, a disk, the screen and one more, so take out
+  the redstone card from the last tutorial, or fit a [tier 2 CPU](/hardware/cpu/).
 - [ ] Some [cable](/hardware/cable/) (a craft gives eight)
 
 ## The whole thing
@@ -31,7 +33,7 @@ rc rshd start              # rc rshd enable: at every boot too
 # on the first computer
 hostname alpha
 rsh beta hostname          # prints beta: it ran there
-rsh beta 'ls /nothing'; echo $?    # beta's error, and its exit status, 1
+rsh beta 'ls /nothing'; echo $?    # beta's error, and its exit status, 2
 echo "sent from alpha" > note.txt
 rcp note.txt beta:/home/note.txt
 rsh beta cat /home/note.txt        # sent from alpha
@@ -110,7 +112,7 @@ You will see `beta`: the command ran there and its output came back here. Try on
 rsh beta 'ls /nothing'; echo $?
 ```
 
-You will see beta's error message, then `1`: the command's exit status comes back as rsh's own.
+You will see beta's error message, then `2`: the command's exit status comes back as rsh's own.
 
 For a shell on the other computer, give no command:
 
@@ -151,5 +153,5 @@ A directory needs `-r`: `rcp -r mydir beta:/home/`. Without it, a directory is r
 ## Congratulations
 
 Your computers now talk. A computer that wakes when another sends it a message, sockets
-programs can use, and more are on the [networking](/mcos/networking/) page. Last,
+programs can use, and more are on the [networking](/mcos/networking/) page. Next,
 [manage disks with the Disk Station](/tutorials/disk-station/).

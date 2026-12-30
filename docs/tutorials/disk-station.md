@@ -14,7 +14,8 @@ In this tutorial you use a [Disk Station](/hardware/disk-station/) to format a d
   and that disk is used up, so its files are gone)
 - [ ] Two [disks](/hardware/disk/) of any tiers: one to work on, one to copy from
 - [ ] A [battery](/hardware/battery/) with some charge (see [power](/concepts/power/))
-- [ ] Optionally, a computer from [Your first computer](/tutorials/first-computer/)
+- [ ] Optionally, a computer from [Your first computer](/tutorials/first-computer/), with a [tier 2
+  CPU](/hardware/cpu/) in it: a tier 1's bus holds four devices, too few for the station and its disks
 
 ## Steps
 
@@ -96,5 +97,6 @@ the station's file does the action: `echo format > /dev/diskstation0`. The same 
 
 ## Congratulations
 
-You can make, repair and copy disks. That finishes the tutorials. The [mcos](/mcos/) pages explain
+You can make, repair and copy disks. Next, [run a service of your own](/tutorials/service/).
+The [mcos](/mcos/) pages explain
 the system you have been using, and the [programs](/programs/) reference lists every command.

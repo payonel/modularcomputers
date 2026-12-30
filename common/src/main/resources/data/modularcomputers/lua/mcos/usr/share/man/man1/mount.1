@@ -19,8 +19,11 @@ The types are
 .B hfs
 (a disk),
 .B tmpfs
-(a filesystem in memory) and
-.BR devfs .
+(a filesystem in memory),
+.B devfs
+(the device files) and
+.B sysfs
+(what each device is and can do).
 .PP
 With two arguments,
 .B mount
@@ -39,7 +42,8 @@ which must be a storage device in hfs mode; or
 .B tmpfs
 for a new, empty filesystem in memory; or
 .B devfs
-for the device files.
+or
+.BR sysfs .
 .I dir
 need not exist: a mount point shows up as a directory.
 .PP
@@ -47,6 +51,8 @@ The kernel mounts the boot disk on
 .IR / ,
 devfs on
 .IR /dev ,
+sysfs on
+.IR /sys ,
 a tmpfs on
 .IR /tmp ,
 and every other hfs disk on the bus under

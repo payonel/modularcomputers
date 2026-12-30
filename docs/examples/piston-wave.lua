@@ -14,7 +14,7 @@ local face = arg[1] or "front"
 local rounds = tonumber(arg[2]) or 1
 
 -- The end of the piston's last 'method' command (its event): ok, or not, why, and for blocked the
--- block that won't move (nil: no one block) and the face.
+-- block that won't move ("": no one block) and the face.
 local function ended(fd, method)
   while true do
     local got = sys.ioctl(fd, "pull")

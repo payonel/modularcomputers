@@ -133,7 +133,7 @@ named after the method that sent it; a frame that came is the card's own news, `
 ```lua
 {event = "send", address = "5f0c2a9e-...", distance = 3.0, bytes = 42, took = 1, ok = true}
 {event = "send", address = "5f0c2a9e-...", distance = 3.0, bytes = 42, took = 0, ok = false,
- why = "limit", of = "frames", max = 512}
+ why = "limit", of = "frames", max = depth} -- (the other card's ring depth, a server setting)
 {event = "send", address = "9a1b2c3d-...", distance = -1, bytes = 42, took = 0, ok = false,
  why = "network", reason = "unreachable", message = "no card in reach"}
 {event = "broadcast", bytes = 17, took = 2, ok = true}

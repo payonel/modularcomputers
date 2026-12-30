@@ -25,7 +25,8 @@ For the chip you craft and place, see [EEPROM](/hardware/eeprom/).
 ## How it works
 
 At power-on the CPU loads its program from the EEPROM's fixed slot, as a reset vector, and runs it.
-A CPU that cannot (the chip is empty or its code does not load) panics. The EEPROM's contents are
+A computer whose chip can't run (it's empty, or its code doesn't compile) [aborts](/hardware/cpu/#aborts):
+it turns off, and its power light blinks amber. The EEPROM's contents are
 plain text, one character a byte, and for the Lua CPU they are Lua code. The mod has no size limit
 for it.
 
@@ -34,7 +35,7 @@ the chip's NVRAM (below): `BootNext`'s once, then `BootOrder`'s in turn, skippin
 on the bus. Then, as UEFI's fallback, it boots the first disk in bus order that holds `/init.lua`.
 It hands the file it runs the disk's address. A file that doesn't compile is reported and skipped;
 with nothing left, it says `boot: no bootable disk: press a key to try again`, waits for a key or
-a disk joining the bus, and restarts. The code on the chip runs before any
+a change to the bus, and restarts. The code on the chip runs before any
 OS, so it calls the board directly (`board.invoke`, `board.list`).
 
 The chip keeps its contents on its item: reads and writes go straight there. A write takes effect at
@@ -143,16 +144,19 @@ numbers; `next`, BootNext's number; and `current`, the entry that booted. `next`
 Makes boot entry `number` (0 to 7), or replaces it: `disk` its id (`id:<uuid>`, on the bus or not),
 `path` the file it boots (`/init.lua` if none: starting at `/`, printable, at most 128
 characters; spaces are fine), and `label` (at most 32 printable characters). Both are text in any
-language, as a program writes it (UTF-8), and come back from `getBoot` as written. Fails, with why,
-for anything else.
+language, as a program writes it (UTF-8), and come back from `getBoot` as written. Fails with
+`bad_argument`, its `expected` saying what's wrong: `entry` (the number), `disk_id`, `absolute_path` or
+`printable`; or with `limit`, `of = "path"` or `of = "label"`, for one too long.
 
 ### removeBootEntry(number) → nothing
 
-Removes an entry, from `BootOrder` and as `BootNext` too. Fails for an entry that isn't there.
+Removes an entry, from `BootOrder` and as `BootNext` too. Fails for an entry that isn't there with
+`{why = "not_found", kind = "boot_entry", value = its name}` (`"0003"`), as every method below does.
 
 ### setBootOrder(numbers) → nothing
 
-Sets the order entries are tried in: a list of entries' numbers, each one there, none twice. An
+Sets the order entries are tried in: a list of entries' numbers, each one there, none twice
+(`bad_argument`, `expected = "distinct_entries"`; `"entry_numbers"` for what isn't such a list). An
 empty list clears it.
 
 ### setBootCurrent([number]) → nothing

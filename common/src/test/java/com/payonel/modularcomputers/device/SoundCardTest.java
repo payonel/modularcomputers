@@ -59,6 +59,16 @@ class SoundCardTest {
 	}
 
 	@Test
+	void itPowersOnAtItsDefaultFormatWhateverAProgramSetBefore() {
+		SoundCard card = new SoundCard();
+		assertThat(card.setFormat(args(Map.of("rate", 44100, "encoding", "s16le", "channels", 2))).failed()).isFalse();
+		card.powerOff();
+		assertThat(card.getFormat(args()).first()).isEqualTo(new SoundCard().getFormat(args()).first());
+		assertThat(card.write(args(bytes(8000))).first()).as("its buffer a second of that format").isEqualTo(8000L);
+		assertThat(card.write(args(bytes(1))).first()).isEqualTo(0L);
+	}
+
+	@Test
 	void pcmDecodesToSixteenBitsAChannel() {
 		assertThat(new SoundFormat(8000, SoundFormat.U8, 1, 0).decode(new byte[] {(byte) 128, (byte) 255, 0})[0])
 			.containsExactly(0, 127 << 8, -128 << 8);

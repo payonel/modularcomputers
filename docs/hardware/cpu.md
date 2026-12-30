@@ -24,8 +24,9 @@ computer's [bus](/concepts/bus/) can hold.
 Put a CPU in the CPU socket of a [case](/hardware/case/). Without one the computer cannot start.
 Each tier holds more devices on the bus, and by default idles more cheaply, but draws more while it
 works, as real chips with deeper idle states do.
-The bus counts every device, the case's own parts included, so a tier 1 CPU's four are used up by
-an EEPROM, a battery, a disk and one card or external device.
+The bus counts every device, the case's own cards and disks included (not its batteries), so a tier 1
+CPU's four are used up by an EEPROM, a disk and two cards or external devices (a screen joined by
+cable is one).
 
 | | Tier 1 | Tier 2 | Tier 3 |
 |---|---|---|---|

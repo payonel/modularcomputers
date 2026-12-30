@@ -144,7 +144,7 @@ end
 commands.methods = function(words)
   local address = find(words[1] or "")
   local names = board.methods(address)
-  if not names then
+  if #names == 0 then
     print("no device " .. (words[1] or ""))
     return
   end

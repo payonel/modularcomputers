@@ -15,7 +15,7 @@ the signal on each face.
 |---|---|
 | Type | `redstone` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
-| Interrupt | Raised while a change to a face waits |
+| Interrupt | Raised while an event waits (a face's change, or a `set`'s end) |
 | Power | Nothing at rest; each change of an output costs power (a server setting: see [Settings](/settings/#power-cost)) |
 | Info | `kind` (`redstone`) |
 

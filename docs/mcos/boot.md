@@ -10,7 +10,7 @@ What happens between pressing the power button and seeing a prompt.
 
 A [CPU](/hardware/cpu/) only runs what the [EEPROM](/hardware/eeprom/) holds. The EEPROM is a fixed
 slot of the board, like the reset vector of a real chip. If the EEPROM has nothing the CPU can run,
-the CPU aborts, which is a panic.
+the computer [aborts](/hardware/cpu/#aborts): it turns off, its power light blinking amber.
 
 A new EEPROM comes with a boot manager, as a UEFI board has. It tries the boot entries the chip
 keeps in its NVRAM, each a disk by its id and a file on it: `BootNext`'s once, then `BootOrder`'s in
@@ -42,7 +42,8 @@ none.
 The kernel:
 
 1. loads its own parts from `/lib/modules/` on the boot disk,
-2. mounts the boot disk on `/`, the device files on `/dev` and a filesystem in memory on `/tmp`,
+2. mounts the boot disk on `/`, the device files on `/dev`, what the devices are on `/sys` and
+   a filesystem in memory on `/tmp`,
 3. clears the screen and prints `mcos` and its version,
 4. mounts every other disk on the bus (see [Filesystem](/mcos/filesystem/)).
 

@@ -94,7 +94,7 @@ server's own error (Java's) never reaches a program; it goes to the server's log
 | `fault` | `condition`, `part`, `message` | the card itself failed: `internal_error`, part `internet` ("internal error") |
 
 ```lua
-local full = {why = "limit", of = "open_requests", max = 4} -- (max: the server's setting, here its default)
+local full = {why = "limit", of = "open_requests", max = most} -- (most: the server's setting)
 local tls = {why = "network", reason = "tls", message = "secure connection failed"}
 ```
 

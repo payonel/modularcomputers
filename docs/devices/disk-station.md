@@ -94,7 +94,8 @@ Fails with a fault, `condition = "missing"`, `part = "source"` (`message = "sour
 when the source slot is empty, and with
 `{why = "limit", of = "disk", max = the target's capacity}` when what is on
 the source is larger than the target: an hfs source's used bytes, or a raw source's whole capacity
-(a raw source needs a target as big). Nothing changes when it is refused.
+(a raw source needs a target as big). The target is unchanged when it is refused, though the
+action's power is spent.
 
 ### install() → nothing
 

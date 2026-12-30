@@ -9,8 +9,11 @@ use the computer for other things. mcos runs services with [`rc`](/programs/rc/)
 one, a visitor log: every creature a [motion sensor](/devices/motion-sensor/) sees, with the world's
 date and time. All of its files come first; the rest of the page explains them.
 
-You need a computer with mcos and a [motion sensor card](/devices/motion-sensor/) (`ls /dev` lists
-`motion0`).
+## What you need
+
+- [ ] A computer with mcos (see [Your first computer](/tutorials/first-computer/))
+- [ ] A [motion sensor card](/devices/motion-sensor/) in it (`ls /dev` lists `motion0`). A tier 1 CPU's bus holds four devices: the EEPROM, a disk, the screen and one more, so take out a card from an earlier tutorial, or fit a
+  [tier 2 CPU](/hardware/cpu/).
 
 ## The whole thing
 
@@ -99,12 +102,15 @@ $ rc ticker start
 $ tail -f /home/ticker.log         # Ctrl+C to stop watching (the service goes on)
 Day 3 14:02:11 started, a line every 2 seconds
 Day 3 14:02:11 tick 1
-Day 3 14:02:13 tick 2
+Day 3 14:04:35 tick 2
 ^C
 $ rc ticker stop
 $ tail -1 /home/ticker.log
-Day 3 14:02:16 stopped after 3 ticks
+Day 3 14:08:20 stopped after 3 ticks
 ```
+
+The log's times are the world's, whose day is 20 minutes long: its clock runs 72 times as fast as a
+sleep's seconds.
 
 ### Can it loop forever?
 
@@ -164,7 +170,7 @@ Try it by hand first: `lua /home/visitors.lua`, walk past the computer, press Ct
 |---|---|
 | `command` | The program to run (`/bin/lua` for a Lua script) |
 | `command_args` | Its arguments: a list, or a string split on spaces |
-| `description` | What it is (`rc` lists it) |
+| `description` | What it is, for whoever reads the file |
 | `output_log` | Where what it prints, and its errors, go; nowhere when it isn't set |
 
 `rc start` runs the command in a session of its own (so Ctrl+C at your shell never reaches it), its

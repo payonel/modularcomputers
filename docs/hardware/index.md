@@ -10,7 +10,7 @@ do, and give it a screen. Then you press its power button.
 
 ## Building one
 
-1. Craft the [chips](/hardware/photomask/) every part is made from.
+1. Craft the [chips](/hardware/photomask/) most parts are made from.
 2. Craft a [case](/hardware/case/) and place it. It faces you.
 3. Open the case from its back and fill the slots: a [CPU](/hardware/cpu/), an
    [EEPROM](/hardware/eeprom/), a [battery](/hardware/battery/), [RAM](/hardware/memory/) and a
@@ -51,6 +51,8 @@ its own page in the Devices section, with what a program can do with it:
 - [Bluetooth Card](/devices/bluetooth-card/)
 - [Sound Card](/devices/sound-card/)
 - [Internet Card](/devices/internet-card/)
+- [Energy Field Card](/devices/energy-field-card/)
+- [Crafting Card](/devices/crafting-card/) (its methods need a robot)
 - [Operator Card](/devices/operator-card/) (creative only)
 - [Motion Sensor](/devices/motion-sensor/), [Audio Sensor](/devices/audio-sensor/) and
   [Weather Sensor](/devices/weather-sensor/) cards

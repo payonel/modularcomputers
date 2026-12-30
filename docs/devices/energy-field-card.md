@@ -5,7 +5,7 @@ order: 158
 ---
 
 An energy field card suspends a creature or an item in a sphere of translucent blue energy. What it
-holds falls in place and can't act: it doesn't move, attack or react (a creeper doesn't blow, a
+holds hangs in place and can't act: it doesn't move, attack or react (a creeper doesn't blow, a
 player can't hit or use anything). The field moves, and what it holds with it: lift a friend to a
 higher floor, or hold a mob out of the way. It never moves blocks. It hums up as it takes hold,
 hums softly round what it holds, and powers down as it lets go. A [Bot Golem](/hardware/bot-golem/)
@@ -34,7 +34,8 @@ off.
 ## Where things are
 
 Positions are in its computer's frame: `forward` out of its front, `right`, and `up`. On a block,
-right is its own (as every face is named), as a robot's is. So a
+right is its own (as every face is named), as a robot's is. For a card in an [expansion
+hub](/hardware/expansion-hub/), they're from the hub's middle and front. So a
 program written for one computer works however the computer is turned.
 
 The field holds one thing at a time. It lets go when told to, when what it holds is gone (it dies,
@@ -141,7 +142,8 @@ it moved). The field holds on to what it holds. It never waits.
 
 ### get() → {state, name, forward, right, up}
 
-What it's doing (`idle`, `holding` or `moving`), and what it holds and where.
+What it's doing (`idle`, `holding` or `moving`), and what it holds and where. Idle, it's
+`{state = "idle"}` alone.
 
 ### sync() → boolean
 
@@ -161,6 +163,9 @@ Its oldest event, or nil.
 | `notice` | `why = "lost"`, `name`, `id`, `at` | what it held is gone (it died, it was picked up, it went through a portal): what it was, its own id, where it last was in its computer's frame; a move under way ends `lost` first |
 | `notice` | `why = "blocked"`, `name = ""`, `face` | what it held went past its reach, and it let go: the side of it past the edge; a move under way ends `blocked` first |
 | `notice` | `why = "fault"`, `condition = "missing"`, `part = "power"`, `message` | its power ran out, and it let go; a move under way ends the same `fault` first, with its `call` |
+
+At most its [ring depth](/concepts/interrupts/) of notices wait: when more come the oldest goes, and
+the next event carries `lost`, how many went. A command's end is never dropped.
 
 ## Example
 

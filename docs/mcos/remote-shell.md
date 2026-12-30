@@ -43,8 +43,8 @@ A host is its name (`hostname`), or a card's id (shown by `lsdev -i`), whole or 
 start as names one computer. A name given in full wins over an id's start. If no name has been set,
 the name is the first network card's address.
 
-`rsh` finds a host by broadcasting a probe on UDP port 514. Each `rshd` answers with its name. It asks up to three
-times, as ARP does, because a busy computer may miss one.
+`rsh` finds a host by broadcasting a probe on UDP port 514. Each `rshd` answers with its name. It asks
+once, as the networks don't lose frames: a computer whose `rshd` isn't running yet isn't found.
 
 ## A command
 

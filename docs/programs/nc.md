@@ -45,7 +45,7 @@ With <strong>-u</strong>, UDP: each read (a line, from a terminal) is a datagram
 
 ```text
 nc -l 7 > /tmp/heard
-nc 1b9c0e-6f0c-4e0f-9a43-7d2f3c1a5e88 7 < notes
+nc 1b9c0e6a-6f0c-4e0f-9a43-7d2f3c1a5e88 7 < notes
 nc -ul 7 > /tmp/heard
 echo hello | nc -u 1b9c0e6a-6f0c-4e0f-9a43-7d2f3c1a5e88 7
 echo all | nc -ub broadcast 7

@@ -43,7 +43,7 @@ source, No Power, Too big to fit, Read-only disk, or Failed.
 
 Each action costs power, from the bus while a running computer supplies it, else from a
 [battery](/hardware/battery/) in the station's battery slot. The station takes a cable on every
-face but its front, and is on the bus of the computers wired to it, with its disks. The same
+face but its front, and is on the bus of a computer wired to it (one at a time), with its disks. The same
 actions are available to programs; see [Disk Station](/devices/disk-station/) and the
 [tutorial](/tutorials/disk-station/).
 

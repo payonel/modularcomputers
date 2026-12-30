@@ -28,7 +28,7 @@ glowing particles rise round the golem while it does.
 ## Use
 
 Place the pad, and walk a golem onto it (its [robotics device](/devices/robotics/) does the
-walking). While a golem stands on it, the pad charges the golem's battery, or its board's own power
+walking). While a golem stands on it, the pad charges the golem's battery (a tier 2's: the one in its first bay), or its board's own power
 buffer when it has no battery. Swapping the golem's battery works too.
 
 The pad's power is a device's, as a [Disk Station](/hardware/disk-station/)'s is: while a running
@@ -36,10 +36,15 @@ computer has the pad on its bus (by [cable](/hardware/cable/), or right against 
 pays; otherwise the pad charges from its own buffer, which its battery fills. With neither, it
 charges nothing.
 
-Right-click it to open it: its battery bay, its radio slot (a [Bluetooth card](/hardware/expansion-hub/)
+Right-click it to open it: its battery bay, its radio slot (a [Bluetooth card](/devices/bluetooth-card/)
 pairs it with one computer), its buffer's meter, and its lamp, lit while it charges.
 
 Broken, it keeps its battery and card, as other blocks on the network do.
+
+## Crafting
+
+A gold ingot, glowstone dust and a gold ingot; below, an iron ingot, a block of redstone and an iron
+ingot; below that, three iron ingots.
 
 ## Notes
 

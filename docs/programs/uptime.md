@@ -34,7 +34,7 @@ hidden: true
 
 ## Notes
 
-mcos has no real-time clock, so there is no time of day; and no load average or user count either. The uptime is the machine's own clock, which stands still while its chunk is unloaded.
+It doesn't show the time of day (<strong>date</strong>(1) does), a load average or a user count. The uptime is the machine's own clock, which stands still while its chunk is unloaded.
 
 ## See also
 

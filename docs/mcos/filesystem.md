@@ -13,7 +13,7 @@ different places in it.
 |---|---|---|
 | `/` | The boot disk | On the disk |
 | `/dev` | The devices as files: see [/dev](/mcos/dev/) | The kernel's |
-| `/sys` | What each device is and can do, as Linux's `/sys/class`: a directory a kind and a device, a read-only file an attribute and a method: see [/sys](/mcos/dev/#sys-what-a-device-can-do) | The kernel's |
+| `/sys` | What each device is and can do, as Linux's `/sys/class`: a directory a kind and a device, a read-only file an attribute and a method: see [/sys](/mcos/dev/#sys-what-a-device-is-and-can-do) | The kernel's |
 | `/tmp` | A filesystem in the computer's memory | Until the computer is turned off |
 | `/run` | Another one, for services' pids; made by `/etc/rc` | Until the computer is turned off |
 | `/mnt/...` | Every other disk on the bus | On the disk |
@@ -54,8 +54,8 @@ save, in a folder per disk, so players and server admins can look at them. This 
 consequences.
 
 - A file you write is buffered and committed at close. If the power is lost before the file is
-  closed, what you wrote is lost. A program that keeps a file open for a long time should flush or
-  close it. A file on `/tmp` shows its writes at once.
+  closed, what you wrote is lost. A program that writes over a long time should close the
+  file, and open it again to append (a flush doesn't commit it). A file on `/tmp` shows its writes at once.
 - A file's time is the world's: game time, 50 milliseconds a tick, set when the file changes.
   mcos's dates count days from 1 in the world's calendar (twenty-four game hours a day), with no
   months.

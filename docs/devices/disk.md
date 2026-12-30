@@ -70,7 +70,8 @@ capacity, read, written and sought anywhere.
   capacity it gives nothing (the end of the file). A raw disk never written reads as zeros.
 - **Write** puts the bytes where the file is, at once (no buffering on the disk's side), and moves
   on. At the capacity it fails with `ENOSPC`.
-- **Seek** works from the start, from where it is, and from the end (the capacity).
+- **Seek** works from the start, from where it is, and from the end (the capacity). Past the
+  capacity, a read or a write fails with `EIO`.
 - An **hfs disk's** file refuses reads and writes with `EMEDIUMTYPE`: its filesystem owns its bytes.
   It can still be opened, for its ioctls.
 - A disk that is only read (a Disk Station's source) refuses writes with `EROFS`.
@@ -101,11 +102,12 @@ Paths given to `list`, `stat` and the others are the disk's own, from its root, 
 mounted as. `setLabel` (the kernel's, on every device file) puts a label on the disk's item.
 
 Some methods are for code without an OS, such as an EEPROM's, and are not for programs under mcos.
-`open` gives a handle that only the firmware can use, so mcos doesn't offer it: its ioctl answers as
+`open` gives a handle that only code calling the board can use (an EEPROM's program, mcos's kernel), so
+mcos doesn't offer it to programs: its ioctl answers as
 for a method the disk doesn't have (`{why = "not_found", kind = "method", value = "open"}`), and
 `/sys` doesn't list it (under mcos, open files through the filesystem). `changes` is taken by the kernel, which turns a mounted disk's reports into
-[inotify](/mcos/sys-api/) notices. Through an ioctl, `stat` of a path with nothing there answers
-`true` (the method answered nothing), and so does `read` at the end of a raw disk.
+[inotify](/mcos/sys-api/) notices. Through an ioctl, `stat` of a path with nothing there gives
+`nil`, and so does `read` at the end of a raw disk.
 
 ## Methods, both formats
 
@@ -184,8 +186,8 @@ directory cannot move into itself (`expected = "outside_source"`).
 
 ### symlink(target, path) → nothing
 
-Makes a symbolic link at `path`. The target is any text (the operating system follows it, the disk
-never does), at most 1023 bytes (`{why = "limit", of = "link", max = 1023}`). `path` must not exist (`bad_state`, `expected = "absent"`). A link is kept as a CIFS
+Makes a symbolic link at `path`. The target is any text but an empty one or one with a NUL
+(`bad_argument`, `expected = "target"`; the operating system follows it, the disk never does), at most 1023 bytes (`{why = "limit", of = "link", max = 1023}`). `path` must not exist (`bad_state`, `expected = "absent"`). A link is kept as a CIFS
 `XSym` file of 1067 bytes.
 
 ### readlink(path) → target

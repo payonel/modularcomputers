@@ -18,6 +18,17 @@ Pick the jar for your loader. A jar refuses to load on the wrong Minecraft versi
 
 ## Building
 
+The Lua engine comes from GitHub Packages, which needs a login even to read a public package. Make a
+GitHub token (Settings, Developer settings, Personal access tokens, Tokens (classic)) with only the
+`read:packages` scope, and put it in `~/.gradle/gradle.properties`:
+
+```properties
+gpr.user=your-github-user
+gpr.key=ghp_your_token
+```
+
+Then:
+
 ```sh
 git clone https://github.com/payonel/modularcomputers.git
 cd modularcomputers
@@ -30,4 +41,5 @@ The jars are in `fabric/build/libs/` and `neoforge/build/libs/`, named
 
 ## What next
 
-Build your [first computer](/tutorials/first-computer/).
+Build your [first computer](/tutorials/first-computer/). To look at everything first, an operator can
+run `/modularcomputers giveall`, which gives one of each of the mod's items.

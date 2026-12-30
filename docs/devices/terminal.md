@@ -15,7 +15,7 @@ text to it, with escape sequences to move the cursor and set colors, and reads b
 | Type | `terminal` |
 | Tiers | 1 (50 by 16, monochrome), 2 (80 by 25, 16 colors), 3 (160 by 50, every color and sixel pictures) |
 | Interrupt | Raised while keys wait to be read |
-| Power | A draw while powered, and a little per write (server settings: see [Settings](/settings/#power-draw)) |
+| Power | A draw while powered, and a little per write (server settings: see [the draw](/settings/#power-draw) and [the cost](/settings/#power-cost)) |
 | Info | `tier`, `width`, `height`, `colors` |
 
 </div>
@@ -109,7 +109,8 @@ All tiers use the same VT decoder, and differ in colors:
 | 3 | VT340 | every 24-bit color, and sixel pictures (`DCS q`) | `ESC[?63;4;22c` |
 
 It understands the common xterm subset: cursor movement, erasing and editing, scroll regions, SGR
-(bold, reverse, 16, 256 and 24-bit colors), the alternate screen, the cursor's shape, device status
+(bold, reverse, 16, 256 and 24-bit colors), the alternate screen, the cursor's shape, autowrap (`?7`),
+application cursor keys (`?1`), bracketed paste (`?2004`), sixel display mode (`?80`), device status
 and cursor position reports, the kitty keyboard protocol (flags 1, 2, 8 and 16: a key's
 press with the text it typed), and a VT420's rectangle copy and fill (DECCRA `ESC[t;l;b;r;1;t;l;1$v`,
 DECFRA `ESC[c;t;l;b;r$x`). Anything else is parsed and ignored. A BEL (`\a`) rings the terminal's bell at its block.
@@ -165,7 +166,7 @@ at the cell it was over (columns and rows from 1).
 
 | Sequence | Reports |
 |---|---|
-| `ESC[?9h` | presses only (X10's), no modifiers |
+| `ESC[?9h` | presses and the wheel only (X10's), no modifiers |
 | `ESC[?1000h` | presses, releases and the wheel |
 | `ESC[?1002h` | those, and moves while a button is held (drags) |
 | `ESC[?1003h` | those, and every move |
@@ -183,7 +184,8 @@ view back over what scrolled off.
 ```
 
 Lines that scroll off the top of the main screen are kept, 200 of them, and the screen view scrolls
-back over them. They are lost when the block unloads.
+back over them. They are lost when the terminal loses power (its computer turned off or restarted)
+or its block unloads, and `ESC[3J` clears them.
 
 ## Examples
 

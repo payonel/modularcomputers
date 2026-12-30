@@ -1,5 +1,5 @@
--- uptime [-p]: how long the computer has been running, as procps's uptime says it (with no clock
--- for the time of day and no load average: " up 1:05"); -p pretty ("up 1 hour, 5 minutes").
+-- uptime [-p]: how long the computer has been running, as procps's uptime says it (without
+-- the time of day, which date gives, or a load average: " up 1:05"); -p pretty ("up 1 hour, 5 minutes").
 local sys = require("sys")
 
 local MINUTE, HOUR, DAY = 60, 3600, 86400

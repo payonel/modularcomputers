@@ -30,7 +30,7 @@ hidden: true
 : Its id address, <strong>id:</strong><em>uuid</em><strong>,</strong> which names it however it is connected. Shown only with <strong>-i</strong>.
 
 <strong>LABEL</strong>
-: The name the player gave its item, if any.
+: Its label, if it has one (<strong>label</strong>(1) sets it).
 
 Rows are in bus order. The list is the kernel's: it reads the bus when the bus says it changed (or a device it called is gone), so just after a change it may be a moment behind.
 

@@ -57,7 +57,8 @@ is on its bus without one. The case view also shows the bus order: the devices o
 Cards are expansion parts. The case takes any of them: [redstone](/devices/redstone-card/),
 [network](/devices/network-card/), [WLAN](/devices/wlan-card/), [Bluetooth](/devices/bluetooth-card/),
 [sound](/devices/sound-card/), [internet](/devices/internet-card/), [operator](/devices/operator-card/),
-and the [motion](/devices/motion-sensor/), [audio](/devices/audio-sensor/) and
+[energy field](/devices/energy-field-card/), [crafting](/devices/crafting-card/) (its methods need a
+robot; in a case you craft on it by hand), and the [motion](/devices/motion-sensor/), [audio](/devices/audio-sensor/) and
 [weather](/devices/weather-sensor/) sensors. A redstone card in a case works at the case, and
 faces such as `front` and `left` are named from the case's front. See [Faces](/concepts/faces/).
 

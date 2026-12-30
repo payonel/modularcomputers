@@ -8,8 +8,8 @@ import com.payonel.modularcomputers.config.ModConfig;
  * while it executes and while it waits for an interrupt (settings, {@code power.draw.cpu}, read as
  * they're loaded). Off, every tier draws nothing. By default higher tiers draw more running and
  * less waiting, as real chips with deeper idle states do. The case's own devices count against the
- * bus as much as external ones (user): a tier 1's 4 hold the essentials (an EEPROM, a battery, a
- * disk, and one card or external device), not a full case.
+ * bus as much as external ones (user): a tier 1's 4 hold the essentials (an EEPROM, a disk,
+ * and two cards or external devices: batteries aren't on the bus), not a full case.
  */
 public enum CpuTier {
 	TIER_1(4),

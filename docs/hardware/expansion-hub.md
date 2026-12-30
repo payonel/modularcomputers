@@ -24,9 +24,9 @@ An expansion hub is a box of card slots on the cable network, like an external e
 ## Use
 
 Place a hub and join it to a computer with [cable](/hardware/cable/). Right-click to open its slots,
-and put cards in them. Every computer wired to the hub has the hub's cards on its bus, unless a
-[Bluetooth card](/devices/bluetooth-card/) in the hub's radio slot pairs the whole hub with one
-computer.
+and put cards in them. A computer wired to the hub has the hub's cards on its bus (one computer at
+a time: the first to have a card holds it). A [Bluetooth card](/devices/bluetooth-card/) in the hub's
+radio slot pairs the whole hub with one computer.
 
 A card works where it is installed. A [redstone card](/devices/redstone-card/) in a hub emits and
 detects redstone at the hub, not at the computer, and the hub gives off the redstone its cards

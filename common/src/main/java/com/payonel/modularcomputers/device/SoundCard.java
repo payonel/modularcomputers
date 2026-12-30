@@ -181,8 +181,11 @@ public final class SoundCard extends Card {
 		drop();
 	}
 
+	/** Power's gone: it powers on at its defaults, nothing queued. */
 	@Override
 	public void powerOff() {
+		format = SoundFormat.DEFAULT;
+		buffer = new byte[capacity(format)];
 		drop();
 		waiting = false;
 		syncing = false;

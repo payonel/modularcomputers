@@ -45,8 +45,8 @@ print(ticker:join())                     -- true   done
 - **The process ends when its main thread does**, its other threads with it, wherever they are (as
   POSIX's return from `main` does). To let a thread finish, `join` it before returning. `os.exit` in any
   thread ends the whole process.
-- **A signal's handler** runs in whichever thread comes back from a call first; a call the main thread
-  is blocked in returns `EINTR`.
+- **A signal's handler** runs on the main thread (`SIGPIPE`'s, on the thread that was writing). That
+  thread waits until it returns; the others go on.
 - **A thread's error** ends that thread only: it's said on the process's stderr, and its `join` gives
   `false` and the error.
 - **Shared tables need a mutex** when more than one thread changes them: a thread can be stopped between

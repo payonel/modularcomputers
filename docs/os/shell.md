@@ -95,7 +95,7 @@ answers are shown the same way, tables as `{key = value}`.
 # call sata:1 stat "/init.lua"
 {modified = 1200850, size = 8431, type = "file"}
 # call sata:1 nope
-failed: no such method: nope
+failed: {kind = "method", value = "nope", why = "not_found"}
 ```
 
 A call never stops the computer. When it fails, `board.invoke` answers `false` and its failure, a

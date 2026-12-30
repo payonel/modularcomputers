@@ -17,7 +17,8 @@ Every device has several names, as devices do on a real computer (see [Names](/c
 - **An id**, written `id:<uuid>`, which every device has however it is connected. The id stays the
   same if you move a part to another slot.
 - **A kernel name** in mcos, such as `redstone0`, `storage1` or `dsp`. It is the device's type
-  followed by a number, counted in bus order. Run `lsdev -i` to see every device's name, type, slot
+  (its underscore dropped: `diskstation0`) followed by a number, counted from 0 in bus order; the
+  EEPROM is just `eeprom`, and sound cards have Linux's names, `dsp` and then `dsp1`. Run `lsdev -i` to see every device's name, type, slot
   path and id.
 
 Every device also has a **type**, which the bus reports as a lower case word:
@@ -42,6 +43,7 @@ Every device also has a **type**, which the bus reports as a lower case word:
 | `charger` | [Charging pad](/devices/charger/) |
 | `crafting` | [Crafting card](/devices/crafting-card/) |
 | `field` | [Energy field card](/devices/energy-field-card/) |
+| `fabricator` | [Photomask](/hardware/photomask/) (no methods) |
 
 Besides its type, a device says a little about itself (`board.info`, below): its label, and what its
 kind adds, such as a disk's tier and capacity. Each page lists these.

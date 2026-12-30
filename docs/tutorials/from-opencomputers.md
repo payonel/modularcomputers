@@ -131,7 +131,6 @@ thread only), and a program that wants to know how a move went waits for its end
 | `robot.use()`, `robot.place()` | `robot.use("front")` |
 | `robot.suck()`, `robot.drop()` | `take`, `store` (a container), or a [crafting card](/devices/crafting-card/)'s `pickup` and `drop` |
 | the crafting upgrade | the [crafting card](/devices/crafting-card/) |
-| `computer.energy()` | the power meter in the computer's view (its battery and buffer) |
 
 ## Running programs
 
@@ -139,7 +138,7 @@ thread only), and a program that wants to know how a move went waits for its end
 |---|---|
 | `shell.execute("ls")` | `os.execute("ls")`, or `io.popen("ls")` to read what it prints |
 | `computer.shutdown()`, `computer.shutdown(true)` | `poweroff`, `reboot` |
-| `computer.energy()`, `computer.maxEnergy()` | `/sys/class/power_supply/case/energy_now` and `energy_full` (µWh), `capacity` (percent), and a battery a bay (`BAT0`) |
+| `computer.energy()`, `computer.maxEnergy()` | `/sys/class/power_supply/case/energy_now` and `energy_full` (µWh), `capacity` (percent), and a battery a bay (`BAT0`); the power meter in the computer's view |
 | `computer.setBootAddress(address)` | [`efibootmgr`](/programs/efibootmgr/) `-c -d storage1` (an entry, first in the boot order), or `-C` and `-n` for the next boot only |
 | `/autorun.lua`, `/home/.shrc` | a [service](/mcos/services/) in `/etc/rc.d`, or `/home/.shrc` for login shells |
 | `edit file.lua` | `edit file.lua` |

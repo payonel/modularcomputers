@@ -15,7 +15,7 @@ local fd = sys.fileno(file)
 
 local function describe(disk)
   return string.format("tier %d %s, %d of %d bytes used%s", disk.tier, disk.mode, disk.used, disk.capacity,
-    disk.label and (", labeled " .. disk.label) or "")
+    disk.label ~= "" and (", labeled " .. disk.label) or "")
 end
 
 local slots = assert(sys.ioctl(fd, "get"))

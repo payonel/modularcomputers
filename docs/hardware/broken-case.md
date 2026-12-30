@@ -26,5 +26,6 @@ is gone: it drops nothing.
 
 ## Notes
 
-- You are meant to find these in the world, in the ancient sites.
+- You are meant to find these in the world, in the ancient labs, whose chests also hold your
+  [first chips](/hardware/photomask/#your-first-chips).
 - For a computer that works, see the [case](/hardware/case/).

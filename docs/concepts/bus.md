@@ -25,8 +25,9 @@ world directly: it reaches whatever is on its computer's bus.
 ## The CPU decides how big the bus is
 
 How many devices fit comes entirely from the [CPU](/hardware/cpu/): a tier 1 bus holds 4, tier 2
-holds 16 and tier 3 holds 64. The case's own devices count against it as much as external ones, so
-a tier 1 bus holds the essentials: an EEPROM, a battery, a disk and one card or external device.
+holds 16 and tier 3 holds 64. The case's own devices count against it as much as external ones (batteries
+aren't devices), and come first, so a tier 1 bus holds the essentials: an EEPROM, a disk and two cards
+or external devices, a screen joined by cable among them.
 
 When a bus is full, the devices that don't fit wait, shown as such, and are not on the bus. A
 program can ask how full the bus is.
@@ -39,8 +40,9 @@ unplugged for a while, keeps its place and shows as offline meanwhile. A device 
 time goes to the end of the list. You can disconnect an external device: it stays in the list, in
 its place, but is not on the bus.
 
-The [boot EEPROM](/mcos/boot/) tries the disks in bus order, so the order decides which disk
-starts the computer.
+The [boot EEPROM](/mcos/boot/) tries its own boot entries first ([`efibootmgr`](/programs/efibootmgr/)
+sets them). With none, it tries the disks in bus order, so the order decides which disk starts the
+computer.
 
 ## A device behind another
 

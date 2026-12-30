@@ -995,7 +995,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		return level().dimension().identifier().toString();
 	}
 
-	/** Its origin here, made now if it has none (its first power-on, or a dimension it's new to): where it stands. */
+	/** Its origin here, made now if it has none (its first tick, or a dimension it's new to): where it stands. */
 	private Origin origin() {
 		Origin origin = origins.get(dimension());
 		if (origin == null) {

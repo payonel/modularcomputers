@@ -52,7 +52,7 @@ always there, as in a device's own answers.
 local devices = require("devices")
 for _, device in ipairs(devices.list()) do
   local info = devices.info(device.name)
-  print(info.name, info.type, info.path or "cabled", table.concat(info.methods, " "))
+  print(info.name, info.type, info.path ~= "" and info.path or "cabled", table.concat(info.methods, " "))
 end
 ```
 
@@ -77,8 +77,8 @@ For a [buffered device](#buffered-devices): waits until its queue is empty, no c
 under way (its `sync` method, which the kernel waits on), and answers `true`, or nil and why the wait
 failed (the device gone). It says nothing of how its commands went, and takes none of its events:
 each command that ran over time ended in an event, read with `devices.event` (`ok`, or `false` and
-why). A device keeps its events until a program reads them: the next program to open the device
-finds those left unread. Fails with `not an opened device with a queue` for one that isn't buffered.
+why). An opened device gets the events from its opening on, never ones from before, so open it, then
+give the command. Fails with `not an opened device with a queue` for one that isn't buffered.
 
 ```lua
 local devices = require("devices")
@@ -108,8 +108,8 @@ print("charging pad here: " .. name)
 
 ## Buffered devices
 
-A device that acts over time runs one command at a time: a robot, an energy field card, a redstone
-card, a robotic piston. A command given while another runs **waits**: the call blocks its thread,
+A device that acts over time runs one command at a time: a robot, a crafting card, an energy field
+card, a redstone card, a robotic piston. A command given while another runs **waits**: the call blocks its thread,
 and only its thread, until the device is free, then starts and returns. So a series of commands runs
 in order, each starting as the one before ends, and a program that wants to do something else
 meanwhile does it in another thread:

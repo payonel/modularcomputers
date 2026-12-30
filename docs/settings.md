@@ -29,8 +29,8 @@ are comments.
 
 Draws are in watts (power units a tick), whole numbers. Costs are counted in ticks of a running
 [CPU](/hardware/cpu/)'s power, 100 W for a tick (a tier 1 CPU's default draw, and fixed: setting
-`power.draw` doesn't change it): `1` costs 100 units, `0.5` half that. Fractions work in costs and
-every other number but a draw; `0` makes a draw or a cost free. See [Power](/concepts/power/).
+`power.draw` doesn't change it): `1` costs 100 units, `0.5` half that. Draws and counts are whole
+numbers; every other number may be a fraction. `0` makes a draw or a cost free. See [Power](/concepts/power/).
 
 **A changed draw or cost reaches what's already built** at a reload: a device's draw is read each
 time its power is counted (every 20 ticks, or at an event), so the ticks since it was last counted

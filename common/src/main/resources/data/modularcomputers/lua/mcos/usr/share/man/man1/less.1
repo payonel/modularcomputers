@@ -108,14 +108,11 @@ Other keys are ignored. ^C ends
 .BR less ,
 restoring the screen and the tty, with status 130.
 .SH EXIT STATUS
-0 on success; 1 if the file cannot be opened or no input was given;
+0 on success; 1 for another option, a file that cannot be opened or no input;
 130 if ended by ^C.
 .SH NOTES
-There are no options; a word starting with
-.B \-
-other than
-.B \-
-itself is taken as a file name. The terminal's size is read once, at
+.B \-R
+is the only option. The terminal's size is read once, at
 start.
 .SH SEE ALSO
 .BR cat (1),

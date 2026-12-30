@@ -4,7 +4,7 @@ section: Hardware
 order: 130
 ---
 
-The photomask prints chips from silicon, the way real ones are made. Every part is made from chips.
+The photomask prints chips from silicon, the way real ones are made. Most parts are made from chips.
 
 <div class="infobox" markdown="1">
 
@@ -45,6 +45,14 @@ Breaking a photomask keeps what is in it, but its buffer is lost.
 
 An iron ingot, a glass pane and an iron ingot; below, a chip, an amethyst shard and a chip; below
 that, a copper ingot, redstone and a copper ingot.
+
+### Your first chips {#your-first-chips}
+
+A photomask takes two chips, and chips come from a photomask, so your first ones are found. An
+**ancient lab** is a small ruin on the surface, in plains, meadows, forests (birch and dark ones too),
+taiga, savanna and windswept hills. Its chests hold chips, silicon and cable, and now and then an
+EEPROM, a stick of RAM or a battery. An expert toolsmith may also sell you a whole photomask, for 24
+emeralds and 4 glass panes.
 
 ## Notes
 

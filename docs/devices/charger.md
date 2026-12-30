@@ -13,7 +13,7 @@ onto it and leaves.
 | | |
 |---|---|
 | Type | `charger` |
-| Where | Cabled, or right against a computer |
+| Where | Cabled, right against a computer, or by a [Bluetooth card](/devices/bluetooth-card/) in it |
 | `/dev` | `charger0` |
 | Power | What it gives a robot, while a running computer supplies it |
 
@@ -52,7 +52,9 @@ Its oldest event, or nil.
 | `docked` | `id` (its board's id) | something stood on it |
 | `undocked` | `id` | it left |
 
-Its interrupt is raised when an event comes, and stays raised while one waits. With no program
+Its interrupt is raised when an event comes, and stays raised while one waits. At most its [ring
+depth](/concepts/interrupts/) wait: when more come the oldest goes, and the next event carries
+`lost`, how many went. With no program
 running on the board that has it, it takes no data: its events go.
 
 ## Example

@@ -77,14 +77,14 @@ A golem flies two ways, each with its price:
   thrusters it walks nowhere, but does everything else as a player off the ground would (its
   tools work, a block breaking more slowly), presses no pressure plates, pushes nothing out of its way (a creature in it stops it), and can be
   shoved: it says so, and stays where it was put, for its program to take back. `fly()` takes it off where it
-  stands and holds it there; `land` brings it down onto its legs, below it, fast and then slowly
-  for the last few blocks, as a drone lands, and won't with no legs there. Chickens and cows run from it. If its program ends or its power runs out while its
+  stands and holds it there; `land` brings it down onto its legs, below it, and won't with
+  no legs there. Chickens and cows run from it. If its program ends or its power runs out while its
   thrusters hold it up, it falls and powers off.
 - **Its own field, legs on.** An [energy field card](/devices/energy-field-card/) holding the golem
   itself (`capture("self")`) carries it, legs and all: a tier 1's way up a cliff. But a field is stasis, for a golem as for any creature: its
   robotics freezes (no moves, no tools, no looking round: its commands wait until it's let go and
   down), and since it didn't move itself, its position reads as before when it's set down: its
-  origin was carried with it. Nothing shoves it (the field holds it). Mobs don't mind it.
+  origin was carried with it. Nothing shoves it (the field holds it). Chickens and cows don't mind it.
 
 ![A golem on its thrusters, red beams from its leg sockets, its legs left on the ground](/assets/img/bot-golem-thrusters.png)
 *A golem on its thrusters, its legs left on the ground below.*
@@ -151,7 +151,8 @@ Sheep don't care.
   into the world, in creative too (it leaves your hand). A copy of one that's in the world (creative's
   Ctrl and pick block makes them) can't be placed, and a copied part, a disk say, in another computer
   stays off its bus until the one in the world is gone. Nothing is given a new id.
-- It knows nothing of where it is: a walk is given relative to itself (forward, right, up).
+- It knows nothing of the world's coordinates: it measures [its position](/devices/robotics/#where-it-is-its-position)
+  from an origin of its own.
 - A walk under way when its world is saved goes on after a load, and ends where it would have;
   only one that can't go on ends `interrupted` (see [Robotics](/devices/robotics/)).
 - When its chunk unloads its program freezes, as a case's does, and goes on when it loads.

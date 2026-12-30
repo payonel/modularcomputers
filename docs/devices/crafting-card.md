@@ -83,23 +83,24 @@ face alone, an empty line) fails the write with `EINVAL`.
 ```sh
 echo drop > /dev/crafting0
 echo drop front > /dev/crafting0
-echo drop up 3 16 > /dev/crafting0
+echo drop up 12 16 > /dev/crafting0
 ```
 
-The last drops 16 items from storage slot 3 above it.
+The last drops 16 items from slot 12 (the third of its storage) above it.
 
 Its file's ioctls are its methods, by name. Its events come as `sys.poll`'s `PRI`, and the `pull`
 ioctl takes them.
 
 ## Methods
 
-Faces are the robot's own: `front`, `back`, `left`, `right`, `up`, `down`. Where a face is
-optional, a container is in front of it and a drop goes below it.
+Faces are the robot's own: `front`, `back`, `left`, `right`, `up`, `down`; anything else fails with
+`bad_argument` (`expected = "face"`). Where a face is optional, a container is in front of it and a
+drop goes below it.
 
 ### list() → list
 
-What its slots hold: those with something in, each `{slot, name, count, ...}` (as the robotics
-device's `held`: `damage`, `maxDamage`, `label` where they apply).
+What its slots hold: those with something in, each `{slot, name, count, damage, maxDamage, label}`,
+every field always there (as the robotics device's `held`).
 
 ### craft([count]) → true
 
@@ -132,7 +133,7 @@ mcos it also ends every thread's wait to give the card a command (`ECANCELED`). 
 
 Moves items from one of its slots to another (all, or `count`): how many went. Fails with
 `{why = "bad_state", of = "slot", value = to, expected = "empty"}` when it holds something else, or
-`{why = "not_found", kind = "slot", value = the slot}`.
+`{why = "bad_argument", argument, value, expected = "slot"}` for a slot that isn't 1 to 25.
 
 ### equip(slot) → true
 
@@ -153,8 +154,8 @@ takes them later isn't the robot's concern).
 
 Puts items into the container at a face (in front, when none is given): from slot `from` (all, or
 `count`), or with none everything in its storage; into the container's slot `to`, or where they fit.
-One answer says it all: `true, 0` when none of it is left (nothing to store too), else `false` and
-how many are left (the container is full). Fails with `{why = "not_found", kind = "container", value = the face}`
+One answer says it all: `true, 0` when all it was asked to move went (nothing to store too), else
+`false` and how many of those are left (the container is full, or won't take them there). Fails with `{why = "not_found", kind = "container", value = the face}`
 (no container there), or `kind = "slot"`, `value = to` (no such slot in it).
 
 ### take([face][, from[, count[, to]]]) → number, or nil and why
@@ -178,7 +179,7 @@ Its oldest event, or nil.
 
 | `event` | Other fields | When |
 |---|---|---|
-| `craft` | `ok`, `result` (`{name, count}`); or `why`, its fields, and `call` (`{args, progress}`), on every end that isn't `ok` | a craft ended: the crafts asked for are made, or one couldn't be (why, and how many were made before it); `stopped` by its `stop`; `interrupted` only when a world's save cut it short and it couldn't go on after the load (with its `call`) |
+| `craft` | `ok`, `result` (`{name, count}`); or `why`, its fields, and `call` (`{args, progress}`), on every end that isn't `ok` | a craft ended: the crafts asked for are made, or one couldn't be (why, and how many were made before it); `stopped` by its `stop` |
 
 ## Example
 

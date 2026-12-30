@@ -66,9 +66,7 @@ if stopped then
   sys.unlink(STOP)
   print(("siren: stopped (%d bytes not played)"):format(queued))
 else
-  while not sys.ioctl(dsp, "sync") do  -- false: not played out yet, and the card will say when
-    sys.poll({[dsp] = {PRI = true}})
-  end
+  sys.ioctl(dsp, "sync")  -- waits until it has all played
   print("siren: done")
 end
 sys.close(dsp)

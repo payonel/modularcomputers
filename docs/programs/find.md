@@ -33,7 +33,7 @@ All the tests must hold, as if joined by <strong>-a</strong>.
 : The whole path, as printed, matches the shell <em>pattern</em>; here <strong>\*</strong> matches <strong>/</strong> too.
 
 <strong>-type</strong> <em>c</em>
-: The file is of type <em>c</em>: <strong>f</strong> a regular file, <strong>d</strong> a directory, <strong>l</strong> a symbolic link.
+: The file is of type <em>c</em>: <strong>f</strong> a regular file (or a device's), <strong>d</strong> a directory, <strong>l</strong> a symbolic link.
 
 <strong>-not</strong>, <strong>!</strong>
 : Turns the next test around.

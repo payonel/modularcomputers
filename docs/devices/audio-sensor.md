@@ -84,7 +84,8 @@ play is heard once at its start.
 Where is in its computer's frame, as an [energy field card](/devices/energy-field-card/)'s
 positions are: `forward` out of its front, `right` its own right (as every
 [face](/concepts/faces/) is named), and `up`; in a [Bot Golem](/hardware/bot-golem/), its own
-heading and its own right, so a case and a golem facing the same way agree. So a program written for one computer works however it's turned.
+heading and its own right; for a card in an [expansion hub](/hardware/expansion-hub/), the hub's
+middle and front, so a case and a golem facing the same way agree. So a program written for one computer works however it's turned.
 
 ## Examples
 
@@ -117,4 +118,5 @@ The patterns are Lua's: `%.` is a dot. `tail -f /home/sounds.log` follows the lo
 [Download audio-pointer.lua](/examples/audio-pointer.lua)
 
 It needs a [redstone card](/devices/redstone-card/) in the same computer. The directions are the
-world's, so the faces it lights are too, however the computer is turned.
+computer's own (from its front), and so are the faces it lights, so it points at the noise however
+the computer is turned.

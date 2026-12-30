@@ -21,8 +21,8 @@ where.
 
 </div>
 
-A program sets nothing on it. It keeps looking at every living entity in a box
-8 blocks around its block (players too; never the golem it's in), by their middles. An entity that has moved far enough in any
+A program sets nothing on it. It keeps looking at every living entity whose body reaches into a box
+8 blocks around its block (players too; never the golem it's in); where one is, is its middle. An entity that has moved far enough in any
 direction since the last look, or that it did not see last time, is an event. How often it looks, and how far is far
 enough, are server settings (see [Settings](/settings/#device)). It works while a
 running computer powers it.
@@ -84,7 +84,8 @@ were lost. Events are kept across a save, and dropped while no program runs.
 Where is in its computer's frame, as an [energy field card](/devices/energy-field-card/)'s
 positions are: `forward` out of its front, `right` its own right (as every
 [face](/concepts/faces/) is named), and `up`; in a [Bot Golem](/hardware/bot-golem/), its own
-heading and its own right, so a case and a golem facing the same way agree. So a program written for one computer works however it's turned.
+heading and its own right; for a card in an [expansion hub](/hardware/expansion-hub/), the hub's
+middle and front, so a case and a golem facing the same way agree. So a program written for one computer works however it's turned.
 
 ## Examples
 

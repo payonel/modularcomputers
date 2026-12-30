@@ -48,8 +48,9 @@ local now = sys.ioctl(fd, "getWeather")  -- "clear", "rain", "snow" or "thunder"
 ```
 
 A sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
-[The sys library](/mcos/sys-api/)). The file and `pull` take from the same buffer, in order (a change
-read from one is gone from the other); polling loses nothing, so a program can wait with `sys.poll`
+[The sys library](/mcos/sys-api/)). Each file open on the sensor gets every change. Within one
+file, its lines and `pull` take from the same events, in order: a change read as a line isn't there
+for `pull`. Polling loses nothing, so a program can wait with `sys.poll`
 and then `pull`.
 
 ## Methods

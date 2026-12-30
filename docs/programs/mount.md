@@ -22,11 +22,11 @@ With no arguments, <strong>mount</strong> lists what is mounted, sorted by path,
 \fIsource\fR on \fIpath\fR type \fItype\fR
 ```
 
-The types are <strong>hfs</strong> (a disk), <strong>tmpfs</strong> (a filesystem in memory) and <strong>devfs</strong>.
+The types are <strong>hfs</strong> (a disk), <strong>tmpfs</strong> (a filesystem in memory), <strong>devfs</strong> (the device files) and <strong>sysfs</strong> (what each device is and can do).
 
-With two arguments, <strong>mount</strong> mounts <em>source</em> on <em>dir</em>. <em>source</em> is a disk's bus address (its slot path, as <strong>sata:1</strong>, or its id, <strong>id:</strong><em>uuid</em><strong>;</strong> see <strong>lsdev</strong>(1)), which must be a storage device in hfs mode; or <strong>tmpfs</strong> for a new, empty filesystem in memory; or <strong>devfs</strong> for the device files. <em>dir</em> need not exist: a mount point shows up as a directory.
+With two arguments, <strong>mount</strong> mounts <em>source</em> on <em>dir</em>. <em>source</em> is a disk's bus address (its slot path, as <strong>sata:1</strong>, or its id, <strong>id:</strong><em>uuid</em><strong>;</strong> see <strong>lsdev</strong>(1)), which must be a storage device in hfs mode; or <strong>tmpfs</strong> for a new, empty filesystem in memory; or <strong>devfs</strong> or <strong>sysfs</strong>. <em>dir</em> need not exist: a mount point shows up as a directory.
 
-The kernel mounts the boot disk on <em>/</em>, devfs on <em>/dev</em>, a tmpfs on <em>/tmp</em>, and every other hfs disk on the bus under <em>/mnt</em> (<em>/mnt/sata/1</em> for <strong>sata:1</strong>) by itself, as disks come and go.
+The kernel mounts the boot disk on <em>/</em>, devfs on <em>/dev</em>, sysfs on <em>/sys</em>, a tmpfs on <em>/tmp</em>, and every other hfs disk on the bus under <em>/mnt</em> (<em>/mnt/sata/1</em> for <strong>sata:1</strong>) by itself, as disks come and go.
 
 ## Exit status
 

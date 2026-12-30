@@ -20,13 +20,14 @@ item, every device's methods, and the man page of every program.
 - **Real parts.** Cases in three tiers, CPUs, memory, EEPROMs, disks, cards in slots, cables, hubs,
   batteries and screens. Devices sit on one bus and wake a program with an interrupt.
 - **An operating system.** mcos has a shell, a filesystem, processes, sockets, services, remote
-  shells and 53 programs, each with a man page. Its disks are real files in your world save.
+  shells and 54 programs, each with a man page. Its disks are real files in your world save.
 - **Networks.** Wired and wireless network cards, UDP and TCP in mcos, and Wake-on-LAN.
 - **Real terminals.** VT102 and xterm screens with color, scrollback, resizing and sixel graphics.
 
 ## Install
 
-Not released yet: build it from source. You need nothing but Git; Gradle downloads Java 25.
+Not released yet: build it from source. You need Git and a GitHub token, as the Lua engine
+comes from GitHub Packages (see [Building and testing](#building-and-testing)); Gradle downloads Java 25.
 
 ```sh
 git clone https://github.com/payonel/modularcomputers.git
