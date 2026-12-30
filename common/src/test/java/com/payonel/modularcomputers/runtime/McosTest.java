@@ -2326,6 +2326,43 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("err"))).isEmpty();
 		assertThat(read(root().resolve("eof"))).as("raw: the ^D byte; cooked again: an end of file").isEqualTo("\"\\4\" \"\"");
 	}
+	/** A syscall doesn't end its task's turn, but a turn ends: a loop of nothing but quick syscalls leaves the others theirs, and ^C stops it. */
+	@Test
+	void aLoopOfSyscallsLeavesTheOthersTheirTurns() {
+		file("spin.lua", "local sys = require('sys') io.open(arg[1], 'w'):close() while true do sys.getpid() end\n");
+		boot();
+		type("lua /spin.lua /spinning &\r");
+		untilFile(root().resolve("spinning"), "");
+		type("echo went on > /other\r");
+		untilFile(root().resolve("other"), "went on\n");
+		type("lua /spin.lua /front; echo $? > /stopped\r");
+		untilFile(root().resolve("front"), "");
+		type("\u0003");
+		untilFile(root().resolve("stopped"), "130\n");
+	}
+
+	/**
+	 * Whatever a loop's length: one whose steps divide the slice's evenly has the timer fire in the
+	 * kernel every time, which hears of it only by board.expired(). Which length that is moves with
+	 * the kernel's code, so many are tried.
+	 */
+	@Test
+	void aLoopOfSyscallsOfAnyLengthLeavesTheOthersTheirTurns() {
+		file("spin.lua", "local sys, pad = require('sys'), tonumber(arg[1]) while true do sys.getpid() for i = 1, pad do end end\n");
+		file("lengths.lua", """
+			local sys = require("sys")
+			for pad = 0, 24 do
+			  local pid = assert(sys.spawn("/bin/lua", {"/spin.lua", tostring(pad)}))
+			  sys.sleep(0.2)
+			  sys.kill(pid, "SIGKILL")
+			  sys.waitpid(pid)
+			end
+			""");
+		boot();
+		type("lua /lengths.lua; echo $? > /tried\r");
+		untilFile(root().resolve("tried"), "0\n");
+	}
+
 	@Test
 	void resizeMakesTheTerminalAnotherSizeAndTheProgramInFrontHearsOfIt() {
 		file("w.lua", """

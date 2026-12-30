@@ -119,7 +119,10 @@ the same `board` calls.
   computers talk; a [sound card](/devices/sound-card/) plays samples. Their pages list every method.
 - **Running two things at once.** Your shell runs one command at a time. An OS that runs several
   programs uses Lua's coroutines, one a program, and the board's `trap` and `addstop` to switch
-  between them, as [mcos](/mcos/) does. The [firmware's comments](https://github.com/payonel/modularcomputers/blob/master/common/src/main/resources/data/modularcomputers/lua/cpu/machine.lua)
+  between them, as [mcos](/mcos/) does. A program that never stops is stopped for you, when its
+  [slice](/concepts/persistence/#what-a-budget-means) runs out. One that runs out while your OS's own
+  code runs stops nothing, so ask `board.expired()` before you let a program go on after serving it:
+  it says whether a slice has run out since you last asked. The [firmware's comments](https://github.com/payonel/modularcomputers/blob/master/common/src/main/resources/data/modularcomputers/lua/cpu/machine.lua)
   explain them, and mcos's kernel (`/init.lua` on any mcos disk) is a whole OS built on them.
 
 Back to [Your own OS](/os/).

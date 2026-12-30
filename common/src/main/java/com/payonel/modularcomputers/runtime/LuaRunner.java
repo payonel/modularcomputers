@@ -551,6 +551,10 @@ public final class LuaRunner implements Runner {
 	private static final String INVOKE = "invoke";
 	/** Registry: {@link #BOARD_CALLS}'s functions by name, for the firmware's sandbox. */
 	private static final String CALLS = "modularcomputers.calls";
+	/** Registry: {@link #expired}'s function, for the firmware's sandbox. */
+	private static final String EXPIRED = "modularcomputers.expired";
+	/** Registry: whether a slice has run out since the program last asked: the firmware sets it, {@link #expired} clears it. */
+	private static final String SPENT = "modularcomputers.spent";
 	/** Registry: the request of the call that froze the program: {name, arguments..., n, left}, false when none did. */
 	private static final String REQUEST = "modularcomputers.request";
 	/** Registry: the firmware's inbox: by address, {method, [1] = the oldest item, ...}. */
@@ -603,6 +607,22 @@ public final class LuaRunner implements Runner {
 			lua_rawseti(L, queue, i);
 		}
 		return true;
+	}
+
+	/**
+	 * {@code board.expired()} (the user's, 2026-12-29): whether a slice has run out since it was last
+	 * asked, as a timer's status register that a read clears. Answered here, with no freeze, as a
+	 * kernel asks after every syscall it serves.
+	 */
+	private static int expired(lua_State L) {
+		lua_getfield(L, LUA_REGISTRYINDEX, new HostString(SPENT));
+		boolean spent = lua_toboolean(L, -1);
+		if (spent) {
+			lua_pushboolean(L, false);
+			lua_setfield(L, LUA_REGISTRYINDEX, new HostString(SPENT));
+		}
+		lua_pushboolean(L, spent);
+		return 1;
 	}
 
 	/** A board call: its request, then a freeze, here; the answer is {@link #boardAnswer}'s. */
@@ -673,6 +693,8 @@ public final class LuaRunner implements Runner {
 		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(USER_MODE));
 		lua_pushcfunction(L, LuaRunner::pending);
 		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(PENDING));
+		lua_pushcfunction(L, LuaRunner::expired);
+		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(EXPIRED));
 		lua_createtable(L, 0, BOARD_CALLS.size());
 		for (String name : BOARD_CALLS) {
 			lua_pushstring(L, new HostString(name));

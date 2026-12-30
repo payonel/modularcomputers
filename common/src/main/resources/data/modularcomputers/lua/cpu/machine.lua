@@ -46,7 +46,9 @@
 -- (its scheduler, a kernel, serves the request the coroutine left and thaws it); with no stop in the
 -- chain it returns at once. It's answered here, with no host call, and the slice goes on with what
 -- it had left. A spent slice is the timer interrupt: its thaw stops too, so a kernel gets control
--- back from a busy process at least once a slice, as a timer tick preempts a real one.
+-- back from a busy process at least once a slice, as a timer tick preempts a real one. One spent while
+-- the kernel itself runs stops nothing: board.expired() says so, as a real timer's interrupt, masked in
+-- the kernel, is still pending as a syscall ends: whether a slice ran out since it was last asked.
 --
 -- Device data (user design, 2026-10-13): this file caches what devices have (keys, sensor events)
 -- in its inbox, a queue per device. As a wait is answered the host takes, from each device with
@@ -106,6 +108,7 @@ local user_co
 local inbox = {}
 local registry = debug.getregistry()
 registry["modularcomputers.inbox"] = inbox
+registry["modularcomputers.spent"] = false
 registry["modularcomputers.request"] = false
 
 -- The rings the program gave, by source: {ring = its table, size, tail (this file's own count; the
@@ -429,6 +432,9 @@ for name in pairs(sandbox.board) do
   end
 end
 
+-- (answered by the host's function alone, with no freeze: see "Traps and the timer")
+sandbox.board.expired = registry["modularcomputers.expired"]
+
 -- The sandbox is built: the host measures what's held now as the baseline the program's RAM goes
 -- on top of (so the RAM is all the program's, whatever this file and the libraries take).
 ask("baseline")
@@ -483,6 +489,7 @@ while true do
       budget = SLICE
     elseif budget <= 0 then
       ask("slice") -- the slice is spent: the timer
+      registry["modularcomputers.spent"] = true
       stop = true
       budget = SLICE
     end

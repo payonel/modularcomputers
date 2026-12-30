@@ -53,7 +53,9 @@ There are four limits.
 - **Steps.** The firmware lets user code run for a *slice* of 100,000 steps, then freezes it. The
   firmware gets control and the host gets a *safe point*: a moment when the machine can be saved or
   can answer a call. Then the program is thawed at once and goes on. A program that loops forever
-  cannot hang the computer or the server; it is just cut into slices.
+  cannot hang the computer or the server; it is just cut into slices. A kernel gets control back from
+  the program it runs as a slice runs out, and `board.expired()` tells it of one that ran out in its
+  own code: whether one has since it last asked.
 - **Server time.** Devices live on the server thread, so a program's calls to them (a **board
   call**) get 1 millisecond of the server's time each tick for each computer. A program that makes
   too many calls waits for the next tick. Each computer costs the server a bounded amount. Lua

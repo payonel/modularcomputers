@@ -1062,6 +1062,28 @@ class LuaRunnerTest {
 		assertThat(row(0)).as("the timer: its scheduler got control back each slice").isEqualTo("stopped 3000000");
 	}
 
+	/** A slice that runs out with nothing to stop (a kernel's own code) is still heard of: once, however many ran out. */
+	@Test
+	void expiredSaysASliceRanOutSinceItWasLastAsked() {
+		boot("""
+			local said = {}
+			local function ask() said[#said + 1] = tostring(board.expired()) end
+			board.waitForInterrupt(0, "nothing") -- (a new slice)
+			board.expired()
+			ask()
+			for i = 1, 1000000 do end -- many slices, in no stop's coroutine
+			ask()
+			ask()
+			local n = 0
+			repeat board.trap() n = n + 1 until board.expired() -- (nothing but traps: it still comes)
+			ask()
+			board.invoke("console", "write", table.concat(said, " "))
+			while true do board.waitForInterrupt(nil, 'park') end
+			""");
+		untilParked();
+		assertThat(row(0)).isEqualTo("false true false false");
+	}
+
 	@Test
 	void aStopIsntRepeatedUntilTheProgramHasTakenTheData() {
 		boot(READ_RING + """

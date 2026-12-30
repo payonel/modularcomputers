@@ -933,6 +933,16 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   none to raise. What Lua's own interpreter does for ^C works instead: the handler sets a debug hook on
   the main coroutine, and the hook raises the error there (`/bin/lua`'s REPL, `lua.c`'s `laction` and
   `lstop`).
+- **A syscall doesn't end its task's turn**, as on Linux (it goes on once answered: a pipe's writer
+  fills it before its reader runs). A turn ends when the task blocks or ends, a signal comes for it, the
+  timer or input stops it, it called a device (the firmware began a new slice then, so its own is over;
+  without this a thread giving a robot commands kept another from running for ticks:
+  `aThreadWalksARobot...`), or the timer went off while the kernel ran: **`board.expired()`** (the
+  user's, 2026-12-29) says whether a slice ran out since it was last asked, a read clearing it, as
+  Linux's tick in the kernel leaves `need_resched` for the syscall's end. Without it a loop whose steps
+  divide the slice evenly had the timer fire in the kernel every time, and no other process ran again
+  (`aLoopOfSyscallsOfAnyLengthLeavesTheOthersTheirTurns`). It's answered by the host's function, no
+  freeze, as it's asked at every syscall. No `board.timer` (the user's): the slice is the firmware's.
 - **`sys.poll(fds, seconds)`** is poll(2) (`IN`, `PRI`, `OUT`; `HUP`, `ERR` unasked), in `sys` (mcos's
   POSIX layer), since Lua's `io` is C's stdio; `sys.fileno` gives an io file's descriptor. A
   redstone file is always readable and reports a change as `PRI` (a sysfs GPIO's way).

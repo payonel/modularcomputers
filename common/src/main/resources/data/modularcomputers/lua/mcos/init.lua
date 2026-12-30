@@ -58,6 +58,16 @@ local k = {
   BLOCK = setmetatable({}, {__name = "BLOCK"}), -- a description's answer: try again when things change
 }
 
+-- Whether a device has been called since it was last cleared: a turn's end (see "the scheduler").
+local called = false
+do
+  local invoke = board.invoke
+  board.invoke = function(...)
+    called = true
+    return invoke(...)
+  end
+end
+
 -- A device call, as board.invoke answers it, its failure given as its why (the word) and then the
 -- failure itself ({why, ...}, its fields: a busy one's id, a network one's reason): so the kernel's
 -- parts match words, and a program can be given the fields. Every part of the kernel calls devices so.
@@ -1684,7 +1694,8 @@ local function errortext(err)
   return (kind == "string" or kind == "number") and tostring(err) or "(error object is a " .. kind .. " value)"
 end
 
--- Runs a process until it traps, is stopped (input, the timer) or ends.
+-- Runs a process until it traps, is stopped (input, the timer) or ends. True when its syscall was
+-- answered, so it may go on: a syscall doesn't end its turn, as on Linux.
 local function run(p)
   local co = p.co
   local ok, result
@@ -1701,7 +1712,9 @@ local function run(p)
     return -- (it ended itself: exit, or a cancel)
   end
   if isfrozen(co) then
-    serve(p) -- (if it trapped; else it was stopped for input or by the timer: the handlers run first)
+    local trapped = p.request ~= nil -- (else it was stopped for input or by the timer: the handlers run first)
+    serve(p)
+    return trapped and not p.blocked
   elseif rawget(p, "on") and coroutine.status(co) == "dead" then
     -- A handler's end: its thread goes on; or its error, which ends the process, as one nothing
     -- caught does (its thread, on another stack, can't be made to raise it).
@@ -1866,8 +1879,15 @@ while true do
             end
           end
           if not t.blocked and t.co and front(threadid(t)) == t then -- (not if its call was given a signal: SIGPIPE's handler first)
-            run(t)
-            interrupt()
+            -- Its turn: until it blocks or ends, input or the timer stops it, the timer went off in the
+            -- kernel (Linux's need_resched, looked at as a syscall ends), a signal comes for it, or it
+            -- called a device (which began a new slice: its own is over).
+            board.expired() -- (one from before its turn isn't its)
+            repeat
+              called, now = false, nil
+              local on = run(t) and not called
+              interrupt()
+            until not on or board.expired() or t.blocked or not t.co or p.killed or p.zombie or front(threadid(t)) ~= t
             progressed = true
           end
         end
