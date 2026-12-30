@@ -215,6 +215,31 @@ class ThreadTest extends McosHarness {
 		assertThat(read(root().resolve("out"))).isEqualTo("true false 4096 true\n");
 	}
 
+	/** A thread's code runs in it or not at all: not its __close once it's cancelled, nor its error's __tostring (mcos hung). */
+	@Test
+	void aThreadsEndRunsNoneOfItsCodeInTheKernel() {
+		String status = runFor("""
+			local thread = require("thread")
+			local sys = require("sys")
+			local ready = false
+			local yielded = thread.create(function()
+			  local x <close> = setmetatable({}, {__close = function() while true do end end})
+			  ready = true
+			  while true do coroutine.yield() end
+			end)
+			while not ready do sys.sleep(0.05) end
+			local err = setmetatable({}, {__tostring = function() while true do end end})
+			local failed = thread.create(function() error(err) end)
+			local ok, why = failed:join()
+			local f = io.open("/out", "w")
+			f:write(tostring(yielded:kill()), " ", tostring(select(2, yielded:join())), " ", tostring(ok), " ", tostring(rawequal(why, err)), "\\n")
+			f:close()
+			""");
+		assertThat(status).as(() -> "its errors: " + read(root().resolve("err"))).isEqualTo("0\n");
+		assertThat(read(root().resolve("out"))).isEqualTo("true killed false true\n");
+		assertThat(read(root().resolve("err"))).contains("(error object is a table value)");
+	}
+
 	@Test
 	void theMainThreadEndingEndsItsThreads() {
 		String status = runFor("""

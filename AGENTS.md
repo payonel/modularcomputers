@@ -1166,6 +1166,11 @@ Lessons from mistakes, each with its test:
   `text` as it comes in (not UTF-8: refused), `bytes` as it goes out: an hfs disk's paths too, so
   its host files are named in their text. (`aLabelIsTextOnItsHomeAndItsLimitIsInCharacters`,
   `aCommandAndWhatTheGameSaidAreTheProgramsUtf8`, `aPathIsUtf8AndItsHostFilesAreNamedInItsText`)
+- **What ends a process never runs its code:** `kill -9` closed a coroutine that had yielded, so its
+  pending `__close` ran on the kernel's coroutine, and one that looped hung mcos; so did the kernel
+  saying a thread's error through its `__tostring`. An ended task's coroutine is dropped where it
+  stopped, never closed, and its error is said without its metamethods (`errortext`).
+  (`aProcessKilledWhileItHadYieldedRunsNoneOfItsCode`, `aThreadsEndRunsNoneOfItsCodeInTheKernel`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than 256 keys at once in a test drops the rest (a terminal's key queue): split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`

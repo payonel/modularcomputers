@@ -7,10 +7,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **Killing a process that yielded at its top runs its `__close` in the kernel.** `exit` and
-  `endthread` (`init.lua`) call `coroutine.close` on a coroutine that's suspended and not frozen, so
-  its pending `__close` handlers run on the kernel's coroutine: with one that loops, `kill -9` hung
-  mcos (seen in a probe, 2026-12-29). None of a killed process's code should run.
 - **A process's finalizers run in other processes, and in the kernel.** Everything the EEPROM runs
   is one budget group to LungoLua, so a `__gc` a process set runs on whichever coroutine reaches the
   next instruction boundary: with one that loops, another process never ran again in 5 of 6 probe
@@ -18,6 +14,12 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   Linux a process's finalizers run in it, or not at all. Any kernel on the machine has the same. Open:
   a group a process (the engine keeps a queue a group; the firmware would have to offer it), or mcos
   giving its processes no `__gc`.
+- **A process's Lua can still reach the kernel's coroutine.** Read from the code, not probed: a syscall
+  is served on the kernel's coroutine with the arguments as given, so one that calls a method of an
+  argument or walks it with `pairs` runs the process's metamethods there (`open`'s `mode:gsub`,
+  `poll`'s `pairs(fds)`), and `getmetatable("")` is the one string metatable, the kernel's too, so a
+  process can replace `__index` for it. One that loops would hang mcos. Recommended: arguments copied
+  raw at the syscall's door (`fromuser`), and `getmetatable` giving a process no string metatable.
 
 ## Gaps
 

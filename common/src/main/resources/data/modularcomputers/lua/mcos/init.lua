@@ -367,14 +367,12 @@ local function tasks(p)
   return list
 end
 
--- A thread ends (returned, failed, or cancelled): its coroutine dropped, its mutexes let go, its
--- results kept for the thread that joins it.
+-- A thread ends (returned, failed, or cancelled): its coroutine dropped where it stopped (never
+-- closed: its __close handlers would run on the kernel's coroutine), its mutexes let go, its results
+-- kept for the thread that joins it.
 local function endthread(t, results)
   if t.co then
     board.removestop(t.co)
-    if not isfrozen(t.co) and coroutine.status(t.co) == "suspended" then
-      coroutine.close(t.co)
-    end
     t.co = nil
   end
   t.ended, t.results = true, results
@@ -473,9 +471,6 @@ local function exit(p, how, value)
   p.threads = {}
   if p.co then
     board.removestop(p.co)
-    if not isfrozen(p.co) and coroutine.status(p.co) == "suspended" then
-      coroutine.close(p.co)
-    end
     p.co = nil -- dropped where it stopped: none of its code runs (SIGKILL)
   end
   p.closing, p.ending = {}, {how, value}
@@ -1607,6 +1602,13 @@ kernel.fds[0], kernel.fds[1], kernel.fds[2] = hold(consolefile), hold(consolefil
 
 -- ---- the scheduler ------------------------------------------------------------------------------
 
+-- What an error that ended a task says, in the words of Lua's interpreter: never through its
+-- metamethods (a __tostring), which would run on the kernel's coroutine.
+local function errortext(err)
+  local kind = type(err)
+  return (kind == "string" or kind == "number") and tostring(err) or "(error object is a " .. kind .. " value)"
+end
+
 -- Runs a process until it traps, is stopped (input, the timer) or ends.
 local function run(p)
   local co = p.co
@@ -1630,7 +1632,7 @@ local function run(p)
     if not ok then
       local stderr = p.fds[2]
       if stderr and stderr.write then
-        stderr:write(p.path .. ": thread " .. p.tid .. ": " .. tostring(result) .. "\n")
+        stderr:write(p.path .. ": thread " .. p.tid .. ": " .. errortext(result) .. "\n")
       end
     end
     endthread(p, ok and table.pack(true, table.unpack(packed, 2, packed.n)) or table.pack(false, result))
@@ -1640,9 +1642,9 @@ local function run(p)
     else
       local stderr = p.fds[2]
       if stderr and stderr.write then
-        stderr:write(p.path .. ": " .. tostring(result) .. "\n")
+        stderr:write(p.path .. ": " .. errortext(result) .. "\n")
       end
-      k.log(p.path .. "[" .. p.pid .. "]", "", "crashed: " .. tostring(result)) -- (past ld's handler: as Linux logs a segfault)
+      k.log(p.path .. "[" .. p.pid .. "]", "", "crashed: " .. errortext(result)) -- (past ld's handler: as Linux logs a segfault)
       exit(p, "exited", 1)
     end
   end

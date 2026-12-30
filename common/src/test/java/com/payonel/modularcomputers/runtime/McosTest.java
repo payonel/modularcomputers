@@ -1529,6 +1529,23 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("alive"), "");
 	}
 
+	/** A killed process is dropped where it stopped: a __close it has pending would run in the kernel (mcos hung). */
+	@Test
+	void aProcessKilledWhileItHadYieldedRunsNoneOfItsCode() {
+		file("yielded.lua", """
+			local x <close> = setmetatable({}, {__close = function()
+			  while true do end
+			end})
+			io.open("/ready", "w"):close()
+			while true do coroutine.yield() end -- (at its top: it gives up its turn)
+			""");
+		boot();
+		type("/yielded.lua &\r");
+		untilFile(root().resolve("ready"), "");
+		type("kill -9 $!; touch /after\r");
+		untilFile(root().resolve("after"), ""); // (mcos went on)
+	}
+
 	@Test
 	void aBusyBackgroundProgramDoesntStopTheShell() {
 		file("spin.lua", """
