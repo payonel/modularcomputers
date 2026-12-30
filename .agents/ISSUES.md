@@ -9,8 +9,11 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 - **A process's finalizers run in other processes, and in the kernel.** Everything the EEPROM runs
   is one budget group to LungoLua, so a `__gc` a process set runs on whichever coroutine reaches the
-  next instruction boundary: with one that loops, another process never ran again in 5 of 6 probe
-  runs, and mcos stopped answering in the other (2026-12-29). Killing the process doesn't stop it. On
+  next instruction boundary. One that loops there (probed, 2026-12-29): on another process's coroutine,
+  that process is stuck till it's killed (killing the one that set it changes nothing), and the rest
+  run on, as the timer still stops it; on the kernel's (its own collection before a spawn, past half
+  the RAM, for one), no process runs again and ^C does nothing, as the scheduler is under it: only the
+  power button ends it. A save works in both, and the loaded computer is stuck as it was. On
   Linux a process's finalizers run in it, or not at all. Any kernel on the machine has the same. Open:
   a group a process (the engine keeps a queue a group; the firmware would have to offer it), or mcos
   giving its processes no `__gc`.
