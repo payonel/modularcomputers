@@ -23,6 +23,7 @@ class OneDoorTest {
 			assertThat(methods(device)).as(device.getSimpleName() + ": its actions are its methods").doesNotContain("set");
 		}
 		assertThat(methods(CraftingCard.class)).as("list is what its slots hold").doesNotContain("get");
+		assertThat(methods(OperatorCard.class)).as("command answers, and its log keeps it").doesNotContain("get");
 		assertThat(methods(BluetoothCard.class)).as("getLink and getBoard say it").doesNotContain("get");
 	}
 }

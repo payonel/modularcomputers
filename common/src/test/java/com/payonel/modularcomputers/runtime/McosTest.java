@@ -827,6 +827,31 @@ class McosTest extends McosHarness {
 		assertThat(screen.buffer().hasTiles()).as("its sixel picture").isTrue();
 	}
 
+	/** Opened to read and write, an operator card's file does both: a line runs, and its log reads back. */
+	@Test
+	void anOperatorCardsFileOpenBothWaysRunsLinesAndReadsItsLog() {
+		var card = new com.payonel.modularcomputers.device.OperatorCard();
+		card.runWith(command -> new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 7, "did " + command, ""));
+		devices.put(Motherboard.exp(0), card);
+		boot();
+		file("both.lua", """
+			local sys = require("sys")
+			local fd = assert(sys.open("/dev/operator0", "r+"))
+			assert(sys.write(fd, "command one\\n"))
+			local ready = assert(sys.poll({[fd] = {IN = true, OUT = true}}, 5))[fd]
+			local out = assert(io.open("/both", "w"))
+			out:write(tostring(ready.IN), " ", tostring(ready.OUT), " ", sys.read(fd, 100))
+			assert(sys.write(fd, "command two\\n"))
+			out:write(sys.ioctl(fd, "pull").command, "\\n")
+			sys.close(fd)
+			out:close()
+			""");
+		type("lua /both.lua 2> /err; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("both"))).isEqualTo("true true one: 1 7 did one\ntwo\n");
+	}
+
 	@Test
 	void anOperatorCardsFileRunsALineAsACommandAndReadsItsLogFromItsOpen() {
 		var card = new com.payonel.modularcomputers.device.OperatorCard();
@@ -840,11 +865,8 @@ class McosTest extends McosHarness {
 		devices.put(Motherboard.exp(0), card);
 		boot();
 		file("bogus.txt", "command bogus\n");
-		file("last.lua", """
+		file("lines.lua", """
 			local sys = require("sys")
-			local out = assert(io.open("/last", "w"))
-			out:write(sys.ioctl(assert(sys.open("/dev/operator0")), "get").message)
-			out:close()
 			-- the old line (the command alone), and a word that isn't the method's: no calls
 			local codes = assert(io.open("/codes", "w"))
 			for _, line in ipairs({"time set night", "commands time set night"}) do
@@ -857,13 +879,12 @@ class McosTest extends McosHarness {
 			""");
 		type("tail -f /dev/operator0 | head -n 2 > /o &\r"); // (its log, from its open: as they run)
 		untilIdle();
-		type("echo command /time set day > /dev/operator0; cp /bogus.txt /dev/operator0 2> /e; lua /last.lua; touch /done\r");
+		type("echo command /time set day > /dev/operator0; cp /bogus.txt /dev/operator0 2> /e; lua /lines.lua; touch /done\r");
 		untilFile(root().resolve("done"), "");
 		assertThat(ran).as("each line command's call, its text one argument, its / dropped").containsExactly("time set day", "bogus");
 		assertThat(read(root().resolve("codes"))).as("a line that isn't command's call fails the write")
 			.isEqualTo("time set night EINVAL\ncommands time set night EINVAL\n");
 		assertThat(read(root().resolve("e"))).as("a command that failed fails its write").isNotEmpty();
-		assertThat(read(root().resolve("last"))).as("its last answer, the card's own").isEqualTo("Unknown command\n");
 		untilFile(root().resolve("o"), "time set day: 1 1000 Set the time to 1000\nbogus: 0 0 Unknown command\n");
 	}
 

@@ -126,7 +126,8 @@ The oldest frame that came, or nil. A frame is a table:
 
 ### pull() → entry or nil
 
-The traffic log's oldest entry, or nil: what the card's file reads as a line. A frame it sent is
+The traffic log's oldest entry, or nil: what the card's file reads as a line. Entries nobody has
+pulled yet are saved with the world. A frame it sent is
 named after the method that sent it; a frame that came is the card's own news, `arrived`:
 
 <!-- lua-fragment -->

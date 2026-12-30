@@ -75,7 +75,7 @@ public final class InternetCard extends Card {
 	 * {@link EventQueue#window}, the next entry saying how many as lost; pending till taken. Server
 	 * thread only: entries made on a request's thread wait in {@link #ending} for the next tick.
 	 */
-	private final EventQueue log = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.INTERNET, line, () -> { }, this::isAccepting);
+	private final EventQueue log = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.INTERNET, line, this::changed, this::isAccepting);
 	/** Requests' ends made on their threads, for the next tick to put in the log, in order. */
 	private final java.util.concurrent.ConcurrentLinkedQueue<Map<String, Object>> ending = new java.util.concurrent.ConcurrentLinkedQueue<>();
 	private final HttpExchange.Resolver resolver;
@@ -340,6 +340,19 @@ public final class InternetCard extends Card {
 	@Override
 	public InterruptLine interruptLine() {
 		return line;
+	}
+
+	/** Its log's entries waiting, and those on their way to it (its requests can't be: a connection doesn't outlast a load). */
+	@Override
+	public Map<String, Object> saved() {
+		Map<String, Object> saved = new LinkedHashMap<>();
+		log.save(saved, ending);
+		return saved;
+	}
+
+	@Override
+	public void restore(Map<String, Object> saved) {
+		log.restore(saved);
 	}
 
 	/** Everything stops: its requests close, what they had goes. */

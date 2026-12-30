@@ -579,9 +579,6 @@ local function devicefile(device, mode)
   local reads, writes = mode:sub(1, 1) == "r" or plus, mode:sub(1, 1) ~= "r" or plus
   local driver = driverof(device)
   local reads = driver and driver.reads or {"get"} -- (the methods a read gives the answers of: its driver knows its type's)
-  if driver and driver.stream and not writes then
-    return eventfile(device.id, driver) -- (its read is its events, a line each, from its open: its driver says so)
-  end
   local readable = (driver and driver.reads or device.get) ~= nil
   local lines = driver and driver.line
   local writable = (lines or device.set) ~= nil -- (lines is false with no driver: never "~= nil" alone)
@@ -596,8 +593,9 @@ local function devicefile(device, mode)
     return fail("EACCES")
   end
   local id = device.id
-  if events then
-    return eventfile(id, driver)
+  local log = events and eventfile(id, driver) -- (its read is its events, a line each)
+  if log and not writes then
+    return log
   end
   local data, at = nil, 0
   local written = nil -- what's been written: all of it (kept for close), or a line not yet ended
@@ -635,7 +633,7 @@ local function devicefile(device, mode)
     end
     return true
   end
-  return {
+  local file = {
     type = "device",
     eventkey = key,
     -- As a sysfs attribute, for poll: always readable (IN, a read gives the state at once); PRI once
@@ -763,6 +761,22 @@ local function devicefile(device, mode)
       return true
     end,
   }
+  if not log then
+    return file
+  end
+  -- A device with events and no get that takes lines (an operator card): written so, read as its events.
+  local unread, unwritten = log.events, log.close
+  log.write, log.flush = file.write, file.flush
+  log.events = function(self)
+    local ready = unread(self)
+    ready.OUT = true
+    return ready
+  end
+  log.close = function(self)
+    unwritten(self)
+    return file.close(self)
+  end
+  return log
 end
 
 -- Every device file, over what it reads and writes: its device's methods as its ioctls, by name,

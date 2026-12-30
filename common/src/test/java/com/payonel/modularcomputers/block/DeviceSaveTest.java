@@ -30,4 +30,87 @@ class DeviceSaveTest {
 	void nilStaysNil() {
 		assertThat(DeviceSave.value(DeviceSave.tag(Arrays.asList("a", null, "c")))).isEqualTo(Arrays.asList("a", null, "c"));
 	}
+
+	private static com.payonel.modularcomputers.runtime.Arguments args(Object... values) {
+		return new com.payonel.modularcomputers.runtime.Arguments(java.util.Arrays.asList(values));
+	}
+
+	/** Saves a card and loads it into another, which joins its computer's bus (a reset). */
+	private static <C extends com.payonel.modularcomputers.device.Card> C loaded(C card, C made) {
+		DeviceSave.restore(DeviceSave.tag(card.saved()), made);
+		made.accepting(false);
+		made.accepting(true);
+		return made;
+	}
+
+	/**
+	 * A card's log is saved with it (the user's): what nobody pulled yet is there after a load, and
+	 * an entry marks its block changed, or its chunk wouldn't be written.
+	 */
+	@Test
+	void anOperatorCardsLogOutlastsASave() {
+		var card = new com.payonel.modularcomputers.device.OperatorCard();
+		int[] marked = {0};
+		card.onChange(() -> marked[0]++);
+		card.accepting(true);
+		card.runWith(command -> new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 1000, "Set the time to 1000\n", "commands.time.set.absolute"));
+		card.command(args("time set day"));
+		card.command(args("time set night"));
+		assertThat(marked[0]).as("each entry marks its block changed").isEqualTo(2);
+		var after = loaded(card, new com.payonel.modularcomputers.device.OperatorCard());
+		assertThat(after.interruptPending()).isTrue();
+		assertThat(after.pull(args()).first()).isEqualTo(java.util.Map.of("event", "command", "command", "time set day",
+			"successes", 1L, "result", 1000L, "message", "Set the time to 1000\n", "key", "commands.time.set.absolute"));
+		assertThat(((java.util.Map<?, ?>) after.pull(args()).first()).get("command")).isEqualTo("time set night");
+		assertThat(after.pull(args()).first()).isNull();
+	}
+
+	/** And a network card's traffic, beside its frames. */
+	@Test
+	void aNetworkCardsTrafficOutlastsASave() {
+		var card = new com.payonel.modularcomputers.device.NetworkCard(com.payonel.modularcomputers.device.CardKind.NETWORK);
+		int[] marked = {0};
+		card.onChange(() -> marked[0]++);
+		card.accepting(true);
+		card.broadcast(args("hi"));
+		assertThat(marked[0]).isPositive();
+		var after = loaded(card, new com.payonel.modularcomputers.device.NetworkCard(com.payonel.modularcomputers.device.CardKind.NETWORK));
+		assertThat(after.pull(args()).first()).isEqualTo(java.util.Map.of("event", "broadcast", "bytes", 2L, "took", 0L, "ok", true));
+		assertThat(after.pull(args()).first()).isNull();
+		assertThat(after.receive(args()).first()).as("its frames are apart").isNull();
+	}
+
+	/** And an internet card's, an entry still on its way to the log too (a request's end, before the card's next tick). */
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("InternetCard.policy")
+	void anInternetCardsLogOutlastsASave() throws Exception {
+		com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> new com.payonel.modularcomputers.internet.InternetPolicy(true, java.util.List.of("127.0.0.1"), java.util.List.of()));
+		try (var closed = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+			String url = "http://127.0.0.1:" + closed.getLocalPort() + "/";
+			closed.close(); // (nobody listens: its requests fail)
+			var card = new com.payonel.modularcomputers.device.InternetCard();
+			card.accepting(true);
+			for (int i = 1; i <= 2; i++) {
+				Object handle = card.request(args(url + i)).first();
+				long deadline = System.currentTimeMillis() + 10_000;
+				while (!(card.response(args(handle)).failed())) {
+					assertThat(System.currentTimeMillis()).isLessThan(deadline);
+					Thread.sleep(5);
+				}
+				if (i == 1) {
+					card.tick(); // (the first in the log; the second still on its way)
+				}
+			}
+			var after = loaded(card, new com.payonel.modularcomputers.device.InternetCard());
+			for (int i = 1; i <= 2; i++) {
+				var entry = (java.util.Map<?, ?>) after.pull(args()).first();
+				assertThat(entry.get("url")).isEqualTo(url + i);
+				assertThat(entry.get("why")).isEqualTo("network");
+				assertThat(((java.util.Map<?, ?>) entry.get("call")).get("args")).isEqualTo(java.util.List.of(url + i));
+			}
+			assertThat(after.pull(args()).first()).isNull();
+		} finally {
+			com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
+		}
+	}
 }

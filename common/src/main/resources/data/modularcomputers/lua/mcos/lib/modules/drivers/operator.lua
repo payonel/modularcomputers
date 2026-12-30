@@ -10,7 +10,6 @@
 -- (a sitting cat, or tail -f, shows them as they run); "lost n" before one when n went before it,
 -- the card's log full.
 return {
-  stream = true, -- (its read is its events: its log)
   line = function(text)
     local name, rest = text:match("^%s*(%S+)%s*(.-)%s*$")
     if name == "command" then

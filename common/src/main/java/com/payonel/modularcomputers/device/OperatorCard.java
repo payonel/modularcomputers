@@ -36,10 +36,8 @@ public final class OperatorCard extends Card {
 	/** Its log's event: a command it ran (the method that caused it). */
 	public static final String COMMAND = "command";
 	private final com.payonel.modularcomputers.bus.InterruptLine line = new com.payonel.modularcomputers.bus.InterruptLine();
-	/** Its log: the commands it ran, kept as a device's events are (a window; lost said). Not saved. */
-	private final EventQueue log = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.OPERATOR, line, () -> { }, this::isAccepting);
-	/** Its last command's answer (a command block's own state: its SuccessCount and LastOutput); null before the first. */
-	private Map<String, Object> last;
+	/** Its log: the commands it ran, kept as a device's events are (a window; lost said), saved with it. */
+	private final EventQueue log = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.OPERATOR, line, this::changed, this::isAccepting);
 
 	public OperatorCard() {
 		super(CardKind.OPERATOR);
@@ -74,18 +72,12 @@ public final class OperatorCard extends Card {
 		answer.put("result", outcome.result());
 		answer.put("message", com.payonel.modularcomputers.runtime.ProgramText.bytes(outcome.message())); // (as the program's UTF-8)
 		answer.put("key", outcome.key());
-		last = answer;
 		Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("event", COMMAND);
 		entry.put("command", com.payonel.modularcomputers.runtime.ProgramText.bytes(text));
 		entry.putAll(answer);
 		log.add(entry);
 		return Result.ok(answer);
-	}
-
-	@Method(doc = "get(): its last command's answer, {successes, result, message, key}, as a command block keeps its own (nil before the first)")
-	public Result get(Arguments args) {
-		return Result.ok((Object) last);
 	}
 
 	@Method(doc = "pull(): its log's oldest entry, a command it ran, {event = \"command\", command (as run), successes, result, message, key}; lost (how many went before it, the log full) when some did; or nil")
@@ -106,6 +98,19 @@ public final class OperatorCard extends Card {
 	@Override
 	public com.payonel.modularcomputers.bus.InterruptLine interruptLine() {
 		return line;
+	}
+
+	/** Its log's entries waiting. */
+	@Override
+	public Map<String, Object> saved() {
+		Map<String, Object> saved = new LinkedHashMap<>();
+		log.save(saved);
+		return saved;
+	}
+
+	@Override
+	public void restore(Map<String, Object> saved) {
+		log.restore(saved);
 	}
 
 	/** It stopped taking data: its log goes. */

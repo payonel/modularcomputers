@@ -139,7 +139,7 @@ its connection.
 
 ### pull() → entry or nil
 
-The access log's oldest entry: a request's end, as a [command's end](/devices/robotics/#one-command-at-a-time)
+Entries nobody has pulled yet are saved with the world. The access log's oldest entry: a request's end, as a [command's end](/devices/robotics/#one-command-at-a-time)
 is, what the file reads as a line. Its method and URL are always there; then how it went:
 
 <!-- lua-fragment -->

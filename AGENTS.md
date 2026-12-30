@@ -604,11 +604,12 @@ server commands as a command block does, at its block, with a command block's pe
 server. A command that ran answers `true` and what the game gave of it, nothing added (the user's,
 2026-11-10: the card dispatched it, the rest is the command's, as an HTTP response is a server's):
 `{successes, result, message, key}`, a command block's success count, its last run's value, what it
-said, its last message's translation key. Its `get` is its last answer (a command block's own
-state, as it keeps SuccessCount and LastOutput: a device's state, not a second door), and its
-`pull` its log, a `command` event a command run; in mcos, `/dev/operator0`'s line written runs one
+said, its last message's translation key. It has no `get` (the user's, 2026-12-30:
+redundant, it repeated `command`'s answer; it has no state of its own, as the internet card). Its
+`pull` is its log, a `command` event a command run; in mcos, `/dev/operator0`'s line written runs one
 (`command time set day`, the method's call),
-and a read is its log from the file's open (the driver's `stream`).
+and a read is its log from the file's open (a device with events and no `get` reads as its events,
+written to as well when its driver takes lines).
 
 ### The internet card
 
@@ -885,6 +886,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   - **mcos asks a waiting command again at most once a tick** unless one of its devices raised its
     interrupt (the board's state moves a tick at a time); news its retry takes into other files
     counts as the pass's progress (`k.delivered`), so their waiters are served before an idle.
+  - **A log is saved as any events are** (the user's, 2026-12-30): the operator, internet and network
+    cards' entries nobody pulled yet outlast a save, as a save isn't a power cut.
   - **What a load brought is its program's:** a device restored from a save keeps its events and a
     command under way through the first reset after the load (`EventQueue.clear` answering false: a
     hub's card joining after the program went on), and **a command under way goes on** (the user's,
@@ -1284,7 +1287,7 @@ Lessons from mistakes, each with its test:
 - **An API shape nobody asked for is a spec departure:** a `set(action)` dispatcher was put on
   robotics so its driver had one method to write to, then copied to the field, crafting, Bluetooth,
   operator and Disk Station cards: a second door into every command, and end events named after an
-  action, not the method called. A `/dev` file's text is its driver's to map onto the methods;
+  action, not the method called. (The operator card's `get` was one: its last answer again.) A `/dev` file's text is its driver's to map onto the methods;
   a device's API grows only by what's asked for. (`OneDoorTest`)
 - **An answer at once can become an event:** a command taken while its robot was held is given
   again once let go, and its refusal then was put in its end as a free-form why (`no legs`), and

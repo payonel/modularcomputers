@@ -33,7 +33,7 @@ any player.
 - **Write:** a line written is a call of the card's `command` method, by its own name, as an ioctl
   is: `command <text>`, everything after `command` the command's text, one argument
   (`command time set day` is `command("time set day")`; a leading `/` is allowed), run at once. A
-  write whose command succeeded in no run fails (`EINVAL`); the card's `get` then says what the
+  write whose command succeeded in no run fails (`EINVAL`); the card's log then says what the
   server answered. A line that is not `command`'s call (the command alone, `time set day`), or
   `command` with no text, fails the same way.
 - **Read:** its log, a line for each command it runs (any program's), from the moment the file was
@@ -77,14 +77,11 @@ A command that didn't work still answers, with `successes = 0`: only an empty co
 call, with `bad_argument` (`expected = "command"`), or one that isn't UTF-8 (`expected =
 "printable"`). A command is text, as a program writes it, in UTF-8, and so is what the game says.
 
-### get() → {successes, result, message, key} or nil
-
-Its last command's answer, as a command block keeps its own (nil before the first).
-
 ### pull() → entry or nil
 
 Its log's oldest entry, a command it ran: `{event = "command", command, successes, result, message,
-key}` (`command` as it ran, its `/` dropped), and `lost` when entries went before it.
+key}` (`command` as it ran, its `/` dropped), and `lost` when entries went before it. Entries nobody
+has pulled yet are saved with the world.
 
 ## Events
 

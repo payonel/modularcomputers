@@ -474,8 +474,14 @@ public final class EventQueue {
 
 	/** What it holds, to save: the events waiting, and how many were lost since the last kept. */
 	public void save(Map<String, Object> saved) {
-		saved.put("events", events.stream().map(Waiting::event).toList());
-		saved.put("ends", events.stream().map(Waiting::end).toList()); // (which are ends: never dropped, at a load too)
+		save(saved, java.util.List.of());
+	}
+
+	/** And a log's entries on their way to it ({@link #record}, at its device's next tick), after those. */
+	void save(Map<String, Object> saved, java.util.Collection<Map<String, Object>> coming) {
+		var all = java.util.stream.Stream.concat(events.stream(), coming.stream().map(entry -> new Waiting(entry, false))).toList();
+		saved.put("events", all.stream().map(Waiting::event).toList());
+		saved.put("ends", all.stream().map(Waiting::end).toList()); // (which are ends: never dropped, at a load too)
 		saved.put("lost", lost);
 	}
 

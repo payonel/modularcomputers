@@ -55,10 +55,10 @@ public final class NetworkCard extends Card {
 	/**
 	 * Its traffic, its frames in and out (its /dev file's: as tcpdump shows a card's), kept as a
 	 * device's events are: a window, its oldest going past {@link EventQueue#window}, the next
-	 * entry saying how many as lost (the user's). Not saved, and its news isn't held pending: its
+	 * entry saying how many as lost (the user's), saved with it. Its news isn't held pending: its
 	 * frames' interrupt isn't held up by a log nobody reads.
 	 */
-	private final EventQueue traffic = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.NETWORK, line, () -> { }, this::isAccepting);
+	private final EventQueue traffic = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.NETWORK, line, this::changed, this::isAccepting);
 	/** How far a WLAN card's signal reaches now, in blocks: at most its tier's, as set (OpenComputers' strength). */
 	private int strength;
 
@@ -292,11 +292,14 @@ public final class NetworkCard extends Card {
 		return "receive";
 	}
 
-	/** Its frames waiting, and its wake message. */
+	/** Its frames waiting, its traffic log, its wake message and its strength. */
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
 		frames.save(saved);
+		Map<String, Object> log = new LinkedHashMap<>();
+		traffic.save(log);
+		saved.put("traffic", log);
 		if (wakeMessage != null) {
 			saved.put("wake", wakeMessage);
 		}
@@ -307,8 +310,10 @@ public final class NetworkCard extends Card {
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public void restore(Map<String, Object> saved) {
 		frames.restore(saved);
+		traffic.restore(saved.get("traffic") instanceof Map<?, ?> log ? (Map<String, Object>) log : Map.of());
 		wakeMessage = saved.get("wake") instanceof String message ? message : null;
 		strength = saved.get("strength") instanceof Number set ? (int) Math.clamp(set.longValue(), 0, maxRange()) : maxRange();
 	}

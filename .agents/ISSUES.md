@@ -22,13 +22,17 @@ None known.
   device reports every change to its state"): the robotic piston (its arms), the photomask (its
   work), the screen (what it shows; its keys come as data), a case's battery (its charge). Each
   needs events of its own.
-- **The operator card's and the internet card's logs aren't saved.** `Device.saved` says a save
-  isn't a power cut (events waiting for a program are kept), and every other device with an
-  `EventQueue` keeps its events through a save; these two logs don't (the operator card's says
-  "Not saved.", its `onChange` a no-op, so an entry doesn't mark its chunk changed either), so a
-  command's or a request's entry not yet read is gone after an unload. Whether that's meant (an
-  internet card's requests can't outlive a save, so its log might go with them) is the user's call.
-
+- **An internet request under way at a save is gone after the load, unsaid.** Its connection can't
+  be kept, but nothing says so: no entry in the card's log, and its handle isn't there. And the card
+  counts its handles from 1 again (`InternetCard.nextHandle` isn't saved), so a saved program's old
+  handle can name a new request, another program's. Read from the code, not probed. Recommended: save
+  the count, and log each such request's end, `interrupted`.
+- **A file only written to holds its device's readers back.** Every file open on a device gets its own
+  copy of each event, and one with 32 unread (`FILE_EVENTS`, devfs) stops the device's events for all.
+  A program that opens an operator card's file to write, and never reads, fills its copy: another
+  program's read of the log stopped after 32 of 50 commands (probed, 2026-12-30; the daylight example
+  keeps such a file open). Any device with events whose file takes lines has it. Open: a file opened to write
+  only gets no events (its `pull` ioctl then answers nil), or gets them from its first `pull` on.
 - **A Disk Station's action refused after it's paid.** `DiskStation.onTarget` pays before the action is
   checked, so a clone refused as too large, or an update refused on a raw disk, spends its power for
   nothing. Recommended: check first, then pay.
