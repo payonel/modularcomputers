@@ -37,14 +37,6 @@ public interface Device {
 	}
 
 	/**
-	 * An interrupt of its own that's about no queue: on while it has news a method says (a sound card:
-	 * room again, or played out), off once that's looked at.
-	 */
-	default boolean interruptPending() {
-		return false;
-	}
-
-	/**
 	 * Its power from the bus, if it takes any (see {@link BusPower}): it has power while a running
 	 * computer has it on its bus, and owes what it draws. Null for a device that takes none; such
 	 * a device just loses power when it leaves a running computer's bus, or the computer goes off.

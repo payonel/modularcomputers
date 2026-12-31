@@ -13,10 +13,7 @@ import java.util.Optional;
  * (none named: any).
  */
 public record WaitSource(Object id, List<String> queues) {
-	/** An interrupt of a device's own that's about no queue ({@link com.payonel.modularcomputers.bus.Device#interruptPending}), among its queues' names. */
-	public static final String ITS_OWN = "";
-
-	/** What ended a wait of an id: its queues with something in them (none: an interrupt of its own), and whether it isn't there. */
+	/** What ended a wait of an id: its queues with something in them, and whether it isn't there. */
 	public record Ready(List<String> queues, boolean missing) {
 	}
 
@@ -51,11 +48,8 @@ public record WaitSource(Object id, List<String> queues) {
 	Ready ready(Board board, Collection<String> already) {
 		Optional<List<String>> raised = board.ready(id);
 		List<String> ready = new ArrayList<>();
-		boolean own = false;
 		for (String queue : raised.orElse(List.of())) {
-			if (queue.equals(ITS_OWN)) {
-				own = queues.isEmpty();
-			} else if (queues.isEmpty() || queues.contains(queue)) {
+			if (queues.isEmpty() || queues.contains(queue)) {
 				ready.add(queue);
 			}
 		}
@@ -64,7 +58,7 @@ public record WaitSource(Object id, List<String> queues) {
 				ready.add(queue);
 			}
 		}
-		return ready.isEmpty() && !own && raised.isPresent() ? null : new Ready(List.copyOf(ready), raised.isEmpty());
+		return ready.isEmpty() && raised.isPresent() ? null : new Ready(List.copyOf(ready), raised.isEmpty());
 	}
 
 	/** What of {@code sources} ends a wait now, by id: the same id given twice is one, its queues together. */

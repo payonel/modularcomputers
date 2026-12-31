@@ -26,7 +26,7 @@ own walk.
 | Queue | Lossless | Holds | Found on |
 |---|---|---|---|
 | `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/) |
-| `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the bus |
+| `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) (how full its buffer is: only the last event is kept); the bus |
 | `data` | no | the bytes typed at a [terminal](/devices/terminal/) | terminals, `"console"` |
 | `data` | yes | the frames that came | network cards |
 | `head`, `body` | yes | a response's status and headers, and its bytes | an [internet request](/devices/internet-card/) |
@@ -52,7 +52,7 @@ end
   reads. Nothing can drop it there.
 - `doc`: what it's for, in a sentence.
 
-A device with nothing to give (an EEPROM, a sound card) has none.
+A device with nothing to give (an EEPROM) has none.
 
 ## Reading one
 

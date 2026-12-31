@@ -3,8 +3,8 @@
 -- A tone sweeps up and down and swings between the card's two speakers, for SECONDS, or until
 -- someone runs `touch /tmp/siren.off`. It drives the sound card through its own methods, which are
 -- its /dev/dsp file's ioctls: setFormat (stereo), getFormat, write (which takes only what fits in
--- the buffer and says how much: the program waits for the card's news, poll's PRI, before it
--- writes the rest), sync (has it all played?), getDelay (what is still queued) and reset (drop it,
+-- the buffer and says how much: the program reads the card's next event, that it has played down
+-- to half, before it writes the rest), sync (has it all played?), getDelay (what is still queued) and reset (drop it,
 -- so the siren stops at once rather than playing on for its last second).
 local sys = require("sys")
 
@@ -17,7 +17,7 @@ local SILENCE = 128      -- an unsigned 8-bit sample's middle
 local VOLUME = 90        -- how far a wave swings from it
 local STOP = "/tmp/siren.off"  -- the file that stops it
 
-local dsp = assert(sys.open("/dev/dsp", "w"))
+local dsp = assert(sys.open("/dev/dsp", "r+"))  -- (to write, and to read its events)
 assert(sys.ioctl(dsp, "setFormat", {rate = RATE, encoding = "u8", channels = 2}))
 local format = sys.ioctl(dsp, "getFormat")
 print(("siren: %d Hz, %s, %d channels"):format(format.rate, format.encoding, format.channels))
@@ -42,7 +42,7 @@ local function play(data)
     local taken = assert(sys.ioctl(dsp, "write", data))
     data = data:sub(taken + 1)
     if #data > 0 then
-      sys.poll({[dsp] = {PRI = true}})  -- the card says when half its buffer is free
+      sys.ioctl(dsp, "read", "events")  -- waits: the card says when half its buffer is free
     end
     if sys.stat(STOP) then
       return false

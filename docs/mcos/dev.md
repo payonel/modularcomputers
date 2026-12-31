@@ -240,7 +240,8 @@ with `EROFS`.
 A [sound card](/devices/sound-card/)'s file is OSS's `/dev/dsp` (`dsp`, then `dsp1`). What you write
 plays, and a write waits while the card's buffer (one second) is full. An open starts at OSS's
 defaults (8000 samples a second, unsigned 8-bit, mono), so `cat file.raw > /dev/dsp` plays a raw
-file. The card is not opened for reading. Its `ioctl`s are OSS's names:
+file. The card does not record, so its file is not opened only to read; opened `"r+"`, it also gives the
+card's [events](/devices/sound-card/#events), how full its buffer is. Its `ioctl`s are OSS's names:
 
 | ioctl | Argument | Does |
 |---|---|---|

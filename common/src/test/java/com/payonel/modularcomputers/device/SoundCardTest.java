@@ -90,33 +90,120 @@ class SoundCardTest {
 		assertThat(card.format().block()).as("a block size if none is said").isEqualTo(SoundFormat.DEFAULT_BLOCK);
 	}
 
+	/** A card a program runs on. */
+	private static SoundCard running() {
+		SoundCard card = new SoundCard();
+		card.accepting(true);
+		return card;
+	}
+
+	/** Its next event as {used, capacity} (null: none); it says {@code buffer}. */
+	private static List<Long> said(SoundCard card) {
+		if (!(Reads.event(card) instanceof Map<?, ?> event)) {
+			return null;
+		}
+		assertThat(event.get("event")).isEqualTo("buffer");
+		return List.of((Long) event.get("used"), (Long) event.get("capacity"));
+	}
+
+	/** The user's, 2026-12-31: said as it's played down to half and as it runs out, whoever asked for what. */
 	@Test
-	void aWriteTakesWhatFitsAndItsInterruptSaysWhenThereIsRoomAgain() {
-		SoundCard card = new SoundCard(); // 8000 bytes a second: its buffer holds a second
+	void itSaysHowFullItsBufferIsAsItsPlayedDownToHalfAndAsItRunsOut() {
+		SoundCard card = running(); // 8000 bytes a second: its buffer holds a second
 		assertThat(card.write(args(bytes(6000))).first()).isEqualTo(6000L);
 		assertThat(card.write(args(bytes(6000))).first()).as("what fits").isEqualTo(2000L);
-		assertThat(Reads.waiting(card)).as("full").isFalse();
 		assertThat(card.play(0)).as("a tick's worth").hasSize(400);
-		assertThat(Reads.waiting(card)).isFalse();
-		card.play(10); // half a second more
-		assertThat(Reads.waiting(card)).as("room for half its buffer: the writer may go on").isTrue();
-		assertThat(card.write(args(bytes(100))).first()).isEqualTo(100L);
-		assertThat(Reads.waiting(card)).as("taken").isFalse();
+		card.play(9);
+		assertThat(said(card)).as("4000 left of 8000 is half").isEqualTo(List.of(4000L, 8000L));
+		card.play(10);
+		card.play(18);
+		assertThat(Reads.waiting(card)).as("said once, not each tick below half").isFalse();
+		card.play(19);
+		assertThat(said(card)).as("it ran out").isEqualTo(List.of(0L, 8000L));
+		card.play(20);
+		assertThat(Reads.waiting(card)).as("nothing to play, nothing to say").isFalse();
 	}
 
 	@Test
-	void itPlaysByGameTimeWholeUnitsAndSyncSaysWhenItsPlayedOut() {
-		SoundCard card = new SoundCard();
+	void onlyItsLastEventWaitsAndSaysOneWasLost() {
+		SoundCard card = running();
+		card.write(args(bytes(8000)));
+		card.play(0);
+		card.play(10);
+		card.play(20);
+		assertThat(card.queues().getFirst().capacity()).isEqualTo(1);
+		assertThat(Reads.event(card)).isEqualTo(Map.of("event", "buffer", "used", 0L, "capacity", 8000L, "lost", 1L));
+		assertThat(Reads.waiting(card)).isFalse();
+		card.write(args(bytes(8000)));
+		card.play(21);
+		card.play(60);
+		assertThat(said(card)).as("down to half and out in one tick: one event").isEqualTo(List.of(0L, 8000L));
+	}
+
+	@Test
+	void aSoundShorterThanHalfSaysOnlyThatItRanOut() {
+		SoundCard card = running();
+		card.write(args(bytes(1000)));
+		card.play(0);
+		card.play(1);
+		assertThat(Reads.waiting(card)).isFalse();
+		card.play(2);
+		assertThat(said(card)).isEqualTo(List.of(0L, 8000L));
+	}
+
+	@Test
+	void aResetOrANewFormatEmptiesItAndSaysSoOnlyWhenItHadSomething() {
+		SoundCard card = running();
+		card.reset(args());
+		assertThat(Reads.waiting(card)).as("nothing was queued").isFalse();
+		card.write(args(bytes(8000)));
+		card.reset(args());
+		assertThat(said(card)).isEqualTo(List.of(0L, 8000L));
+		card.write(args(bytes(8000)));
+		card.setFormat(args(Map.of("rate", 11025L)));
+		assertThat(said(card)).as("the new one's buffer").isEqualTo(List.of(0L, 11025L));
+	}
+
+	@Test
+	void itPlaysByGameTimeWholeUnitsAndSyncSaysWhetherAllHasPlayed() {
+		SoundCard card = running();
 		card.setFormat(args(Map.of("rate", 22050L, "encoding", SoundFormat.S16LE, "channels", 2L)));
 		card.write(args(bytes(4 * 2205))); // a tenth of a second
-		assertThat(card.sync(args()).first()).isEqualTo(false);
+		assertThat(card.sync(args()).first()).as("still playing").isEqualTo(false);
 		assertThat(card.play(100)).as("a twentieth of a second, whole frames").hasSize(4 * 1102);
 		assertThat(card.playing()).isTrue();
 		assertThat(card.play(101).length + 4 * 1102).as("the rest by the next tick").isEqualTo(4 * 2205);
-		assertThat(Reads.waiting(card)).as("played out: one syncing hears").isTrue();
-		assertThat(card.sync(args()).first()).isEqualTo(true);
+		assertThat(said(card)).as("it ran out").isEqualTo(List.of(0L, 4L * 22050));
+		assertThat(card.sync(args()).first()).as("all played").isEqualTo(true);
 		assertThat(card.play(102)).isNull();
 		assertThat(card.playing()).isFalse();
+	}
+
+	/** Seen failing: a write that fit made the card forget who waited for it to play out. */
+	@Test
+	void aWriteAfterASyncDoesntKeepItFromSayingItRanOut() {
+		SoundCard card = running();
+		card.write(args(bytes(400)));
+		assertThat(card.sync(args()).first()).isEqualTo(false);
+		card.write(args(bytes(400)));
+		card.play(0);
+		card.play(1);
+		assertThat(said(card)).isEqualTo(List.of(0L, 8000L));
+	}
+
+	/** Its computer's chunk unloaded, a card in a hub still loaded plays on, and its saved program hears of it. */
+	@Test
+	void itPlaysOutWhileItsComputerIsUnloadedAndItsProgramHearsOfIt() {
+		SoundCard card = running();
+		card.write(args(bytes(400)));
+		card.suspend();
+		card.play(0);
+		assertThat(card.kept()).isTrue();
+		assertThat(said(card)).isEqualTo(List.of(0L, 8000L));
+		card.accepting(false);
+		card.write(args(bytes(400)));
+		card.play(1);
+		assertThat(Reads.waiting(card)).as("no program: nothing said").isFalse();
 	}
 
 	@Test

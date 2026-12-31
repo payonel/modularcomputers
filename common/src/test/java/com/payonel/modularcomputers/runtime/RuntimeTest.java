@@ -28,12 +28,11 @@ import org.junit.jupiter.api.Test;
 
 /** Mock programs running on a machine through the motherboard API, as Lua code will. */
 class RuntimeTest {
-	/** A device with a lossy queue of readings and a lossless one of results, and an interrupt of its own. */
+	/** A device with a lossy queue of readings and a lossless one of results. */
 	public static final class Sensor implements Device {
 		private final com.payonel.modularcomputers.device.DeviceQueues queues = new com.payonel.modularcomputers.device.DeviceQueues(null,
 			new com.payonel.modularcomputers.bus.InterruptLine(), () -> {
 		}, () -> true).withActions("results").withEvents("readings");
-		boolean own;
 
 		void measure(long value) {
 			queues.add(Map.of("event", "reading", "value", value));
@@ -51,11 +50,6 @@ class RuntimeTest {
 		@Override
 		public DeviceType type() {
 			return DeviceType.HEARING;
-		}
-
-		@Override
-		public boolean interruptPending() {
-			return own;
 		}
 
 		@Method(doc = "zero(): back to zero")
@@ -417,15 +411,6 @@ class RuntimeTest {
 			machine.tick();
 		}
 		assertThat(seen).containsExactly(Map.of(), 5L);
-	}
-
-	@Test
-	void anInterruptOfADevicesOwnEndsAWaitOnItsIdNamingNoQueue() {
-		sensor.own = true;
-		assertThat(note((board, seen) -> {
-			seen.add(Reads.woke(board.waitForInterrupt(60, "id:sensor-1")));
-			seen.add(Reads.woke(board.waitForInterrupt(0, WaitSource.of("id:sensor-1", "events"))));
-		})).containsExactly(Map.of("id:sensor-1", List.of()), Map.of());
 	}
 
 	@Test

@@ -91,6 +91,7 @@ An event's `event` is the method that caused it, or one of the device's own-news
 | audio sensor | `AudioSensorCard` | `sound` |
 | network card | `NetworkCard` | `arrived` (a frame came) |
 | charging pad | `ChargingPad` | `docked`, `undocked` |
+| sound card | `SoundCard` | `buffer` (how full its buffer is) |
 | the bus | `Bus` | `joined`, `left` |
 | disk | `Disk` | `create`, `modify`, `format` |
 
@@ -116,7 +117,7 @@ reads this table and the Fields below and checks the code against them.
 | `buffer` | the power it holds now | number | charging pad's `get` |
 | `bytes` | a size in bytes moved (a frame's, a body's) | number | network and internet logs |
 | `call` | `{args, progress}`: what an action was given, how far it got | table | a result that isn't ok |
-| `capacity` | the most it holds (a disk's bytes; a pad's power; a queue's items or bytes) | number | disk, charging pad, `board.queues` |
+| `capacity` | the most it holds (a disk's bytes; a pad's power; a sound card's buffer, bytes; a queue's items or bytes) | number | disk, charging pad, sound card, `board.queues` |
 | `cause` | why the board last shut down (a word) | string | `lastShutdown()` |
 | `channels` | a sound format's channels | number | sound card |
 | `charging` | whether the pad is charging a robot | boolean | charging pad |
@@ -197,7 +198,7 @@ reads this table and the Fields below and checks the code against them.
 | `took` | how many cards took a frame | number | network log |
 | `type` | what kind of device (`storage`), or of path (`file`, `directory`, `link`) | word | device info; disk's `list` and `stat` (its shape by its type) |
 | `url` | a URL | string | internet card |
-| `used` | how much is in use (a disk's bytes; what's still in a device's queue) | number | disk, `board.queues` |
+| `used` | how much is in use (a disk's bytes; a sound card's bytes left to play; what's still in a device's queue) | number | disk, sound card, `board.queues` |
 | `value` | what was given or named, as given | any | `bad_argument`, `bad_state`, `denied`, `not_found` |
 | `why` | a failure's word | word | failures, results, notices |
 | `wireless` | whether a network card is a WLAN card | boolean | network card info |

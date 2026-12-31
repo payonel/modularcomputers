@@ -937,4 +937,105 @@ class DeviceQueuesMcosTest extends McosHarness {
 			""");
 		says("work EINVAL");
 	}
+
+	// A sound card's events: how full its buffer is, only the last kept.
+
+	/** A sound card that plays while {@code plays[0]}. */
+	private com.payonel.modularcomputers.device.SoundCard sound(boolean[] plays) {
+		var card = new com.payonel.modularcomputers.device.SoundCard();
+		devices.put(Motherboard.exp(1), card);
+		long[] time = {0};
+		ticks.add(() -> {
+			if (plays[0]) {
+				card.play(time[0]++);
+			}
+		});
+		return card;
+	}
+
+	@Test
+	void aThreadWaitingForASoundCardToPlayOutIsToldThoughAnotherWrites() {
+		boolean[] plays = {false};
+		sound(plays);
+		boot();
+		run("two", """
+			local thread = require("thread")
+			local dsp = assert(sys.open("/dev/dsp", "w"))
+			assert(sys.write(dsp, ("\\128"):rep(2000)))
+			local answer
+			local syncer = thread.create(function() answer = sys.ioctl(dsp, "SNDCTL_DSP_SYNC") end)
+			while syncer:status() ~= "suspended" do sys.sleep(0.05) end
+			assert(sys.write(dsp, ("\\128"):rep(400)))
+			mark("written")
+			syncer:join()
+			out(tostring(answer), sys.ioctl(dsp, "getDelay"))
+			""");
+		marked("written");
+		plays[0] = true;
+		says("true 0");
+	}
+
+	/**
+	 * A sync waits without spinning, though a write was refused before it (seen failing: the old card's
+	 * interrupt was up from half on), and what the card says as it plays doesn't fill the log.
+	 */
+	@Test
+	void aWriteAndASyncWaitAtRestAndPlayingLeavesTheLogAlone() {
+		boolean[] plays = {false};
+		var card = sound(plays);
+		boot();
+		run("rest", """
+			local dsp = assert(sys.open("/dev/dsp", "w"))
+			local taken = sys.ioctl(dsp, "write", ("\\128"):rep(9000))
+			mark("full")
+			assert(sys.ioctl(dsp, "sync"))
+			mark("synced")
+			assert(sys.write(dsp, ("\\128"):rep(20000)))
+			assert(sys.ioctl(dsp, "SNDCTL_DSP_SYNC"))
+			local logged = 0
+			for _, entry in ipairs(sys.klog()) do
+			  for _, value in pairs(entry) do
+			    if tostring(value):find("event=buffer", 1, true) then logged = logged + 1 end
+			  end
+			end
+			out(taken, sys.ioctl(dsp, "getDelay"), logged)
+			""");
+		marked("full");
+		watchedAndIdle();
+		plays[0] = true;
+		int part = 3000; // (under half: its event has come, and been taken)
+		settle(() -> (Long) card.getDelay(new Arguments(java.util.List.of())).first() <= part);
+		plays[0] = false;
+		watchedAndIdle();
+		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
+		long before = runner.resumes();
+		watchedAndIdle();
+		assertThat(runner.resumes() - before).as("how often it ran while it waited").isLessThan(WATCHED_TICKS / 2);
+		plays[0] = true;
+		says("8000 0 0");
+	}
+
+	/** Open to write and to read, a sound card's file gives its events, with a time limit too; the devices library opens it so. */
+	@Test
+	void aSoundCardsFileOpenBothWaysGivesItsEvents() {
+		boolean[] plays = {false};
+		sound(plays);
+		boot();
+		run("both", """
+			local devices = require("devices")
+			local fd = assert(sys.open("/dev/dsp", "r+"))
+			local dsp = assert(devices.open("dsp"))
+			assert(dsp.write(("\\128"):rep(8000)) == 8000)
+			local before = more(fd)
+			mark("full")
+			local half = sys.ioctl(fd, "read", "events")
+			local same = dsp.read("events")
+			local last = devices.event(dsp, 60)
+			local none, _, errno = sys.open("/dev/dsp", "r")
+			out(tostring(before), half.event, half.used, half.capacity, same.seq - half.seq, last.used, tostring(none), errno)
+			""");
+		marked("full");
+		plays[0] = true;
+		says("false buffer 4000 8000 0 0 nil EACCES");
+	}
 }

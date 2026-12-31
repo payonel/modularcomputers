@@ -66,6 +66,31 @@ class DeviceSaveTest {
 		assertThat(Reads.any(after)).isNull();
 	}
 
+	/** What a sound card has queued, its format and its event outlast a save (none did: a program waiting for room waited for ever, seen failing). */
+	@Test
+	void whatASoundCardPlaysOutlastsASave() {
+		var card = new com.payonel.modularcomputers.device.SoundCard();
+		card.accepting(true);
+		card.setFormat(args(java.util.Map.of("rate", 44100L, "encoding", "s16le", "channels", 2L)));
+		byte[] noise = new byte[44100 * 4]; // (all it holds, more than one string of NBT's can)
+		new java.util.Random(1).nextBytes(noise);
+		assertThat(card.write(args(new String(noise, java.nio.charset.StandardCharsets.ISO_8859_1))).first()).isEqualTo((long) noise.length);
+		var played = new java.io.ByteArrayOutputStream();
+		for (int tick = 0; tick < 12; tick++) {
+			played.writeBytes(card.play(tick));
+		}
+		var after = loaded(card, new com.payonel.modularcomputers.device.SoundCard());
+		assertThat(after.getFormat(args()).first()).isEqualTo(card.getFormat(args()).first());
+		assertThat(((java.util.Map<?, ?>) Reads.event(after)).get("event")).as("down to half, before the save").isEqualTo("buffer");
+		after.accepting(true);
+		byte[] out;
+		for (int tick = 500; (out = after.play(tick)) != null; tick++) {
+			played.writeBytes(out);
+		}
+		assertThat(played.toByteArray()).as("every byte, in order").isEqualTo(noise);
+		assertThat(((java.util.Map<?, ?>) Reads.event(after)).get("used")).isEqualTo(0L);
+	}
+
 	/** And a network card's traffic, beside its frames. */
 	@Test
 	void aNetworkCardsTrafficOutlastsASave() {

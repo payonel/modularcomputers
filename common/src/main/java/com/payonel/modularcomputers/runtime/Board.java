@@ -170,9 +170,8 @@ public interface Board {
 	void reboot();
 
 	/**
-	 * What's ready of {@code id} now (a name, or a {@link Handle}): its queues with something in them,
-	 * {@link WaitSource#ITS_OWN} for an interrupt of its own that's about no queue; empty when it isn't
-	 * there. The one place a program's name for a device meets the bus: a card in a slot is found by its
+	 * What's ready of {@code id} now (a name, or a {@link Handle}): its queues with something in them; empty when it
+	 * isn't there. The one place a program's name for a device meets the bus: a card in a slot is found by its
 	 * slot's path and its id alike.
 	 */
 	Optional<List<String>> ready(Object id);

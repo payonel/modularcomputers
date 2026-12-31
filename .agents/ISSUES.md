@@ -7,13 +7,7 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **A write ends another's wait for a sound card to play out, for good.** `SoundCard.write` clears
-  `syncing`, so a thread waiting in `SNDCTL_DSP_SYNC` while another writes something that fits is never
-  told (its interrupt doesn't come once it's all played). Seen in a scratch test of the card.
-- **A `sync` after a refused write spins.** `SoundCard.sync` leaves `waiting` set, so from the buffer half
-  empty till it's played out the interrupt is up, and a loop of `sync` and `board.waitForInterrupt` wakes
-  every tick with `sync` still false (10 ticks in a scratch test). Both come of one interrupt standing for
-  two reasons: see the decision "What a sound card's interrupt is about".
+None known.
 
 ## Gaps
 
@@ -40,10 +34,6 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Decisions for the user
 
-- **What a sound card's interrupt is about.** It has no queue, so a wait on it ends with an empty list: the
-  program knows only that room it was refused is there, or that what it `sync`ed on has played out, and
-  asks again (`write`, `sync`) to know which. Open: keep that and fix the two bugs above in the card, or
-  give it an `events` queue saying which (`room`, `played`), so no interrupt is without a queue.
 - **The rename to "Unyielding Computers".** Syscalls freeze, they don't yield. It touches the mod id,
   the package, `maven_group`, the archives name, both loaders' metadata, the mixin configs, the
   config file's name, the world's `modularcomputers/disks` folder, the GitHub repo and the Pages URL:

@@ -124,11 +124,24 @@ public final class ExpansionHubBlockEntity extends CardHolderBlockEntity {
 		return card;
 	}
 
+	/** Its saved form is being made for players: what its cards hold is the server's (a sound card's a second of samples). */
+	private boolean syncing;
+
+	@Override
+	public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderLookup.Provider registries) {
+		syncing = true;
+		try {
+			return super.getUpdateTag(registries);
+		} finally {
+			syncing = false;
+		}
+	}
+
 	/** What its cards hold for programs (events) and the settings programs made: a save isn't a power cut. */
 	@Override
 	protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) {
 		super.saveAdditional(output);
-		for (int slot = 0; slot < SLOTS; slot++) {
+		for (int slot = 0; slot < SLOTS && !syncing; slot++) {
 			if (devices[slot] != null) {
 				DeviceSave.save(output, CARD + slot, devices[slot]);
 			}

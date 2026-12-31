@@ -1434,11 +1434,6 @@ function syscalls.uptime()
   return board.uptime() / TICKS_PER_SECOND
 end
 
--- Devices with no queues whose interrupt came since their files last looked (by id: a sound card's,
--- with room again): such a device's file is ready for poll (PRI) while its device has news. One with
--- queues is while they have something (devfs's).
-k.news = {}
-
 -- A device's label (an entry of k.devices): on its item, set by the board; "" or nil for none
 -- (a device file's setLabel ioctl). EINVAL for one that can't be (too long, not printable), EPERM
 -- for a device that can't have one (no item to keep it on).
@@ -1819,8 +1814,8 @@ local function run(p)
   -- (it yielded at its top: it gave up its turn, sched_yield)
 end
 
--- What blocked syscalls wait on, by id (a device's, or a handle): its queues by name, or true for any
--- interrupt of its. The idle wait hears them, until it ends: a syscall asked again listens again.
+-- What blocked syscalls wait on, by id (a device's, or a handle): its queues by name, or true for one
+-- with none, whose going is heard. The idle wait hears them, until it ends: a syscall asked again listens again.
 -- Listened to only when it was just found empty: a queue left with something in it would end the wait
 -- at once, for ever (a queue's interrupt stays raised till it's read); for one, k.soon.
 local listening = {}
@@ -1922,13 +1917,8 @@ local function idle()
   if woke.bus then
     consolegone = false -- (the bus's news is taken at the next pass)
   end
-  for source, queues in pairs(woke) do
-    if #queues == 0 and not queues.missing then
-      k.news[source] = true -- (an interrupt about no queue: its file is ready for poll, PRI)
-    end
-    if k.raised then
-      k.raised(source) -- (a module's: a network card's frames)
-    end
+  for source in pairs(k.raised and woke or {}) do
+    k.raised(source) -- (a module's: a network card's frames)
   end
   if retryat and board.uptime() >= retryat then
     respawn()

@@ -24,9 +24,9 @@ Every device with [queues](/concepts/queues/), one for each: a [terminal](/devic
 [audio](/devices/audio-sensor/), [weather](/devices/weather-sensor/)), a
 [redstone card](/devices/redstone-card/) (a face changed, or a set was applied), a
 [robot](/devices/robotics/) (a walk done), a [disk](/devices/disk/) (a file changed), an
-[internet request](/devices/internet-card/) (part of a response) and so on. The bus itself has one, for
-the devices that join and leave. The [sound card](/devices/sound-card/) has no queue but does have an
-interrupt: there's room in its buffer again, or what was queued has played out.
+[internet request](/devices/internet-card/) (part of a response), a
+[sound card](/devices/sound-card/) (its buffer has played down to half, or run out) and so on. The bus
+itself has one, for the devices that join and leave.
 
 A device reports every change to its state, from wherever it came, in its own terms. For a redstone
 card, an event says the face and its level when the world or another card changed it; the card's own

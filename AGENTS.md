@@ -326,8 +326,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
 - **A handle is an id too:** a request's (`runtime/Handle`) is read, waited for and asked its queues as
   a device is. A disk's open file has methods, no queues.
 - **Interrupts are level-triggered:** a queue is ready while it has something unread, whoever has
-  looked. A device with news about no queue (a sound card: room, or played out) ends a wait on its id
-  with an empty list. Device data is pushed into rings by credit (DMA-like), a ring a queue, so
+  looked. Every interrupt is a queue's (the user's, 2026-12-31): a device whose news is a state, not a
+  happening, has a lossy `events` one deep, its last the only one that matters (`DeviceQueues.withLatest`: the sound card's). Device data is pushed into rings by credit (DMA-like), a ring a queue, so
   input needs no call; news "goes cold" at once, so a key's latency is one round trip. Only the
   firmware caches device data; tier 1 RAM has no cache (every read is a call, slow on purpose).
   **The inbox is what makes reads free** (`LuaRunner.take`, `machine.lua`'s cache): a wait answered
@@ -410,8 +410,10 @@ device data), and user code, as a real CPU runs firmware under an OS.
 Phase 1 is a real card's DAC (user design; phase 2, MIDI notes, is in the plan): programs write
 samples, and it plays them at its format's rate (8000 to 44100 a second; unsigned 8-bit, signed
 16-bit, or IMA ADPCM, which it decodes itself, as a Sound Blaster did: no codec dependency). Its
-buffer holds a second; a write takes what fits (the handshake), and its interrupt says when there's
-room, or when what's queued has played out (`sync`). It plays by game time: each tick its block
+buffer holds a second; a write takes what fits (the handshake), and its `events` say how full the buffer
+is as it goes from above half to half or below, and as it runs out (the user's, 2026-12-31; a Sound Blaster's half
+and end interrupts): whoever was refused a write, or waits for the end (`sync`), tries again at each. What's
+queued is saved with it, as its program is. It plays by game time: each tick its block
 sends what's due, still encoded, to the players near it (`SoundCardPayload`), and their games play
 it through a sound whose samples come from a stream (`SoundCardSpeakers`: NeoForge's and Fabric
 API's stream hooks, one class answering both). Stereo is two mono speakers half a block either side
@@ -1447,5 +1449,13 @@ Lessons from mistakes, each with its test:
 - **Off the ground isn't falling:** a golem just set down isn't on the ground till the game moves it, and once
   notices waited for a program to hear them, it said a fall that never was. A fall has nothing right
   under it. (the golem game tests' first commands: `BotGolem.falling`)
+- **One interrupt for two reasons is nobody's:** the sound card's stood for room after a refused write and for
+  having played out, told apart by flags the last call set, so a write ended another's wait for the end, and
+  a sync after a refused write woke each tick. Say the state in an event, whoever waits for what; flags about
+  who's waiting go wrong as soon as there are two. (`aWriteAfterASyncDoesntKeepItFromSayingItRanOut`,
+  `aWriteAndASyncWaitAtRestAndPlayingLeavesTheLogAlone`)
+- **A device that a program waits on saves what ends the wait:** the sound card saved nothing, so a program
+  waiting for room as the world was saved waited for ever after a load. (`aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad`)
+  And what a card saves isn't the players': a hub sent them all its cards held. (`whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers`)
 - An empty dedicated server stops ticking after a minute unless `pause-when-empty-seconds=-1`
   (`scripts/devserver.sh` sets it).

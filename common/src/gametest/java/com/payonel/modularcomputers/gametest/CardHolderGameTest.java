@@ -52,6 +52,24 @@ public class CardHolderGameTest {
 		return computer.busEntries().stream().filter(com.payonel.modularcomputers.board.BoardAssembly.BusEntry::cabled).map(entry -> entry.location().getString()).toList();
 	}
 
+	/** What a hub's cards hold (a sound card's second of samples) is saved with its chunk, and never sent to players. */
+	@GameTest
+	public void whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers(GameTestHelper helper) {
+		CaseBlockEntity computer = computer(helper);
+		cable(helper, new BlockPos(2, 1, 1));
+		ExpansionHubBlockEntity hub = hub(helper, new BlockPos(3, 1, 1));
+		hub.cards().setItem(0, new ItemStack(ModItems.SOUND_CARD));
+		helper.succeedWhen(() -> {
+			var card = (com.payonel.modularcomputers.device.SoundCard) computer.machine().board().bus().devices().stream()
+				.filter(device -> device.type() == DeviceType.SOUND).findFirst().orElseThrow(() -> helper.assertionException("the sound card is on the bus"));
+			int bytes = 8000; // (all it holds in its first format)
+			card.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("s".repeat(bytes))));
+			var registries = helper.getLevel().registryAccess();
+			helper.assertTrue(hub.saveWithoutMetadata(registries).toString().contains("ssss"), "saved");
+			helper.assertTrue(!hub.getUpdateTag(registries).toString().contains("ssss"), "not sent");
+		});
+	}
+
 	@GameTest
 	public void aHubsCardsAreOnTheBusOfEveryComputerWiredToIt(GameTestHelper helper) {
 		CaseBlockEntity computer = computer(helper);

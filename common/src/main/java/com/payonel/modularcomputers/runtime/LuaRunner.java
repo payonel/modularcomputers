@@ -280,11 +280,12 @@ public final class LuaRunner implements Runner {
 		/**
 		 * What's ready now, as the server thread last published it (the board's interrupt status
 		 * register: the firmware reads it with {@code pending()}): by each name the program uses
-		 * ({@link #known}), its queues with something in them; {@link WaitSource#ITS_OWN} among them
-		 * when it isn't there, or has an interrupt about no queue: either is the server's to say. It
-		 * lives here, with what else of the VM's the host keeps, as the C function finds it from its state.
+		 * ({@link #known}), its queues with something in them; {@link #GONE} when it isn't there,
+		 * which is the server's to say. It lives here, with what else of the VM's the host keeps, as the C function finds it from its state.
 		 */
 		volatile Map<String, List<String>> raised = Map.of();
+		/** What's ready of what isn't there, in {@link #raised}: no queue's name. */
+		private static final List<String> GONE = List.of("");
 		/** The names the program uses for what's on the bus: those it read, waited on or gave a ring for. Any thread. */
 		final Set<String> known = java.util.concurrent.ConcurrentHashMap.newKeySet();
 		/** Past this many, the names of what isn't there are forgotten: a program may make any number up. */
@@ -299,7 +300,7 @@ public final class LuaRunner implements Runner {
 				if (ready == null && forget) {
 					known.remove(name); // (its next use goes to the server, as any unknown name's)
 				} else {
-					now.put(name, ready == null ? List.of(WaitSource.ITS_OWN) : ready);
+					now.put(name, ready == null ? GONE : ready);
 				}
 			}
 			raised = now;
@@ -685,7 +686,7 @@ public final class LuaRunner implements Runner {
 		long count = lua_rawlen(L, queue);
 		if (count == 0) {
 			List<String> raised = ((Memory) lua_getallocf(L)).raised.get(string(L, 1));
-			if (raised == null || raised.contains(WaitSource.ITS_OWN) || raised.contains(string(L, 2))) {
+			if (raised == null || raised.equals(Memory.GONE) || raised.contains(string(L, 2))) {
 				lua_settop(L, given);
 				return false;
 			}

@@ -367,7 +367,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - WeatherCard: `getWeather()` (clear, rain, snow, thunder); its `events` queue gives `{event = "change", old, new}` when the weather changes.
 - RoboticPiston's `extend`/`retract` arm states; a cabled block, not an upgrade.
 - ChargingPad (`/dev/charger0`): `get()` → `{charging, docked, buffer, capacity}` (`docked` the board id of what's on it, `""` for nothing); its `events` queue gives `{event = "docked", id}` and `{event = "undocked", id}`. OC's charger block has no API.
-- SoundCard (`/dev/dsp`): a DAC: `setFormat({rate, encoding, channels, block})`, `getFormat()`, `write(data)` (what fits), `getDelay()`, `sync()`, `reset()`; OSS's shape. OC's nearest is `computer.beep`.
+- SoundCard (`/dev/dsp`): a DAC: `setFormat({rate, encoding, channels, block})`, `getFormat()`, `write(data)` (what fits), `getDelay()`, `sync()`, `reset()`, and its `events`, how full its buffer is; OSS's shape. OC's nearest is `computer.beep`.
 
 ## Robots and drones
 

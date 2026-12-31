@@ -48,12 +48,13 @@ found and changed. The tasks are at the end.
 | operator, internet card | `events` | no | a log: each command run, each request finished |
 | network card | `events` | no | a log: its traffic |
 | | `data` | yes | frames that came (a full card refuses the sender) |
+| sound card | `events` | no | how full its buffer is, `{event = "buffer", used, capacity}`: only the last (see below) |
 | terminal, `"console"` | `data` | no | bytes typed (a key with no room is dropped, with a beep) |
 | `"bus"` | `events` | no | `{event = "joined"` or `"left", id, type}` |
 | an internet request's handle | `head` | yes | one item, `{status, message, headers}` |
 | | `body` | yes | bytes (a full one pauses the download) |
 
-A device with nothing to give (an EEPROM, a sound card) has no queues.
+A device with nothing to give (an EEPROM) has no queues.
 
 ### `board.queues(id)`
 
@@ -103,8 +104,12 @@ end
 - **Level-triggered**, as the board's interrupts are: a queue is ready while it has something unread.
   Which to read first is the program's choice.
 - _(mine)_ `{id}` with no queue names, and a queue the device hasn't got, raise as wrong arguments.
-- _(mine)_ **An interrupt that isn't about a queue** (a sound card: room again, or played out) ends a
-  wait on its id with an empty array: `woke[sound]` is `{}`, so it's there and names no queue.
+- **Every interrupt is a queue's** (the user's, 2026-12-31): the sound card had one of its own, for room
+  after a refused write and for having played out alike, and a program couldn't tell which (a write also
+  cancelled another's wait for the end). Its `events` now says how full its buffer is, lossy and one
+  deep: as it goes from above half to half or below, and as it runs out. _(mine)_ `reset` and a new
+  format, which empty it, say so too; the card saves its format, what's queued and its event, so a
+  program waiting on it goes on after a load; and mcos leaves an event no file reads out of `dmesg`.
 - _(mine)_ The same id named twice is one entry, its queues together.
 
 ### `seq` and `action`

@@ -127,7 +127,8 @@ What devices' actions cost, in running CPU ticks.
 **A type's own ring depth is opt-in.** It isn't in the file: add a line for the type you want, named
 by its kind as `/sys/class` names it (`device.ring_depth.robotics`, `device.ring_depth.redstone`,
 `device.ring_depth.motion`, `device.ring_depth.network`...). A type without its own line takes
-`device.ring_depth.all`. So it has no default of its own: its default is everyone's.
+`device.ring_depth.all`. So it has no default of its own: its default is everyone's. A [sound card](/devices/sound-card/#events)'s
+`events` holds one item whatever these say, as only its last means anything.
 
 ## internet {#internet}
 

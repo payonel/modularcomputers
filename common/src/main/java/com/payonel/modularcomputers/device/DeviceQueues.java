@@ -57,19 +57,28 @@ public final class DeviceQueues {
 		return this;
 	}
 
+	/** An events' queue one deep: each event says how its device is now ({@link #state}), so the last takes the place of the one before. */
+	public DeviceQueues withLatest(String doc) {
+		add(new Lossy(DeviceQueue.EVENTS, doc, 1));
+		return this;
+	}
+
+	private void add(Items queue) {
+		queues.put(queue.name(), queue);
+		made.add(queue);
+	}
+
 	/** A lossless queue of its own: it refuses while it's full. */
 	public Lossless lossless(String name, String doc) {
 		Lossless queue = new Lossless(name, doc);
-		queues.put(name, queue);
-		made.add(queue);
+		add(queue);
 		return queue;
 	}
 
 	/** A lossy queue of its own: its oldest goes. */
 	public Lossy lossy(String name, String doc) {
-		Lossy queue = new Lossy(name, doc);
-		queues.put(name, queue);
-		made.add(queue);
+		Lossy queue = new Lossy(name, doc, 0);
+		add(queue);
 		return queue;
 	}
 
@@ -174,8 +183,17 @@ public final class DeviceQueues {
 		/** Gone since the last item read: what the next one says. More than 0 only while it's full. */
 		private long lost;
 
-		private Lossy(String name, String doc) {
+		/** The most it holds, its own (0: its device's ring depth). */
+		private final int depth;
+
+		private Lossy(String name, String doc, int depth) {
 			super(name, doc);
+			this.depth = depth;
+		}
+
+		@Override
+		public long capacity() {
+			return depth > 0 ? depth : super.capacity();
 		}
 
 		@Override
@@ -274,6 +292,14 @@ public final class DeviceQueues {
 			throw new IllegalArgumentException("a why is built by its own method, not added: " + event.get("why"));
 		}
 		((Lossy) queues.get(DeviceQueue.EVENTS)).add(event);
+	}
+
+	/**
+	 * How its device is now, in {@code events}: what a program gave it goes on while that's saved with
+	 * its computer unloaded (a sound card plays out), so it's told of it as of a notice.
+	 */
+	public void state(Map<String, Object> event) {
+		tell(event);
 	}
 
 	/**

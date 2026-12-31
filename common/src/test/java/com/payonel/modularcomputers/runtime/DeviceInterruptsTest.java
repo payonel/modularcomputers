@@ -65,7 +65,7 @@ class DeviceInterruptsTest {
 			var card = (com.payonel.modularcomputers.device.SoundCard) device;
 			card.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("x".repeat(20_000)))); // more than fits: refused
 			card.play(0);
-			card.play(20); // a second played: room for the writer
+			card.play(20); // a second played: it ran out
 		}),
 		Map.entry(com.payonel.modularcomputers.device.InternetCard.class, device -> {
 			var card = (com.payonel.modularcomputers.device.InternetCard) device;
@@ -181,7 +181,7 @@ class DeviceInterruptsTest {
 		bus.eeprom(new Eeprom("""
 			local got = board.waitForInterrupt(%d, "%s")
 			local id, queues = next(got)
-			local item = queues[1] and select(2, board.read(id, queues[1])) -- (a sound card's interrupt is about no queue)
+			local item = select(2, board.read(id, queues[1]))
 			board.invoke("console", "write", id .. "\\r\\n" .. type(item) .. "\\r\\n" .. table.concat(queues, ",") .. "\\r\\n" .. tostring(queues.missing))
 			while true do board.waitForInterrupt() end
 			""".formatted(WAIT_SECONDS, name)));
@@ -194,9 +194,8 @@ class DeviceInterruptsTest {
 			.doesNotContain(name);
 		settle(() -> com.payonel.modularcomputers.machine.Parked.parked(machine));
 		assertThat(screen.buffer().row(0).strip()).as("answered by the name it was asked by").isEqualTo(name);
-		boolean queues = !device.queues().isEmpty();
-		assertThat(screen.buffer().row(1).strip()).as("the queue it says is ready has an item").isIn(queues ? List.of("table", "string") : List.of("nil"));
-		assertThat(screen.buffer().row(2).strip()).as("which queue").isIn(queues ? device.queues().stream().map(com.payonel.modularcomputers.bus.DeviceQueue::name).toList() : List.of(""));
+		assertThat(screen.buffer().row(1).strip()).as("the queue it says is ready has an item").isIn("table", "string");
+		assertThat(screen.buffer().row(2).strip()).as("which queue").isIn(device.queues().stream().map(com.payonel.modularcomputers.bus.DeviceQueue::name).toList());
 		assertThat(screen.buffer().row(3).strip()).isEqualTo("nil");
 	}
 

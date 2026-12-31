@@ -228,9 +228,8 @@ if ready[sock] then print(sys.recvfrom(sock)) end
 A tty is ready to read when a line is; a pipe when it has data; a device's file of events when one
 waits; a file of a device's state (a redstone card's), and a disk's file, always. A device's file has `PRI`
 while a [queue](/concepts/queues/) it listens to has something for it, so a program can wait for a device,
-for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`). A device with no queues (a
-sound card) has `PRI` from its interrupt until its file is next asked something. A device that's no longer
-on the bus has `HUP`.
+for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`). A file open only to write has no `PRI`.
+A device that's no longer on the bus has `HUP`.
 
 A time limit, here and in `sys.sleep`, `sys.join` and `sys.lock`, is a number of seconds, 0 or more: a
 negative one, or one that isn't a number (`0/0`), is `EINVAL`.

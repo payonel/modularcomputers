@@ -466,6 +466,72 @@ class LuaQueuesTest {
 		again.pressPower();
 	}
 
+	/** Plays {@code data} on a sound card, more than it holds, and waits till it's all played: a wait an event, then a try. */
+	private static final String PLAY = """
+		local data, woke = ("\\128"):rep(12000), 0
+		local function event()
+		  board.waitForInterrupt(nil, {dev, "events"})
+		  assert(select(2, board.read(dev, "events")).event == "buffer")
+		  woke = woke + 1
+		end
+		while #data > 0 do
+		  local _, taken = board.invoke(dev, "write", data)
+		  data = data:sub(taken + 1)
+		  if #data > 0 then event() end
+		end
+		while not select(2, board.invoke(dev, "sync")) do event() end
+		""";
+
+	/** Seen failing: once a write was refused, the wait for the end of what's queued ended each tick from half on. */
+	@Test
+	void aProgramPlayingMoreThanASoundCardHoldsIsWokenAnEventAtATime() {
+		var card = new com.payonel.modularcomputers.device.SoundCard();
+		bus.cable("id:dev", card);
+		boot(PLAY + """
+			local queue = board.queues(dev).events
+			say(woke <= 4, queue.capacity, queue.lossless) -- (its 12000 bytes fill the card twice at most: a half and an end each)
+			park()
+			""");
+		long[] time = {0};
+		int[] played = {0};
+		settle(() -> {
+			byte[] out = card.play(time[0]++);
+			played[0] += out == null ? 0 : out.length;
+			return Parked.parked(machine);
+		});
+		assertThat(said()).containsExactly("true 1 false");
+		assertThat(played[0]).isEqualTo(12000);
+	}
+
+	/** Seen failing: the card saved nothing, so a program waiting for room when the world was saved waited for ever. */
+	@Test
+	void aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad() {
+		var card = new com.payonel.modularcomputers.device.SoundCard();
+		bus.cable("id:dev", card);
+		boot(PLAY + """
+			say("played")
+			park()
+			""");
+		untilWaitingOn("id:dev");
+		byte[] saved = machine.persistProgram().orElseThrow();
+		Map<String, Object> held = card.saved();
+		machine.unload();
+		var loaded = new com.payonel.modularcomputers.device.SoundCard();
+		loaded.restore(held);
+		Machine again = reloaded(loaded);
+		again.resumeProgram(saved);
+		long[] time = {0};
+		int[] played = {0};
+		settle(again, () -> {
+			byte[] out = loaded.play(time[0]++);
+			played[0] += out == null ? 0 : out.length;
+			return Parked.parked(again);
+		});
+		assertThat(said(again)).containsExactly("played");
+		assertThat(played[0]).as("what the save held, and the rest").isEqualTo(12000);
+		again.pressPower();
+	}
+
 	/** The same computer after a reload: on, nothing booted, {@code device} in {@code dev}'s place. */
 	private Machine reloaded(Device device) {
 		Machine again = new Machine(new Motherboard(Hardware.computer(), new Bus()));

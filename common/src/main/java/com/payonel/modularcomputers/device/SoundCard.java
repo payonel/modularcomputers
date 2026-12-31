@@ -12,8 +12,10 @@ import java.util.Map;
  * A sound card (user design, 2026-10-24: phase 1, its DAC): programs write samples to its buffer
  * and it plays them at its format's rate, as a real card's DAC plays what DMA hands it. It decodes
  * IMA ADPCM itself (a Sound Blaster did). Its buffer holds {@link #BUFFER_SECONDS}; a write takes
- * what fits and says how much (a handshake: nothing dropped), and once a refused writer has room
- * again, its interrupt says so. It plays by game time: each tick it releases what's due
+ * what fits and says how much (a handshake: nothing dropped). It says how full its buffer is as it plays
+ * down to half, and as it runs out (the user's, 2026-12-31), as a Sound Blaster interrupts at the half and
+ * the end of its buffer: an event, of which only the last waits, so whoever was refused a write or waits
+ * for the end tries again. It plays by game time: each tick it releases what's due
  * ({@link #play}), which its block sends to the players near it; mono comes from its block, stereo
  * from two speakers, its left and right.
  */
@@ -22,16 +24,18 @@ public final class SoundCard extends Card {
 	public static final double BUFFER_SECONDS = 1.0;
 	/** Game ticks a second. */
 	private static final int TICKS_PER_SECOND = 20;
+	/** Its event: how full its buffer is, as it's played down to half and as it runs out. */
+	public static final String BUFFER = "buffer";
+	/** The most characters of what's queued a saved string holds: NBT's take 65535 bytes, and a character up to two. */
+	private static final int SAVED_PIECE = 16 << 10;
 	private final InterruptLine line = new InterruptLine();
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.SOUND, line, this::changed, this::isAccepting)
+		.withLatest("how full its buffer is, as it's played down to half and as it runs out: {seq, event = \"buffer\", used, capacity}, in bytes; only the last waits");
 	private final BusPower power = new BusPower(() -> com.payonel.modularcomputers.config.ModConfig.draws().soundCard());
 	private SoundFormat format = SoundFormat.DEFAULT;
 	private byte[] buffer = new byte[capacity(format)];
 	private int start;
 	private int buffered;
-	/** A write was refused (full): its interrupt says when there's room. */
-	private boolean waiting;
-	/** A program waits for what's queued to play out ({@link #sync}): its interrupt says when it has. */
-	private boolean syncing;
 	/** The game time it's played up to, or -1: not playing. */
 	private long playedTo = -1;
 	/** Bytes due but not yet a whole unit. */
@@ -77,13 +81,25 @@ public final class SoundCard extends Card {
 		for (int i = 0; i < out.length; i++) {
 			out[i] = buffer[(start + i) % buffer.length];
 		}
+		int before = buffered;
 		start = (start + out.length) % buffer.length;
 		buffered -= out.length;
 		due = buffered < format.unit() ? 0 : due - out.length;
-		if (interruptPending()) {
-			line.raise(); // room again for the writer it refused, or it played out for one syncing
+		int half = buffer.length / 2;
+		if (before > half && buffered <= half || buffered < format.unit()) { // (it had a unit, or nothing was due: it ran out now)
+			say();
 		}
+		changed(); // (what's queued is saved)
 		return out;
+	}
+
+	/** Says how full its buffer is now. */
+	private void say() {
+		Map<String, Object> event = new LinkedHashMap<>();
+		event.put("event", BUFFER);
+		event.put("used", (long) buffered);
+		event.put("capacity", (long) buffer.length);
+		queues.state(event);
 	}
 
 	@Method(doc = "setFormat({rate, encoding, channels, block}): what it plays (any left out stay): rate 8000, 11025, 22050 or 44100; encoding \"u8\", \"s16le\" or \"ima_adpcm\"; channels 1 or 2; block, an ADPCM block's bytes (WAV's block align). What's buffered goes")
@@ -113,24 +129,27 @@ public final class SoundCard extends Card {
 
 	@Method(doc = "getFormat(): {rate, encoding, channels, block}")
 	public Result getFormat(Arguments args) {
+		return Result.ok(table(format));
+	}
+
+	private static Map<String, Object> table(SoundFormat format) {
 		Map<String, Object> table = new LinkedHashMap<>();
 		table.put("rate", (long) format.rate());
 		table.put("encoding", format.encoding());
 		table.put("channels", (long) format.channels());
 		table.put("block", (long) format.block());
-		return Result.ok(table);
+		return table;
 	}
 
-	@Method(doc = "write(data): queues bytes to play; returns how many it took (fewer, or 0, when its buffer is full: its interrupt says when there's room)")
+	@Method(doc = "write(data): queues bytes to play; returns how many it took (fewer, or 0, when its buffer is full: its events say when it's played down to half)")
 	public Result write(Arguments args) {
 		String data = args.checkString(0);
-		syncing = false;
 		int count = Math.min(data.length(), room());
 		for (int i = 0; i < count; i++) {
 			buffer[(start + buffered + i) % buffer.length] = (byte) data.charAt(i);
 		}
 		buffered += count;
-		waiting = count < data.length();
+		changed();
 		return Result.ok((long) count);
 	}
 
@@ -139,10 +158,9 @@ public final class SoundCard extends Card {
 		return Result.ok((long) buffered);
 	}
 
-	@Method(doc = "sync(): true once what's queued has played out; false: not yet, and its interrupt says when (OSS's SNDCTL_DSP_SYNC)")
+	@Method(doc = "sync(): whether everything queued has played: true, nothing's left; false, it's still playing, and its events say when it runs out (OSS's SNDCTL_DSP_SYNC)")
 	public Result sync(Arguments args) {
-		syncing = buffered >= format.unit();
-		return Result.ok(!syncing);
+		return Result.ok(buffered < format.unit());
 	}
 
 	@Method(doc = "reset(): what's queued is dropped, at once (OSS's SNDCTL_DSP_RESET)")
@@ -152,13 +170,15 @@ public final class SoundCard extends Card {
 	}
 
 	private void drop() {
+		boolean had = buffered > 0;
 		start = 0;
 		buffered = 0;
 		playedTo = -1;
 		due = 0;
-		if (waiting || syncing) {
-			line.raise(); // (room: a writer waiting may go on; nothing left for one syncing)
+		if (had) {
+			say(); // (it ran out: a writer waiting may go on, and nothing's left for one syncing)
 		}
+		changed();
 	}
 
 	@Override
@@ -167,8 +187,62 @@ public final class SoundCard extends Card {
 	}
 
 	@Override
-	public boolean interruptPending() {
-		return waiting && room() >= buffer.length / 2 || syncing && buffered < format.unit();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
+	}
+
+	/** Its format, what's queued and its event waiting: a save isn't a power cut, so it plays on after a load. */
+	@Override
+	public Map<String, Object> saved() {
+		Map<String, Object> saved = new LinkedHashMap<>();
+		saved.put("format", table(format));
+		StringBuilder queued = new StringBuilder(buffered);
+		for (int i = 0; i < buffered; i++) {
+			queued.append((char) (buffer[(start + i) % buffer.length] & 0xFF));
+		}
+		java.util.List<Object> pieces = new java.util.ArrayList<>();
+		for (int at = 0; at < buffered; at += SAVED_PIECE) {
+			pieces.add(queued.substring(at, Math.min(buffered, at + SAVED_PIECE)));
+		}
+		saved.put("queued", pieces);
+		queues.save(saved);
+		return saved;
+	}
+
+	@Override
+	public void restore(Map<String, Object> saved) {
+		if (saved.get("format") instanceof Map<?, ?> was && was.get("rate") instanceof Long rate && was.get("encoding") instanceof String encoding
+			&& was.get("channels") instanceof Long channels && was.get("block") instanceof Long block) {
+			SoundFormat kept = new SoundFormat(rate.intValue(), encoding, channels.intValue(), block.intValue());
+			if (kept.invalid() == null) {
+				format = kept;
+			}
+		}
+		buffer = new byte[capacity(format)];
+		start = 0;
+		buffered = 0;
+		playedTo = -1;
+		due = 0;
+		if (saved.get("queued") instanceof java.util.List<?> pieces) {
+			for (Object piece : pieces) {
+				String bytes = String.valueOf(piece);
+				for (int i = 0; i < bytes.length() && buffered < buffer.length; i++) {
+					buffer[buffered++] = (byte) bytes.charAt(i);
+				}
+			}
+		}
+		queues.restore(saved);
+	}
+
+	@Override
+	public void suspend() {
+		super.suspend();
+		queues.suspend(); // (what's queued plays on, while its block is loaded, and it says so)
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
 	}
 
 	@Override
@@ -179,6 +253,7 @@ public final class SoundCard extends Card {
 	@Override
 	protected void dropData() {
 		drop();
+		queues.clear();
 	}
 
 	/** Power's gone: it powers on at its defaults, nothing queued. */
@@ -187,7 +262,5 @@ public final class SoundCard extends Card {
 		format = SoundFormat.DEFAULT;
 		buffer = new byte[capacity(format)];
 		drop();
-		waiting = false;
-		syncing = false;
 	}
 }

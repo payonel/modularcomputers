@@ -41,9 +41,9 @@ public final class Reads {
 		return null;
 	}
 
-	/** Whether a program waiting on it would wake: any of its queues has something, or it has an interrupt of its own. */
+	/** Whether a program waiting on it would wake: any of its queues has something. */
 	public static boolean waiting(Device device) {
-		return device.interruptPending() || device.queues().stream().anyMatch(DeviceQueue::ready);
+		return device.queues().stream().anyMatch(DeviceQueue::ready);
 	}
 
 	/** A program's read of a queue: its next item, or null. */

@@ -239,14 +239,11 @@ final class MotherboardApi implements Board {
 		if (queues == null) {
 			return Optional.empty();
 		}
-		List<String> ready = new ArrayList<>(queues.size() + 1);
+		List<String> ready = new ArrayList<>(queues.size());
 		for (DeviceQueue queue : queues) {
 			if (queue.ready()) {
 				ready.add(queue.name());
 			}
-		}
-		if (id instanceof String name && device(name).orElse(null) instanceof Device device && device.interruptPending()) {
-			ready.add(com.payonel.modularcomputers.runtime.WaitSource.ITS_OWN);
 		}
 		return Optional.of(ready);
 	}
