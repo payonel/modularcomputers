@@ -1409,10 +1409,14 @@ Lessons from mistakes, each with its test:
   (`aRobotsStopEndsTheThreadsWaitingOnItsCardForItsMoves`)
 - **A full queue isn't full for good:** the firmware takes a few items ahead as any wait ends, which frees
   room in the device, so an action given to a device just filled may go. A test that needs one held up
-  fills it till it stays full. (`aProgramThatNeverReadsItsOwnResultsWaitsOnItself...`, failing on CI)
+  has its program give actions till none goes (`GIVE`'s `stuck`): counting ticks with the device full wasn't
+  enough, as on a starved host they pass while the computer runs nothing. (`aProgramThatNeverReadsItsOwnResultsWaitsOnItself...`, failing on CI)
 - **A burst isn't one moment to a reader:** a test filling a queue past its room expected an exact count
   lost, but the first item wakes the kernel, which may take one mid-burst. Assert what holds however it
-  falls: what's read and what's `lost` add up to what was made. (`aLateReaderIsToldAllItLostAndAnotherLosesNothing`)
+  falls: what's read and what's `lost` add up to what was made. Nor do two items put in one after the other end
+  a wait together: the first ends it at once. A test wanting both has its program wait for a key typed after them.
+  (`aLateReaderIsToldAllItLostAndAnotherLosesNothing`,
+  `anIdGivenTwiceIsOneEntryWithBothItsQueues`)
 - **Unloading isn't stopping:** one call told devices both "your program's gone" and "your program's
   saved", so a cabled device still loaded lost its results as its computer's chunk unloaded, and a
   computer loaded before its cables were walked told its program they'd all left. Two different things

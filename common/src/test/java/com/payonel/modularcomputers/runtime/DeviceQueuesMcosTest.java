@@ -29,7 +29,6 @@ class DeviceQueuesMcosTest extends McosHarness {
 	DeviceQueuesMcosTest() {
 		devices.put(Motherboard.exp(0), slow);
 		ticks.add(slow::tick);
-		ticks.add(this::brim);
 	}
 
 	/** What a program of these starts with: out(...) writes /out whole; say(name) and heard(name) are files between it and the test. */
@@ -97,33 +96,31 @@ class DeviceQueuesMcosTest extends McosHarness {
 		server.add(what);
 	}
 
-	/** While set, the device's results are kept at its queue's capacity (what the firmware takes ahead of its reads is put back). */
-	private boolean brimming;
-	/** For how many ticks nothing has had to be put back. */
-	private int brimmed;
-
-	private void brim() {
-		if (brimming) {
-			var actions = slow.queues().stream().filter(queue -> queue.name().equals("actions")).findFirst().orElseThrow();
-			int room = (int) (actions.capacity() - actions.used());
-			slow.resultsUnread(room);
-			brimmed = room == 0 ? brimmed + 1 : 0;
-		}
-	}
-
 	/**
-	 * Keeps the device's results at its capacity, and tells the program (a file) once they stay there:
-	 * its readers' pipes are full and the firmware has taken all it takes ahead, which on a loaded host
-	 * is many waits later (what it takes makes room, and an action then goes, as it should).
+	 * What a program gives actions with till they're held up: give(fd) starts a thread giving one after
+	 * another (given counts them, failed is the errno that ended it), and stuck() returns once none goes any
+	 * more. The program fills the device, never the test: the firmware takes a few items ahead as a wait
+	 * ends, which makes room, so a device just filled may take an action yet, as it should. If actions are
+	 * never held up, stuck() never returns.
 	 */
-	private void brimmed(String name) {
-		at(() -> {
-			brimmed = 0;
-			brimming = true;
-		});
-		settle(() -> brimming && brimmed > WATCHED_TICKS);
-		file(name, "");
-	}
+	private static final String GIVE = """
+		local given, failed = 0, nil
+		local function give(fd)
+		  return sys.thread(function()
+		    while true do
+		      local action, _, errno = sys.ioctl(fd, "work", 1)
+		      if not action then failed = errno return end
+		      assert(math.type(action) == "integer")
+		      given = given + 1
+		    end
+		  end)
+		end
+		local function stuck()
+		  local was
+		  repeat was = given sys.sleep(2) until given == was
+		  return was
+		end
+		""";
 
 	// Actions and their results.
 
@@ -196,60 +193,34 @@ class DeviceQueuesMcosTest extends McosHarness {
 			""");
 		marked("held");
 		at(() -> slow.resultsUnread(DEVICE)); // (its pipe takes some, the rest wait in the device)
-		run("giver", """
-			local fd = assert(sys.open(DEV, "w"))
-			assert(sys.ioctl(fd, "work", 1)) -- (the holder's pipe takes its fill: room for this)
-			assert(sys.ioctl(fd, "sync"))
-			mark("first")
-			while not sys.stat("/brimming") do sys.sleep(0.1) end
-			mark("second")
-			assert(sys.ioctl(fd, "work", 1)) -- waits: no room for its result
-			assert(sys.ioctl(fd, "sync"))
-			out(sys.ioctl(fd, "peek"))
+		run("giver", GIVE + """
+			give(assert(sys.open(DEV, "w")))
+			local was = stuck() -- no room for a result: the next waits
+			mark("stuck")
+			while given == was do sys.sleep(1) end
+			out("goes on")
 			""");
-		marked("first");
-		brimmed("brimming");
-		marked("second");
+		marked("stuck");
 		watchedAndIdle();
-		assertThat(Files.exists(root().resolve("out"))).as("held up: its result would have nowhere to go").isFalse();
-		assertThat(slow.working()).isFalse();
-		at(() -> brimming = false);
 		file("letgo", "");
-		says("2");
+		says("goes on");
 	}
 
 	@Test
 	void aProgramThatNeverReadsItsOwnResultsWaitsOnItselfTillAnotherThreadReadsOne() {
 		boot();
-		run("self", """
-			local thread = require("thread")
+		run("self", GIVE + """
 			local fd = assert(sys.open(DEV))
 			mark("open")
 			while not more(fd) do sys.sleep(0.1) end
-			assert(sys.ioctl(fd, "work", 1)) -- (no room, till its own pipe takes its fill)
-			assert(sys.ioctl(fd, "work", 1))
-			assert(sys.ioctl(fd, "sync"))
-			mark("full")
-			while not sys.stat("/brimming") do sys.sleep(0.1) end
-			local given = false
-			local giver = thread.create(function()
-			  assert(sys.ioctl(fd, "work", 1))
-			  given = true
-			end)
-			sys.sleep(1)
-			local held = not given
-			mark("reading")
-			while not given do sys.ioctl(fd, "read", "actions") end -- (room in its pipe, so in the device)
-			giver:join()
-			out(tostring(held), tostring(given))
+			give(fd)
+			local was = stuck() -- its own pipe full, and the device behind it
+			while given == was do assert(sys.ioctl(fd, "read", "actions")) end -- (room in its pipe, so in the device)
+			out("goes on")
 			""");
 		marked("open");
 		at(() -> slow.resultsUnread(DEVICE));
-		marked("full");
-		brimmed("brimming");
-		marked("reading");
-		at(() -> brimming = false);
-		says("true true");
+		says("goes on");
 	}
 
 	/** With listen("events") a file isn't given results, so it needn't read them. */
@@ -610,40 +581,27 @@ class DeviceQueuesMcosTest extends McosHarness {
 			""");
 		marked("held");
 		at(() -> slow.resultsUnread(DEVICE));
-		background("giver", """
-			local fd = assert(sys.open(DEV, "w"))
-			assert(sys.ioctl(fd, "work", 1)) -- (the holder's pipe takes its fill: room for this)
-			assert(sys.ioctl(fd, "sync"))
-			mark("first")
-			while not sys.stat("/brimming") do sys.sleep(0.1) end
-			mark("giving")
-			local action = assert(sys.ioctl(fd, "work", 1)) -- held up, till its device has been out and in
-			mark("given")
-			while not sys.stat("/again") do sys.sleep(0.1) end
-			mark("givingagain")
-			local none, _, errno = sys.ioctl(fd, "work", 1) -- held up, till its device goes
-			out(math.type(action), tostring(none), errno)
+		background("giver", GIVE + """
+			local giver = give(assert(sys.open(DEV, "w")))
+			local was = stuck()
+			mark("stuck")
+			while given == was do assert(not failed, failed) sys.sleep(1) end -- held up, till its device has been out and in
+			stuck()
+			assert(not failed, failed)
+			mark("again")
+			assert(sys.join(giver)) -- held up, till its device goes
+			out(failed)
 			""");
-		marked("first");
-		brimmed("brimming");
-		marked("giving");
+		marked("stuck");
 		watchedAndIdle();
-		assertThat(Files.exists(root().resolve("given"))).isFalse();
 		at(() -> {
-			brimming = false;
 			bus.unplug(Motherboard.exp(0));
 			bus.plug(Motherboard.exp(0), slow);
 		});
-		marked("given");
-		brimmed("again");
-		marked("givingagain");
+		marked("again");
 		watchedAndIdle();
-		assertThat(Files.exists(root().resolve("out"))).isFalse();
-		at(() -> {
-			brimming = false;
-			bus.unplug(Motherboard.exp(0));
-		});
-		says("integer nil ENODEV");
+		at(() -> bus.unplug(Motherboard.exp(0)));
+		says("ENODEV");
 	}
 
 	/** One reader's full pipe holds another's read up only while there's a device to read. */

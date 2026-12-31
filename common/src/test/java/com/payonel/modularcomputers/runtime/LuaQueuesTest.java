@@ -263,14 +263,17 @@ class LuaQueuesTest {
 	@Test
 	void anIdGivenTwiceIsOneEntryWithBothItsQueues() {
 		boot("""
+			board.waitForInterrupt(nil, "console") -- (till both are in: a wait ends with the first that comes)
 			local woke = board.waitForInterrupt(nil, {dev, "events"}, {dev, "actions"}, {dev, "events"})
 			local ids = 0
 			for _ in pairs(woke) do ids = ids + 1 end
 			say(ids, names(woke[dev]))
 			park()
 			""");
-		dev.newsBurst(1); // (the program may not have asked yet: they wait)
+		untilWaitingOn("console");
+		dev.newsBurst(1);
 		dev.resultsUnread(1);
+		screen.press("k");
 		assertThat(said()).containsExactly("1 [actions,events]");
 	}
 
@@ -422,6 +425,7 @@ class LuaQueuesTest {
 			  board.read("y" .. i, "z" .. i)
 			end
 			say("asked")
+			board.waitForInterrupt(nil, "console") -- (till all are in)
 			say(names(board.waitForInterrupt(nil, dev)[dev]))
 			local count = 0
 			while select(2, board.read(dev, "events")) do count = count + 1 end
@@ -429,7 +433,9 @@ class LuaQueuesTest {
 			park()
 			""");
 		settle(() -> said(machine).size() == 1);
+		untilWaitingOn("console");
 		dev.newsBurst(6);
+		screen.press("k");
 		assertThat(said()).containsExactly("asked", "[events]", "6");
 	}
 
@@ -783,7 +789,7 @@ class LuaQueuesTest {
 			  hog[i] = more
 			end
 			hog[i], hog[i - 1], hog[i - 2] = nil -- (a little room, less than a few frames)
-			
+			say("full")
 			while board.queues("id:lan").data.used < 40 do board.waitForInterrupt(0.05) end
 			board.waitForInterrupt(nil, {"id:lan", "data"}) -- (all of them there: as many come ahead as there's room for)
 			local bytes = 0
@@ -797,12 +803,13 @@ class LuaQueuesTest {
 			park()
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
-		settle(() -> runner.memory().used() > runner.memory().cap() - 5 * NetworkCard.MTU && runner.state() == Runner.State.WAITING);
-		String frame = "f".repeat(com.payonel.modularcomputers.device.NetworkCard.MTU);
+		settle(() -> said(machine).contains("full"));
+		String frame = "f".repeat(NetworkCard.MTU);
+		assertThat(runner.memory().cap() - runner.memory().used()).as("no room for them all").isLessThan(20L * frame.length());
 		for (int i = 0; i < 40; i++) {
 			assertThat(other.broadcast(new Arguments(List.of(frame))).first()).as("taken").isEqualTo(1L);
 		}
-		assertThat(said()).containsExactly("read " + 40 * frame.length());
+		assertThat(said()).containsExactly("full", "read " + 40 * frame.length());
 	}
 
 	/** A wait's seconds that aren't a length (NaN, negative) end it at once; longer than the clock counts, never. */
