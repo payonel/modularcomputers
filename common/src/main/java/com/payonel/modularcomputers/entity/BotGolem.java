@@ -208,8 +208,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private boolean hovering;
 	/** Something held it up last tick (its thrusters, a field): when nothing does, legless, it falls and powers off. */
 	private boolean airborne;
-	/** Where it was when its last shove was said (null: none since its last command or stop): a shove is said once, till it's moved again. */
-	private Vec3 shovedTo;
+	/** Where it was, and the way it faced, when its last shove was said (null: none since its last command or stop): a shove is said once, till it's moved or turned again. */
+	private Stance shovedTo;
 	/** A field holds it, or let it go and it's still coming down onto its feet: its robotics frozen. */
 	private boolean frozen;
 	/** Where a field took hold of it: what the field's carry moved it by is from here. */
@@ -894,8 +894,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	 * put, as a hovering one does; a fall isn't a shove (its landing's notice says it).
 	 */
 	private void shovedOnItsLegs() {
-		Vec3 now = position();
-		boolean settled = stoodAt != null && now.distanceTo(stoodAt) <= DRIFT; // (a shove is judged once it's over: a piston moves it over ticks)
+		Stance now = stance();
+		boolean settled = now.same(stoodAt); // (a shove is judged once it's over: a piston moves it over ticks)
 		stoodAt = now;
 		if (!settled || !legs() || thrusting() || frozen || !standing() || falling() || !Double.isNaN(fallFrom) || robotics.busy()) {
 			return;
@@ -909,8 +909,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	 */
 	private void shoved() {
 		Map<String, Object> off = drift();
-		if (off != null && (shovedTo == null || position().distanceTo(shovedTo) > DRIFT)) {
-			shovedTo = position();
+		if (off != null && !stance().same(shovedTo)) {
+			shovedTo = stance();
 			robotics.drifted(off);
 		}
 	}
@@ -930,8 +930,19 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	/** Half a block: a spot's middle above its feet. */
 	private static final double HALF_BLOCK = 0.5;
 
-	/** Where it stood at its last tick, on its legs: a shove's over once it stays put. */
-	private Vec3 stoodAt;
+	/** Where it stood at its last tick, on its legs, and the way it faced: a shove's over once it stays put. */
+	private Stance stoodAt;
+
+	/** A place and the way it faces there (a yaw): a shove may move it, turn it, or both. */
+	private record Stance(Vec3 at, float yaw) {
+		boolean same(Stance other) {
+			return other != null && at.distanceTo(other.at) <= DRIFT && Math.abs(Mth.wrapDegrees(yaw - other.yaw)) <= HAIR;
+		}
+	}
+
+	private Stance stance() {
+		return new Stance(position(), getYRot());
+	}
 
 	private void fall() {
 		if (falling()) {
@@ -947,14 +958,14 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			return;
 		}
 		fallFrom = Double.NaN;
-		shovedTo = position(); // (where it fell to is off its spot, but a fall isn't a shove: its landing says it)
+		shovedTo = stance(); // (where it fell to is off its spot, but a fall isn't a shove: its landing says it)
 		robotics.fallEnds(driftNow(), blockBelow()); // (where its last command left it stays: a fall moves it nowhere, only a stop does, the user's)
 	}
 
-	/** How far it's off where its last command left it now, {forward, right, up} in its origin's frame ({0, 0, 0}: there). */
+	/** How far it's off where its last command left it now, {forward, right, up, heading} in its origin's frame (all 0: there). */
 	private Map<String, Object> driftNow() {
 		Map<String, Object> off = offPlan();
-		return off != null ? off : Map.of("forward", 0L, "right", 0L, "up", 0L);
+		return off != null ? off : com.payonel.modularcomputers.device.Buffered.NO_DRIFT;
 	}
 
 	/** The block under its feet, as it is (its down face's). */
@@ -1055,26 +1066,27 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			((Number) at.get("up")).doubleValue()), (float) heading));
 	}
 
-	/** How far it's off its plan, {forward, right, up} in the origin's frame, or null when it's on it (or a command runs: it's on its way). */
+	/** How far it's off its plan, {forward, right, up, heading} in the origin's frame, or null when it's on it (or a command runs: it's on its way). */
 	Map<String, Object> drift() {
 		return robotics.busy() ? null : offPlan();
 	}
 
-	/** How far it's off where its last command left it, {forward, right, up} in the origin's frame, or null when it's there (a command running or not). */
+	/** How far it's off where its last command left it, {forward, right, up, heading} in the origin's frame (heading: degrees turned to the right, -180 to 180), or null when it's there (a command running or not). */
 	private Map<String, Object> offPlan() {
 		Origin origin = origin();
 		Map<String, Object> at = positionFromOrigin();
 		double forward = ((Number) at.get("forward")).doubleValue() - origin.plan().x;
 		double right = ((Number) at.get("right")).doubleValue() - origin.plan().y;
 		double up = ((Number) at.get("up")).doubleValue() - origin.plan().z;
-		double turned = Math.abs(Mth.wrapDegrees(getYRot() - planYaw()));
-		if (Math.abs(forward) <= OFF_PLAN && Math.abs(right) <= OFF_PLAN && Math.abs(up) <= OFF_PLAN && turned <= OFF_HEADING) {
+		double turned = Mth.wrapDegrees(getYRot() - planYaw());
+		if (Math.abs(forward) <= OFF_PLAN && Math.abs(right) <= OFF_PLAN && Math.abs(up) <= OFF_PLAN && Math.abs(turned) <= OFF_HEADING) {
 			return null;
 		}
 		Map<String, Object> drift = new LinkedHashMap<>();
 		drift.put("forward", tidy(forward));
 		drift.put("right", tidy(right));
 		drift.put("up", tidy(up));
+		drift.put("heading", tidy(turned));
 		return drift;
 	}
 

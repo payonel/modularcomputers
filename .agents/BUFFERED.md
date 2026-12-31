@@ -106,7 +106,7 @@ given again as it was (the user's, 2026-11-04); `interrupted` is the fallback.
   `fly()`) or takes where it is (`stop()`). Positional commands act where its last command left
   it, always: off that spot, one answering at once fails `drifted`, one over time ends `drifted`.
 - What no program asked for is one event, a notice (the user's, 2026-10-29): `{event = "notice",
-  ...}`: `why = "shove"` (its drift: `{forward, right, up}`), `why = "fall"` (its drift, the block
+  ...}`: `why = "shove"` (its drift: `{forward, right, up, heading}`), `why = "fall"` (its drift, the block
   `below`; as it begins and as it lands), and `why = "held"` (its `id` the holding field's, `""` once
   let go). (The build had them as events of their own, the
   way back's as `return`, `ok` or why.)

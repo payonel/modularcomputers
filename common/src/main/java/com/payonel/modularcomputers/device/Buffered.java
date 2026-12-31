@@ -85,9 +85,12 @@ public interface Buffered {
 		return com.payonel.modularcomputers.runtime.Result.fail(com.payonel.modularcomputers.runtime.Failure.missing(part));
 	}
 
-	/** How far it is off where its last command left it, {forward, right, up}, for a drifted refusal (a robot's; nothing else drifts). */
+	/** A robot's drift on its spot: none, every field there. */
+	java.util.Map<String, Object> NO_DRIFT = java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L);
+
+	/** How far it is off where its last command left it, {forward, right, up, heading}, for a drifted refusal (a robot's; nothing else drifts). */
 	default java.util.Map<String, Object> drift() {
-		return java.util.Map.of("forward", 0L, "right", 0L, "up", 0L);
+		return NO_DRIFT;
 	}
 
 	/** A notice's why: a robot shoved off where its last command left it ({@code drift}), once the shove's over. */

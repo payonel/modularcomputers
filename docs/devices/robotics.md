@@ -92,7 +92,7 @@ What happens to it that no program asked for comes in its other queue, `events`,
 blocked by something it didn't expect).
 
 If something knocks it away from where its last command left it (a shove in the air, or a piston
-on its legs), it **drifts**: it says so (`{event = "notice", why = "shove", drift}`, how far), once
+on its legs), it **drifts**: it says so (`{event = "notice", why = "shove", drift}`, how far and how it's turned), once
 the shove is over.
 It doesn't go back by itself: it stays where it was put, and a program decides. `walk()` or
 `fly()` takes it back to where its last command left it; `stop()` takes where it is as that point.
@@ -117,8 +117,8 @@ busy (`falling`), its commands waiting, but for its flights: a tier 2 catches it
 thrusters, its legs dropped to fall on without it, `fly()` taking it back to where its last command
 left it. To catch it where it is, `stop()`, then `fly()`: the stop takes where it is as that point
 (it goes on falling), and the flight holds it there. A caught fall has no landing to say: its
-flight's result says it. Landed, its `drift` is the drop (`{forward = 0, right = 0, up = -5}`, five
-down). A fall moves where its last command left it nowhere: to go on from where it landed, a robot
+flight's result says it. Landed, its `drift` is the drop (`{forward = 0, right = 0, up = -5, heading = 0}`,
+five down). A fall moves where its last command left it nowhere: to go on from where it landed, a robot
 digging down calls `stop()` there.
 
 `stop` stops it at once, where it is: no centering, no squaring up. The action running ends
@@ -165,7 +165,7 @@ own robot releases it before it calls `scan` or works its hand: called first, th
 `/dev/robotics0` reads as what it's doing now, a word (`idle`, `walking`, `turning`, `breaking`,
 `flying`, `hovering`, `landing`, `falling` or `held`), then where it really is, a
 line: `position forward right up heading`, where its last command left it, `planned forward right up
-heading`, and when it's away from there, `drift forward right up`. A line written is a method's call: its name, then its arguments, the
+heading`, and when it's away from there, `drift forward right up heading`. A line written is a method's call: its name, then its arguments, the
 same names as its methods and ioctls (`walkTo 3 0 5` is `walkTo(3, 0, 5)`; `true` and `false` as
 Lua writes them). A line given while an action runs waits for it, the writing thread only; a `stop`
 never waits:
@@ -424,8 +424,8 @@ into an inventory, its own `use` too.
 Live, never waiting: what it's doing now (`idle`, `walking`, `turning`, `breaking`, `flying`,
 `hovering`, `landing`, `falling` or `held`), whether it stands on its legs, whether it
 finds its way round things, where it really is and where its last command left it (`planned`; each
-as `position` gives it), and how far it's away from there (`{forward, right, up}`; all 0 when it's
-there, and while an action of its own runs: it's on its way). It answers while a field
+as `position` gives it), and how far it's away from there (`{forward, right, up, heading}`,
+`heading` the degrees it's turned to the right, negative to the left; all 0 when it's there, and while an action of its own runs: it's on its way). It answers while a field
 holds it too: a program can follow the carry.
 
 ### sync() → boolean
@@ -597,8 +597,9 @@ An action given while a field held it, and refused once it's let go, ends in the
 ### Drifted
 
 A turn or a swing given off its spot (see above) ends at once
-`{event = <method>, ok = false, why = "drifted", drift = {forward, right, up}, call}`: its `drift`
-how far it is off where its last command left it, in its origin's frame.
+`{event = <method>, ok = false, why = "drifted", drift = {forward, right, up, heading}, call}`: its
+`drift` how far it is off where its last command left it, in its origin's frame, and how far it's turned from
+the way it faced there (degrees to the right, negative to the left: a robot only turned has all but `heading` 0).
 
 ### Call
 
@@ -630,7 +631,7 @@ What no program asked for, each `{event = "notice", why = ...}` in the `events` 
 
 | Notice | Other fields | When |
 |---|---|---|
-| `why = "shove"` | `drift` (`{forward, right, up}`) | something knocked it away from where its last command left it, once the shove's over: it stays where it was put |
+| `why = "shove"` | `drift` (`{forward, right, up, heading}`) | something knocked it away from where its last command left it, or turned it there, once the shove's over: it stays where it was put |
 | `why = "fall"` | `drift`, `below` (a block's id) | a fall it didn't ask for, on its legs, as it begins and as it lands (a caught fall: its flight's result says it); its `drift` then, and the block under it then, as it is |
 | `why = "held"` | `id` | a field took hold of it (`id`: that field's own; its robotics paused), and again once let go and down (`id = ""`: its robotics back, its origin carried) |
 | `why = "blocked"` | `name`, `face`, `position` | a pathfinding walk, going the way it found, met something that way didn't expect (`name` the block, `""` when no one block can be named; `face` its own that met it; `position` where it stood, as `position` gives one): it looks again for a way back onto its line, and goes on or ends blocked |

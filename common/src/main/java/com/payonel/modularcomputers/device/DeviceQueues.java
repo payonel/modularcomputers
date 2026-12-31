@@ -538,7 +538,7 @@ public final class DeviceQueues {
 
 	/**
 	 * A positional command over time given off where its last command left it (the user's: one
-	 * shape): {@code {event, ok = false, why = "drifted", drift = {forward, right, up}, call}}.
+	 * shape): {@code {event, ok = false, why = "drifted", drift = {forward, right, up, heading}, call}}.
 	 */
 	public void drifted(String event, Map<?, ?> drift, Map<String, Object> call) {
 		Map<String, Object> drifted = new java.util.LinkedHashMap<>();

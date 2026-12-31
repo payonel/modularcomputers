@@ -786,7 +786,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		changed();
 	}
 
-	@Method(doc = "get(): live, never waiting: {state, legs, pathfinding, position, planned, drift}: what it's doing now (idle, walking, turning, breaking, flying, hovering, landing, falling or held), whether it stands on its legs, whether it finds its way round things, where it really is and where its last command left it (planned; each as position gives it), and how far it's away from there ({forward, right, up}; all 0 when it's there)")
+	@Method(doc = "get(): live, never waiting: {state, legs, pathfinding, position, planned, drift}: what it's doing now (idle, walking, turning, breaking, flying, hovering, landing, falling or held), whether it stands on its legs, whether it finds its way round things, where it really is and where its last command left it (planned; each as position gives it), and how far it's away from there ({forward, right, up, heading}, heading the degrees it's turned to the right, negative to the left; all 0 when it's there)")
 	public Result get(Arguments args) {
 		Map<String, Object> now = new LinkedHashMap<>();
 		now.put("state", state());
@@ -801,7 +801,7 @@ public final class RoboticsDevice implements Device, Buffered {
 			now.put("planned", planned.first());
 		}
 		Map<String, Object> drift = body.drift();
-		now.put("drift", drift != null ? drift : Map.of("forward", 0L, "right", 0L, "up", 0L)); // (always there: none, on its spot)
+		now.put("drift", drift != null ? drift : NO_DRIFT); // (always there: none, on its spot)
 		return Result.ok(now);
 	}
 
@@ -913,7 +913,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		Map<String, Object> call = call();
 		active = null;
 		changed();
-		queues.drifted(method, drift == null ? Map.of("forward", 0L, "right", 0L, "up", 0L) : drift, call);
+		queues.drifted(method, drift == null ? NO_DRIFT : drift, call);
 		return Result.ok(number);
 	}
 

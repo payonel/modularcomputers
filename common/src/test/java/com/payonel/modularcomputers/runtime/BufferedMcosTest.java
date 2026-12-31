@@ -244,6 +244,47 @@ class BufferedMcosTest extends McosHarness {
 			"position 1 2 0 0 EINVAL\n", "pathfinding on EINVAL\n");
 	}
 
+	/** A robot's file says how far it's off where its last command left it, one only turned there too: its heading last. */
+	@Test
+	void aRobotsFileSaysItsDriftAndItsHeadingInIt() {
+		var drift = new java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Object>>();
+		var robotics = new com.payonel.modularcomputers.device.RoboticsDevice();
+		robotics.moveWith(new com.payonel.modularcomputers.device.RoboticsDevice.Body() {
+			@Override
+			public String walk(double forward, double right, double up) {
+				return null;
+			}
+
+			@Override
+			public String turn(double degrees) {
+				return null;
+			}
+
+			@Override
+			public void stop() {
+			}
+
+			@Override
+			public Result position() {
+				return Result.ok(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L));
+			}
+
+			@Override
+			public java.util.Map<String, Object> drift() {
+				return drift.get();
+			}
+		});
+		devices.put(Motherboard.exp(com.payonel.modularcomputers.machine.GolemLayout.ROBOTICS_LANE), robotics);
+		boot();
+		type("cat /dev/robotics0 > /on\r");
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("on")) && read(root().resolve("on")).contains("position"));
+		assertThat(read(root().resolve("on"))).as("on its spot").doesNotContain("drift");
+		drift.set(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", -90L));
+		type("cat /dev/robotics0 > /turned\r");
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("turned")) && read(root().resolve("turned")).contains("position"));
+		assertThat(read(root().resolve("turned"))).endsWith("drift 0 0 0 -90\n");
+	}
+
 	@Test
 	void aStopEndsTheThreadsWaitingToGiveItACommand() {
 		file("stop.lua", """

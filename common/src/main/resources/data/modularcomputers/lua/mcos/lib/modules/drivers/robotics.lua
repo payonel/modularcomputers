@@ -2,7 +2,7 @@
 -- effect as it can). A read gives what it's doing now, a word (idle, walking, turning, breaking,
 -- flying, hovering, landing, falling or held), then where it really is: "position
 -- forward right up heading" (from its origin), where its last command left it ("planned ...") and,
--- when it's away from there, "drift forward right up".
+-- when it's away from there, "drift forward right up heading".
 -- A line written is a method's call: its name, then its arguments, as the device's methods and
 -- ioctls name them (walkTo 3 0 5 is walkTo(3, 0, 5); true and false as Lua writes them). The device
 -- does one at a time, so a line given while one runs waits for it (the writing thread only), but a
@@ -46,8 +46,8 @@ return {
     if plan then
       text = text .. "planned " .. plan.forward .. " " .. plan.right .. " " .. plan.up .. " " .. plan.heading .. "\n"
     end
-    if drift.forward ~= 0 or drift.right ~= 0 or drift.up ~= 0 then -- (all 0: on its spot)
-      text = text .. "drift " .. drift.forward .. " " .. drift.right .. " " .. drift.up .. "\n"
+    if drift.forward ~= 0 or drift.right ~= 0 or drift.up ~= 0 or drift.heading ~= 0 then -- (all 0: on its spot)
+      text = text .. "drift " .. drift.forward .. " " .. drift.right .. " " .. drift.up .. " " .. drift.heading .. "\n"
     end
     return text
   end,

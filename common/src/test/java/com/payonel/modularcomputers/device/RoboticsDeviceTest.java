@@ -359,7 +359,7 @@ class RoboticsDeviceTest {
 		RoboticsDevice robot = with(body);
 		robot.turn(args("right"));
 		body.off = true;
-		body.drift = Map.of("forward", 2L, "right", 0L, "up", 0L);
+		body.drift = Map.of("forward", 2L, "right", 0L, "up", 0L, "heading", 0L);
 		body.frozen = false;
 		robot.thawed();
 		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
@@ -414,8 +414,8 @@ class RoboticsDeviceTest {
 	void aShoveIsSaidAndNothingMore() {
 		Drifting body = new Drifting();
 		RoboticsDevice robot = with(body);
-		robot.drifted(Map.of("forward", 1.5, "right", 0L, "up", 0L));
-		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "shove", "drift", Map.of("forward", 1.5, "right", 0L, "up", 0L)));
+		robot.drifted(Map.of("forward", 1.5, "right", 0L, "up", 0L, "heading", 0L));
+		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "shove", "drift", Map.of("forward", 1.5, "right", 0L, "up", 0L, "heading", 0L)));
 		assertThat(Reads.any(robot)).as("nothing more").isNull();
 		assertThat(body.asked).as("no way back").isEmpty();
 		assertThat(robot.busy()).isFalse();
@@ -430,7 +430,7 @@ class RoboticsDeviceTest {
 	void aPositionalCommandOffItsSpotFailsDrifted() {
 		Drifting body = new Drifting();
 		body.off = true;
-		body.drift = Map.of("forward", 0.6, "right", 0L, "up", 0L);
+		body.drift = Map.of("forward", 0.6, "right", 0L, "up", 0L, "heading", 0L);
 		RoboticsDevice robot = with(body);
 		assertThat(robot.refusal("scan")).isEqualTo(Buffered.DRIFTED);
 		assertThat(robot.refusal("take")).isEqualTo(Buffered.DRIFTED);
@@ -439,7 +439,7 @@ class RoboticsDeviceTest {
 		robot.called("turn", List.of("left"));
 		assertThat(robot.turn(args("left")).first()).isInstanceOf(Long.class);
 		assertThat(Reads.action(robot)).isEqualTo(Map.of("event", "turn", "ok", false, "why", "drifted",
-			"drift", Map.of("forward", 0.6, "right", 0L, "up", 0L), "call", Map.of("args", List.of("left"), "progress", 0L)));
+			"drift", Map.of("forward", 0.6, "right", 0L, "up", 0L, "heading", 0L), "call", Map.of("args", List.of("left"), "progress", 0L)));
 		assertThat(body.asked).as("it didn't turn").isEmpty();
 		assertThat(robot.busy()).isFalse();
 		CraftingCard card = cardIn(robot);
@@ -517,9 +517,9 @@ class RoboticsDeviceTest {
 		RoboticsDevice robot = with(body);
 		robot.fallEnds(Map.of("forward", 0L, "right", 0L, "up", -1L), "minecraft:stone");
 		assertThat(Reads.any(robot)).as("no landing for a fall whose start wasn't said").isNull();
-		robot.fallBegins(Map.of("forward", 0L, "right", 0L, "up", 0L), "minecraft:air");
+		robot.fallBegins(Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L), "minecraft:air");
 		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "fall",
-			"drift", Map.of("forward", 0L, "right", 0L, "up", 0L), "below", "minecraft:air"));
+			"drift", Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L), "below", "minecraft:air"));
 		body.falling = true;
 		assertThat(robot.refusal("walk")).isEqualTo(Buffered.BUSY);
 		assertThat(robot.refusal("fly")).as("a tier 2 catches itself on its thrusters (the user's)").isNull();
@@ -541,7 +541,7 @@ class RoboticsDeviceTest {
 		RoboticsDevice robot = new RoboticsDevice();
 		robot.moveWith(body);
 		body.falling = true;
-		Map<String, Object> drift = Map.of("forward", 0L, "right", 0L, "up", 0L);
+		Map<String, Object> drift = Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L);
 		robot.fallBegins(drift, "minecraft:air"); // (no program yet)
 		assertThat(robot.fallSaid()).isFalse();
 		robot.accepting(false);

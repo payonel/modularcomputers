@@ -104,7 +104,7 @@ own, `seq`. A result also has `action`, the number of the action it's for:
 
 ```lua
 local _, action = board.invoke(robot, "walk", 3)     -- 42
--- in events:   {seq = 43, event = "notice", why = "shove", drift = {forward = 0, right = 1, up = 0}}
+-- in events:   {seq = 43, event = "notice", why = "shove", drift = {forward = 0, right = 1, up = 0, heading = 0}}
 -- in actions:  {seq = 44, event = "walk", action = 42, ok = true}
 ```
 

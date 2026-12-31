@@ -7,7 +7,13 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-None known.
+- **A write ends another's wait for a sound card to play out, for good.** `SoundCard.write` clears
+  `syncing`, so a thread waiting in `SNDCTL_DSP_SYNC` while another writes something that fits is never
+  told (its interrupt doesn't come once it's all played). Seen in a scratch test of the card.
+- **A `sync` after a refused write spins.** `SoundCard.sync` leaves `waiting` set, so from the buffer half
+  empty till it's played out the interrupt is up, and a loop of `sync` and `board.waitForInterrupt` wakes
+  every tick with `sync` still false (10 ticks in a scratch test). Both come of one interrupt standing for
+  two reasons: see the decision "What a sound card's interrupt is about".
 
 ## Gaps
 
@@ -15,9 +21,6 @@ None known.
   `return nil, why, "EINVAL", failure` after the `limit` check, ~line 860) gives every refusal
   `EINVAL`; Linux reports a device's own failure (`fault`: `io_error`, `internal_error`, `missing`)
   as `EIO`. Recommended: `fault` → `EIO`.
-- **A shove that only turns the robot says no heading.** Off its spot by heading alone
-  (`BotGolem.offPlan`'s `turned`), its `drift` is `{forward = 0, right = 0, up = 0}`: `drift` has
-  no heading, so a `shove` notice or a `drifted` end can't say what moved.
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the robotic piston (its arms), the photomask (its
   work), the screen (what it shows; its keys come as data), a case's battery (its charge). Each
@@ -37,6 +40,10 @@ None known.
 
 ## Decisions for the user
 
+- **What a sound card's interrupt is about.** It has no queue, so a wait on it ends with an empty list: the
+  program knows only that room it was refused is there, or that what it `sync`ed on has played out, and
+  asks again (`write`, `sync`) to know which. Open: keep that and fix the two bugs above in the card, or
+  give it an `events` queue saying which (`room`, `played`), so no interrupt is without a queue.
 - **The rename to "Unyielding Computers".** Syscalls freeze, they don't yield. It touches the mod id,
   the package, `maven_group`, the archives name, both loaders' metadata, the mixin configs, the
   config file's name, the world's `modularcomputers/disks` folder, the GitHub repo and the Pages URL:

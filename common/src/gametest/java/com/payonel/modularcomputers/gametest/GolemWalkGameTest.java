@@ -645,6 +645,46 @@ public class GolemWalkGameTest {
 			.thenSucceed();
 	}
 
+	/**
+	 * Turned where it stands (an operator's /rotate), it isn't moved, but it's shoved all the same: its drift
+	 * says how far to the right it's turned (the user's, 2026-12-30: it was all 0), each turn said once; a
+	 * turn off its spot ends drifted with the same; and walk() squares it up again.
+	 */
+	@GameTest(maxTicks = 200)
+	public void turnedByAShoveItsDriftSaysItsHeading(GameTestHelper helper) {
+		BotGolem golem = GolemFlightGameTest.golem(helper, false);
+		List<Object> events = events(helper, golem);
+		float[] yaw = new float[1];
+		helper.startSequence()
+			.thenExecuteAfter(5, () -> {
+				yaw[0] = golem.getYRot();
+				golem.setYRot(yaw[0] + 90);
+			})
+			.thenWaitUntil(() -> same(helper, drifts(events, "shove"), List.of(turned(90L)), "it says it was turned right"))
+			.thenExecute(() -> golem.setYRot(yaw[0] - 90))
+			.thenWaitUntil(() -> same(helper, drifts(events, "shove"), List.of(turned(90L), turned(-90L)), "turned again where it stands: said again, to the left"))
+			.thenExecuteAfter(SETTLE, () -> {
+				same(helper, drifts(events, "shove").size(), 2, "each once: " + events);
+				same(helper, ((Map<?, ?>) golem.robotics().get(args()).first()).get("drift"), turned(-90L), "get's");
+				golem.robotics().turn(args("right"));
+			})
+			.thenWaitUntil(() -> same(helper, drifts(events, "drifted"), List.of(turned(-90L)), "a turn off its spot: " + events))
+			.thenExecute(() -> golem.robotics().walk(args()))
+			.thenWaitUntil(() -> same(helper, last(events), ARRIVED, "back"))
+			.thenExecute(() -> same(helper, ((Map<?, ?>) golem.robotics().get(args()).first()).get("drift"), turned(0L), "squared up"))
+			.thenSucceed();
+	}
+
+	/** A drift of a turn alone, {@code heading} degrees to the right. */
+	private static Map<String, Object> turned(long heading) {
+		return Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", heading);
+	}
+
+	/** The drifts of the events saying {@code why}, in order. */
+	private static List<Object> drifts(List<Object> events, String why) {
+		return events.stream().filter(e -> e instanceof Map<?, ?> m && why.equals(m.get("why"))).map(e -> (Object) ((Map<?, ?>) e).get("drift")).toList();
+	}
+
 	/** Saved mid-walk (its steps hold it up, gravity off), it loads with gravity its own: a walk under way doesn't go on after a load. */
 	@GameTest(maxTicks = 100)
 	public void savedMidWalkItLoadsWithGravity(GameTestHelper helper) {
