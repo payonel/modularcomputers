@@ -1407,6 +1407,9 @@ Lessons from mistakes, each with its test:
   and on a loaded host it had not got there: the stop meant to end its wait came first, a legal order with
   another answer. A test waits for the state it needs (`thread:status()`, `sys.threads()`: `suspended`).
   (`aRobotsStopEndsTheThreadsWaitingOnItsCardForItsMoves`)
+- **A full queue isn't full for good:** the firmware takes a few items ahead as any wait ends, which frees
+  room in the device, so an action given to a device just filled may go. A test that needs one held up
+  fills it till it stays full. (`aProgramThatNeverReadsItsOwnResultsWaitsOnItself...`, failing on CI)
 - **A burst isn't one moment to a reader:** a test filling a queue past its room expected an exact count
   lost, but the first item wakes the kernel, which may take one mid-burst. Assert what holds however it
   falls: what's read and what's `lost` add up to what was made. (`aLateReaderIsToldAllItLostAndAnotherLosesNothing`)

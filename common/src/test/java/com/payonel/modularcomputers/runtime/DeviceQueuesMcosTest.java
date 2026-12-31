@@ -99,12 +99,30 @@ class DeviceQueuesMcosTest extends McosHarness {
 
 	/** While set, the device's results are kept at its queue's capacity (what the firmware takes ahead of its reads is put back). */
 	private boolean brimming;
+	/** For how many ticks nothing has had to be put back. */
+	private int brimmed;
 
 	private void brim() {
 		if (brimming) {
 			var actions = slow.queues().stream().filter(queue -> queue.name().equals("actions")).findFirst().orElseThrow();
-			slow.resultsUnread((int) (actions.capacity() - actions.used()));
+			int room = (int) (actions.capacity() - actions.used());
+			slow.resultsUnread(room);
+			brimmed = room == 0 ? brimmed + 1 : 0;
 		}
+	}
+
+	/**
+	 * Keeps the device's results at its capacity, and tells the program (a file) once they stay there:
+	 * its readers' pipes are full and the firmware has taken all it takes ahead, which on a loaded host
+	 * is many waits later (what it takes makes room, and an action then goes, as it should).
+	 */
+	private void brimmed(String name) {
+		at(() -> {
+			brimmed = 0;
+			brimming = true;
+		});
+		settle(() -> brimming && brimmed > WATCHED_TICKS);
+		file(name, "");
 	}
 
 	// Actions and their results.
@@ -183,14 +201,14 @@ class DeviceQueuesMcosTest extends McosHarness {
 			assert(sys.ioctl(fd, "work", 1)) -- (the holder's pipe takes its fill: room for this)
 			assert(sys.ioctl(fd, "sync"))
 			mark("first")
-			sys.sleep(0.5) -- (the device is filled again)
+			while not sys.stat("/brimming") do sys.sleep(0.1) end
 			mark("second")
 			assert(sys.ioctl(fd, "work", 1)) -- waits: no room for its result
 			assert(sys.ioctl(fd, "sync"))
 			out(sys.ioctl(fd, "peek"))
 			""");
 		marked("first");
-		at(() -> brimming = true);
+		brimmed("brimming");
 		marked("second");
 		watchedAndIdle();
 		assertThat(Files.exists(root().resolve("out"))).as("held up: its result would have nowhere to go").isFalse();
@@ -228,10 +246,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 		marked("open");
 		at(() -> slow.resultsUnread(DEVICE));
 		marked("full");
-		at(() -> {
-			brimming = true;
-			file("brimming", "");
-		});
+		brimmed("brimming");
 		marked("reading");
 		at(() -> brimming = false);
 		says("true true");
@@ -601,7 +616,6 @@ class DeviceQueuesMcosTest extends McosHarness {
 			assert(sys.ioctl(fd, "sync"))
 			mark("first")
 			while not sys.stat("/brimming") do sys.sleep(0.1) end
-			sys.sleep(0.5)
 			mark("giving")
 			local action = assert(sys.ioctl(fd, "work", 1)) -- held up, till its device has been out and in
 			mark("given")
@@ -611,10 +625,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			out(math.type(action), tostring(none), errno)
 			""");
 		marked("first");
-		at(() -> {
-			brimming = true;
-			file("brimming", "");
-		});
+		brimmed("brimming");
 		marked("giving");
 		watchedAndIdle();
 		assertThat(Files.exists(root().resolve("given"))).isFalse();
@@ -624,10 +635,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			bus.plug(Motherboard.exp(0), slow);
 		});
 		marked("given");
-		at(() -> {
-			brimming = true;
-			file("again", "");
-		});
+		brimmed("again");
 		marked("givingagain");
 		watchedAndIdle();
 		assertThat(Files.exists(root().resolve("out"))).isFalse();
