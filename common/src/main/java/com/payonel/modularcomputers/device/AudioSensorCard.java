@@ -18,7 +18,8 @@ import java.util.Map;
  */
 public final class AudioSensorCard extends Card {
 	private final InterruptLine line = new InterruptLine();
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.HEARING, line, this::changed, this::isAccepting);
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.HEARING, line, this::changed, this::isAccepting)
+		.withEvents("each sound it heard: {seq, event = \"sound\", name, at} (name its id: \"minecraft:entity.pig.ambient\"; at where, {forward, right, up}, in its computer's frame: forward out of its front, right, up; a robot's own)");
 	private final BusPower power = new BusPower(() -> com.payonel.modularcomputers.config.ModConfig.draws().audioSensor());
 
 	public AudioSensorCard() {
@@ -27,12 +28,7 @@ public final class AudioSensorCard extends Card {
 
 	/** A sound it heard, in the world: {event = "sound", name, at}. */
 	public void hear(Map<String, Object> event) {
-		events.add(event);
-	}
-
-	@Method(doc = "pull(): the oldest sound it heard, as {event = \"sound\", name, at} (name its id: \"minecraft:entity.pig.ambient\"; at where, {forward, right, up}, in its computer's frame: forward out of its front, right, up; a robot's own), or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
+		queues.add(event);
 	}
 
 	@Override
@@ -40,33 +36,39 @@ public final class AudioSensorCard extends Card {
 		return power;
 	}
 
-	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
 	/** Its events waiting. */
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new java.util.LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
 		return saved;
 	}
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
 	}
 
 	/** It stopped taking data: its events go. */
 	@Override
 	protected void dropData() {
-		events.clear();
+		queues.clear();
 	}
 
 	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public void suspend() {
+		super.suspend();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
+	}
+
+	@Override
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -76,6 +78,6 @@ public final class AudioSensorCard extends Card {
 
 	@Override
 	public void powerOff() {
-		events.clear();
+		queues.clear();
 	}
 }

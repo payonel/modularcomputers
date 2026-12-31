@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 class FailureTest {
 	@Test
 	void eachWhyHasExactlyItsFields() {
-		assertThat(Failure.busy("x").table()).isEqualTo(Map.of("why", "busy", "id", "x"));
-		assertThat(Failure.held("x").table()).isEqualTo(Map.of("why", "held", "id", "x"));
+		assertThat(Failure.busy("x", "actions").table()).isEqualTo(Map.of("why", "busy", "id", "x", "queue", "actions"));
+		assertThat(Failure.held("x", "events").table()).isEqualTo(Map.of("why", "held", "id", "x", "queue", "events"));
 		assertThat(Failure.drifted(Map.of("forward", 1L, "right", 0L, "up", 0L)).table())
 			.isEqualTo(Map.of("why", "drifted", "drift", Map.of("forward", 1L, "right", 0L, "up", 0L)));
 		assertThat(Failure.missing("legs").table()).isEqualTo(Map.of("why", "fault", "condition", "missing", "part", "legs", "message", "legs required"));
@@ -34,7 +34,7 @@ class FailureTest {
 
 	@Test
 	void aFieldCantBeMissing() {
-		assertThatThrownBy(() -> Failure.busy(null)).isInstanceOf(NullPointerException.class).hasMessageContaining("busy's id");
+		assertThatThrownBy(() -> Failure.busy(null, "actions")).isInstanceOf(NullPointerException.class).hasMessageContaining("busy's id");
 		assertThatThrownBy(() -> Failure.denied("loopback", null)).isInstanceOf(NullPointerException.class);
 		assertThatThrownBy(() -> Failure.network("other", null)).as("a reason with no words: none").isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> Failure.internalError(null, new IllegalStateException())).isInstanceOf(NullPointerException.class);

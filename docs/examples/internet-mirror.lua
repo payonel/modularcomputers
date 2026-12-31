@@ -1,10 +1,10 @@
 -- Mirror a list of files from a web server into a folder, several downloads at once.
 --
--- A card has only so many requests open at once (a server setting); this keeps 4. Each is
--- started with the request method and its handle kept; then one loop waits for the card's news (its file's PRI) and asks every open
--- request for what it has: its response first (false: not yet), then pieces of its body
--- (false: none yet; "": its end). A download whose file is full of unread pieces waits for the
--- program, so nothing is lost however slowly it goes.
+-- A card has only so many requests open at once (a server setting); this keeps 4. Each is started
+-- with the request method, which gives a file for it; then one loop waits with sys.poll for any of
+-- them to have something (PRI), and reads one thing from each that has: its head first (its status and
+-- headers), then its body a piece at a time ("": its end). A download whose body is full of unread
+-- bytes waits for the program, so nothing is lost however slowly it goes.
 --
 -- usage: lua internet-mirror.lua BASE-URL FOLDER NAME...
 local sys = require("sys")
@@ -22,16 +22,17 @@ end
 base = base:gsub("/*$", "/")
 
 local card = assert(sys.open(CARD))
-local open = {} -- each request's handle, to {name, out (its file, once the response came)}
+local open = {} -- each request's descriptor, to {name, out (its file, once the head came)}
+local opened = 0 -- how many
 local failed = 0
 
 -- Starts requests from the queue while there's room.
 local function start()
-  while queue[1] and #open < OPEN do
+  while queue[1] and opened < OPEN do
     local name = table.remove(queue, 1)
-    local handle, why, _, failure = sys.ioctl(card, "request", base .. name)
-    if handle then
-      open[#open + 1] = {handle = handle, name = name}
+    local page, why, _, failure = sys.ioctl(card, "request", base .. name)
+    if page then
+      open[page], opened = {name = name}, opened + 1
     else
       io.stderr:write(name, ": ", why, " ", failure and (failure.reason or failure.of or failure.expected) or "", "\n")
       failed = failed + 1
@@ -40,9 +41,10 @@ local function start()
 end
 
 -- Ends a download: closes its request and its file.
-local function finish(index, why)
-  local download = table.remove(open, index)
-  sys.ioctl(card, "close", download.handle)
+local function finish(page, why)
+  local download = open[page]
+  open[page], opened = nil, opened - 1
+  sys.close(page)
   if download.out then
     download.out:close()
   end
@@ -52,39 +54,38 @@ local function finish(index, why)
   end
 end
 
--- What a download has now: true when it's done (or failed), false when it waits for more.
-local function step(download)
+-- Reads the one thing a download was found to have: true when it's done (or failed, and why).
+local function step(page, download)
   if not download.out then
-    local response, why = sys.ioctl(card, "response", download.handle)
-    if response == false then
-      return false
-    elseif not response then
+    local head, why = sys.ioctl(page, "read", "head")
+    if not head then
       return true, why
-    elseif response.status ~= 200 then
-      return true, response.status .. " " .. response.message
+    elseif head.status ~= 200 then
+      return true, head.status .. " " .. head.message
     end
     download.out = assert(io.open(folder .. "/" .. download.name, "w"))
+    return false
   end
-  while true do
-    local piece, why = sys.ioctl(card, "read", download.handle, PIECE)
-    if piece == false then
-      return false
-    elseif not piece then
-      return true, why
-    elseif piece == "" then
-      return true
-    end
-    download.out:write(piece)
+  local piece, why = sys.ioctl(page, "read", "body", PIECE)
+  if not piece then
+    return true, why
+  elseif piece == "" then
+    return true
   end
+  download.out:write(piece)
+  return false
 end
 
 start()
-while open[1] do
-  sys.poll({[card] = {PRI = true}}) -- blocks until a request has news
-  for index = #open, 1, -1 do
-    local done, why = step(open[index])
+while opened > 0 do
+  local waiting = {}
+  for page in pairs(open) do
+    waiting[page] = {PRI = true}
+  end
+  for page in pairs(sys.poll(waiting)) do -- (it blocks until one has something)
+    local done, why = step(page, open[page])
     if done then
-      finish(index, why)
+      finish(page, why)
     end
   end
   start()

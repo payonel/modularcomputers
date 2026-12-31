@@ -7,14 +7,7 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **A program that only writes to a device's file stops working, and holds the device's readers back.**
-  Every file open on a device gets its own copy of each event, a write-only one too, and one with 32
-  unread (`FILE_EVENTS`, devfs) stops the device's events for all. Each line written ends in an event,
-  so (both probed, 2026-12-30): another program's read of an operator card's log stopped after 32 of 50
-  commands; and with the device's own 512 ends unread too, its next command is refused, so
-  `redstone-blink.lua`'s writes fail after 545 (some 4 minutes, in silence: it ignores them), and
-  `motion-alarm.lua` and `redstone-mirror.lua` write the same way. Recommended: a file opened only to
-  write gets no events, and ends no file is open to read are dropped by the kernel.
+None known.
 
 ## Gaps
 
@@ -29,18 +22,16 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   device reports every change to its state"): the robotic piston (its arms), the photomask (its
   work), the screen (what it shows; its keys come as data), a case's battery (its charge). Each
   needs events of its own.
-- **An internet request under way at a save is gone after the load, unsaid.** Its connection can't
-  be kept, but nothing says so: no entry in the card's log, and its handle isn't there. And the card
-  counts its handles from 1 again (`InternetCard.nextHandle` isn't saved), so a saved program's old
-  handle can name a new request, another program's. Read from the code, not probed. Recommended: save
-  the count, and log each such request's end, `interrupted`.
 - **A Disk Station's action refused after it's paid.** `DiskStation.onTarget` pays before the action is
   checked, so a clone refused as too large, or an update refused on a raw disk, spends its power for
   nothing. Recommended: check first, then pay.
 - **An idle energy field's `get` leaves fields out.** It answers `{state = "idle"}` alone, against
   "every field always there" (AGENTS.md): `name`, `forward`, `right` and `up` are missing. Open: their
   none (`name = ""` and 0s, as `drift`'s, though 0s read as a place).
-
+- **A device kept for an unloaded computer, taken by another.** Its queues wait for the saved program
+  (`Device.kept`), but it doesn't know whose: another computer on the same cable that takes it
+  meanwhile reads the first one's results. Recommended: keep the board's id with them, and empty them
+  for any other board.
 - **A charging pad charges only a golem's first battery.** `ChargingPadBlockEntity.charge` fills the one
   in the first bay (`UPS_SLOT`), so a tier 2 golem's second never charges on a pad.
 
@@ -66,7 +57,7 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
   change); the user said "watts for now, maybe not for good".
-- **A log's window loses lines in a burst.** A device log (`EventQueue.window`: the network card's
+- **A log's window loses lines in a burst.** A device log (a lossy `events` queue: the network card's
   traffic, the internet card's requests) drops its oldest line past its depth, however fast its
   program reads, as it reads only at its board calls' pace. The user's idea, if it matters: no bound
   within a tick; at the server tick, once the program had its chance, drop the oldest back under it.

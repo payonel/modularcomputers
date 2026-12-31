@@ -5,7 +5,7 @@ order: 4
 ---
 
 Your shell from [A command shell](/os/shell/) can already reach every device on the bus. This page
-uses it on a [redstone card](/devices/redstone-card/): setting its output, taking its events, and
+uses it on a [redstone card](/devices/redstone-card/): setting its output, reading its queues, and
 running a program you write for your OS. The same steps work for any device: its page in
 [Devices](/devices/) lists its methods.
 
@@ -30,16 +30,18 @@ At your OS's prompt:
 ```
 # methods redstone
 get([sides]): every face as {level ..., powered ...} by name ...
-pull(): its oldest event, or nil: a face the world changed, {event = "change", face, level, powered} ...
 set(sides): sets each face named: powered, the signal it puts out (0 to 15) ...
 # call redstone set {north = {powered = 15}}
-true
+1
 # call redstone set {north = {powered = 0}}
-true
+3
+# queues redstone
+actions: 2 of 512, lossless: ...
+events: 0 of 512, lossy: ...
 # wait 1
-exp:0
-# call redstone pull
-{event = "set", ok = true, result = {down = {level = 0, powered = 0}, ..., north = {level = 15, powered = 15}, ...}}
+exp:0 actions
+# read redstone actions
+{action = 1, event = "set", ok = true, result = {down = {level = 0, powered = 0}, ..., north = {level = 15, powered = 15}, ...}, seq = 2}
 # run /blink.lua 3
 blink 1
 blink 2
@@ -64,37 +66,43 @@ you've never used: try it on `sata:0` or `eeprom`.
 board.invoke("exp:0", "set", {north = {powered = 15}})
 ```
 
-`set` takes a table of faces, each with the signal to put out (`powered`, 0 to 15), and answers `true` at
-once. Its end comes as an event, whose `result` has every face as it is then: `level` is the signal
-there, `powered` this card's own. Faces are `north`,
+`set` takes a table of faces, each with the signal to put out (`powered`, 0 to 15). It's an *action*:
+it answers at once with its number, and how it went comes later, as a *result*, whose `result` has every
+face as it is then: `level` is the signal there, `powered` this card's own. Faces are `north`,
 `south`, `east`, `west`, `up` and `down`, or `front`, `back`, `left` and `right` from the case's front
 (see [Faces](/concepts/faces/)).
 
-### 3. Take its events
+### 3. Read its queues
 
-A device with news raises its [interrupt](/concepts/interrupts/), and keeps the news until a
-program takes it. The redstone card keeps a `change` event for a face the world or another card
-changed (a lever, say), and a `set` event as each `set` of yours is applied.
+What a device has for you waits in its [queues](/concepts/queues/) until a program reads it, and while
+one has something its [interrupt](/concepts/interrupts/) is on. `queues redstone` (`board.queues`) lists
+the card's two: `actions`, how each `set` of yours went, and `events`, each face the world or another
+card changed (a lever, say).
 
 - `wait 1` waits up to a second for any device's interrupt (but the keyboard's) and names the ones
-  raised: `exp:0`, the card.
-- `call redstone pull` takes its oldest event: here, your first `set`'s end, with every face.
-- Call `pull` until it answers `nil`, and the card has nothing left: its interrupt drops, and
+  that are on, and which of their queues has something: `exp:0 actions`, the card's results.
+- `read redstone actions` (`board.read`) takes the oldest: here, how your first `set` went, with every
+  face. Its `action` is the number your call answered.
+- Read until it answers `nil`, and that queue is empty: its interrupt goes off, and
   `wait` waits again.
 
-That's the pattern for every device: wait for its interrupt, then call the method its page names to
-take what it has (`pull` for a redstone card or a sensor, `read` for a terminal, `receive` for a network
-card, `changes` for a disk). Interrupts are *level-triggered*: a device's stays raised while it has news, so nothing is
-missed between the wait and the take.
+That's the pattern for every device: wait, then read the queue you were told. Interrupts are
+*level-triggered*: one stays on while its queue has something, so nothing is
+missed between the wait and the read.
 
-Flip a lever beside the case, then `wait 1` and `call redstone pull`: the event's `level` is the
+Flip a lever beside the case, then `wait 1` and `read redstone events`: the item's `level` is the
 lever's signal, and `powered` stays your card's own (0), so you can tell a signal coming in from
 one your card puts out.
 
-A redstone card does [one command at a time](/concepts/interrupts/#one-command-at-a-time): a `set`
-ends in a `set` event once it's applied, and a command given before then answers `false, {why = "busy", id}`, the card's id (the device to wait on).
-Typed at your shell, it's always been applied by then; a program giving commands in a row
-waits for the end event (`wait`, then `pull`) before the next, as every OS does for a busy device.
+`actions` is *lossless*: a result is never thrown away, so a card with its queue full of yours refuses the
+next `set` (`{why = "limit", of = "actions", max = capacity}`) until you read some. `events` is *lossy*: with
+too many unread, the oldest goes. So a program that gives actions reads their results, as the one below
+does.
+
+A redstone card does [one action at a time](/concepts/interrupts/#one-action-at-a-time): given a `set`
+before the last is applied, it answers `false, {why = "busy", id, queue}`, the queue to wait on.
+Typed at your shell, it's always been applied by then; a program giving actions in a row
+waits for each result (`wait`, then `read`) before the next, as every OS does for a busy device.
 
 ### 4. Run a program
 
@@ -102,8 +110,7 @@ waits for the end event (`wait`, then `pull`) before the next, as every OS does 
 (`arg[1]`). The program:
 
 - finds the first redstone card on the bus with `board.list()`, by its type;
-- sets the face on, sleeps half a second (`board.waitForInterrupt` on a device that isn't there:
-  nothing can wake it early), sets it off, sleeps again, as many times as asked;
+- sets the face on, sleeps half a second (`board.waitForInterrupt` with no device to wait for), reads how the set went; sets it off, sleeps and reads again, as many times as asked;
 - prints with your OS's `print`, which `run` gives it;
 - returns, and your shell's prompt comes back.
 
@@ -115,7 +122,7 @@ the same `board` calls.
 
 - **More commands.** A `sleep`, a `blink` of your own, a `label` that calls `board.setLabel`: each
   is a function in the `commands` table.
-- **Other devices.** A [network card](/devices/network-card/)'s `send` and `receive` let two of your
+- **Other devices.** A [network card](/devices/network-card/)'s `send` and its `data` queue let two of your
   computers talk; a [sound card](/devices/sound-card/) plays samples. Their pages list every method.
 - **Running two things at once.** Your shell runs one command at a time. An OS that runs several
   programs uses Lua's coroutines, one a program, and the board's `trap` and `addstop` to switch

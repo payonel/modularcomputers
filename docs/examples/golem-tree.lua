@@ -11,7 +11,7 @@
 -- then, standing where that was, the one over its head; with thrusters (a tier 2) it flies on up
 -- the trunk, cutting each log over its head, and lands back on its legs. It
 -- comes home the way it went (walked back, carried down), and is set down where it started. Each
--- command waits for the one before (a device does one at a time), and its end says how it went.
+-- command waits for the one before (a device does one at a time), and its result says how it went.
 -- Home, it leaves things ready to run again: the axe in the chest's first slot, the wood and
 -- anything else it carries in the chest, its hands and storage empty. If anything goes wrong it
 -- comes home all the same, and says what happened.
@@ -37,17 +37,14 @@ local function reason(event)
   return event.why
 end
 
--- How its last command went, once it's done: sync waits until the device's queue is empty, and the
--- command's end is among its events (ok, or false and why).
-local function ended(device, method)
-  devices.sync(device)
-  local ok, why = true, nil
-  for event in function() return devices.event(device, 0) end do
-    if event.event == method and event.ok ~= nil then
-      ok, why = event.ok, reason(event)
-    end
-  end
-  return ok, why
+-- How the action numbered 'action' (what its call answered) went: waits for its result, in the
+-- device's actions queue (ok, or false and why).
+local function ended(device, action)
+  local done
+  repeat
+    done = assert(device.read("actions"))
+  until done.action >= action
+  return done.ok, reason(done)
 end
 
 -- Says what it's doing (its output: a service's log, or the screen).
@@ -98,7 +95,7 @@ local function carry(forward, up)
   local f0, r0, u0 = where()
   local ok, why = field.move(forward, 0, up)
   if ok then
-    ok, why = ended(field, "move") -- (its end: there, or blocked: and by what)
+    ok, why = ended(field, ok) -- (its result: there, or blocked: and by what)
   end
   if not ok then
     local f1, r1, u1 = where()
@@ -123,7 +120,7 @@ local function walk(forward, up)
   setDown()
   local ok, why = robot.walk(forward, 0, up)
   if ok then
-    ok, why = ended(robot, "walk") -- (its end: there, or why not)
+    ok, why = ended(robot, ok) -- (its result: there, or why not)
   end
   return ok, why
 end
@@ -146,7 +143,7 @@ end
 local function chop(face, what)
   local swung, why = robot.swing(face)
   if swung then
-    swung, why = ended(robot, "swing") -- (every swing ends in its event: broken, or why not)
+    swung, why = ended(robot, swung) -- (every swing has a result: broken, or why not)
   end
   if not swung then
     problem("cutting " .. what .. ", it stopped: " .. tostring(why))
@@ -248,7 +245,7 @@ local function landBack()
   end
   local ok, why = robot.land()
   if ok then
-    ok, why = ended(robot, "land")
+    ok, why = ended(robot, ok)
   end
   aloft = not ok
   return ok, why
@@ -267,11 +264,12 @@ local function cutTrunk()
   while is("up", LOG) do
     chop("up", "the trunk over my head")
     logs = logs + 1
-    if not robot.fly(0, 0, 1) then
+    local up = robot.fly(0, 0, 1)
+    if not up then
       break -- (no thrusters: as high as it reaches)
     end
     aloft = true
-    if not ended(robot, "fly") then
+    if not ended(robot, up) then
       break -- (blocked going up: as high as it gets)
     end
   end

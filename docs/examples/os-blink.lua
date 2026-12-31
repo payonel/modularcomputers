@@ -19,10 +19,16 @@ if not card then
   return
 end
 
+-- Sets the face, sleeps, then reads how the set went. A result nobody reads stays in the card's
+-- queue, and once that's full the card refuses the next set.
+local function put(level)
+  board.invoke(card, "set", {[FACE] = {powered = level}})
+  board.waitForInterrupt(HALF) -- a sleep: it waits for no device
+  while select(2, board.read(card, "actions")) do end
+end
+
 for i = 1, times do
-  board.invoke(card, "set", {[FACE] = {powered = 15}})
-  board.waitForInterrupt(HALF, "nothing") -- a sleep: no device is called "nothing"
-  board.invoke(card, "set", {[FACE] = {powered = 0}})
-  board.waitForInterrupt(HALF, "nothing")
+  put(15)
+  put(0)
   print("blink " .. i)
 end

@@ -10,8 +10,10 @@
 --   robot.walk(3)                                   -- an ioctl: the device's walk
 --   for name, method in pairs(robot) do print(name, method) end   -- each its description
 --   local name = devices.wait("charger", 10)        -- the first charger, waiting up to 10 s for one
---   local event = devices.event(robot)              -- its next event, waiting for one
---   devices.sync(robot)                             -- waits until its queue is empty: its walk done
+--   local done = robot.read("actions")              -- the next result: its walk's, waiting for it
+--   local item = devices.event(robot, 5)            -- the next item of any of its queues, for 5 s
+--   robot.listen("events")                          -- only what the world does from now on
+--   devices.sync(robot)                             -- waits until it's idle: its walk done
 local sys = require("sys")
 local fs = require("fs")
 
@@ -69,6 +71,12 @@ function Method.__tostring(self)
   return self.doc
 end
 
+-- What a device with queues has besides its methods: its file's two calls of the kernel's.
+local QUEUE_CALLS = {
+  read = "read([queue[, n]])\n    the next item of a queue of its, or of any it listens to, in the order they\n    came (seq); waits for one. Of a queue of bytes, at most n of them",
+  listen = "listen([queue, ...])\n    the queues it reads from now on; all of them, when none are named",
+}
+
 -- What each opened device is: its name, type and file, kept beside it (its table holds only methods).
 local about = setmetatable({}, {__mode = "k"})
 
@@ -90,6 +98,11 @@ function devices.open(name)
   for _, method in ipairs(fs.list(base .. "/methods") or {}) do
     local doc = (slurp(base .. "/methods/" .. method.name) or method.name .. "()"):gsub("\n$", "")
     device[method.name] = setmetatable({fd = fd, name = method.name, doc = doc}, Method)
+  end
+  if fs.list(base .. "/queues") then -- (the kernel's own ioctls on its file, for one with queues; see sys-api)
+    for method, doc in pairs(QUEUE_CALLS) do
+      device[method] = device[method] or setmetatable({fd = fd, name = method, doc = doc}, Method)
+    end
   end
   about[device] = {name = name, type = kind, fd = fd, id = (slurp(base .. "/id") or ""):gsub("\n$", "")}
   return device
@@ -162,34 +175,24 @@ function devices.wait(what, seconds)
   return name
 end
 
--- devices.event(device[, seconds]): an opened device's next event (its pull method's), waiting for
--- one if none waits (poll's PRI on its file); with seconds, nil and "timed out" after that long.
--- The loop every program waiting on a device writes, once.
+-- devices.event(device[, seconds]): the next item of the queues an opened device listens to (a
+-- result, an event), waiting for one if none waits; with seconds, nil and "timed out" after that long
+-- (poll's PRI on its file, then its read).
 function devices.event(device, seconds)
   local opened = about[device]
-  if not opened or not device.pull then
-    return nil, "not an opened device with events"
+  if not opened or not device.listen then
+    return nil, "not an opened device with queues"
   end
-  local deadline = seconds and sys.uptime() + seconds
-  while true do
-    local got, why = device.pull()
-    if got then
-      return got
-    elseif why then
-      return nil, why
-    end
-    local left = deadline and deadline - sys.uptime()
-    if left and left <= 0 then
-      return nil, "timed out"
-    end
-    sys.poll({[opened.fd] = {PRI = true}}, left)
+  if seconds and not next(sys.poll({[opened.fd] = {PRI = true}}, seconds)) then
+    return nil, "timed out"
   end
+  return sys.ioctl(opened.fd, "read")
 end
 
--- devices.sync(device): waits until an opened device's queue is empty, no command of its own under
+-- devices.sync(device): waits until an opened device is idle, no action of its own under
 -- way (the user's: its sync method, which the kernel waits on): true once it is, or nil and why the
--- wait failed (the device gone). It says nothing of how the commands went, and takes none of the
--- device's events: those are read with event (each command's end, ok or why not).
+-- wait failed (the device gone). It says nothing of how the actions went, and reads none of the
+-- device's queues: how each went is its result, read as any item (ok, or why not).
 function devices.sync(device)
   if not about[device] or not device.sync then
     return nil, "not an opened device with a queue"

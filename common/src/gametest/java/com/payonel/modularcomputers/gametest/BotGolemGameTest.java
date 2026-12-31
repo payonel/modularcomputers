@@ -84,8 +84,7 @@ public class BotGolemGameTest {
 			}
 			while (true) {
 				board.waitForInterrupt(WAIT, ROBOTICS);
-				Object event;
-				while ((event = board.invoke(ROBOTICS, "pull").first()) != null) {
+				for (Object event : Queued.all(board, ROBOTICS, "actions", "events")) {
 					synchronized (heard) {
 						heard.add((Map<?, ?>) event);
 					}
@@ -188,7 +187,7 @@ public class BotGolemGameTest {
 	public void itDoesNothingOnItsOwn(GameTestHelper helper) {
 		BotGolem golem = golem(helper, board -> {
 			while (true) {
-				board.waitForInterrupt(WAIT, "nothing");
+				board.waitForInterrupt(WAIT);
 			}
 		});
 		helper.runAfterDelay(1, () -> golem.board().pressPower());
@@ -353,7 +352,7 @@ public class BotGolemGameTest {
 	public void aTier1GolemHasNoThrusters(GameTestHelper helper) {
 		BotGolem golem = golem(helper, board -> {
 			while (true) {
-				board.waitForInterrupt(1000, "nothing");
+				board.waitForInterrupt(1000);
 			}
 		}, ModEntities.TIER1_BOT_GOLEM);
 		golem.board().parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER3_BATTERY.charged());

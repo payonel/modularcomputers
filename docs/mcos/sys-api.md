@@ -226,8 +226,14 @@ if ready[sock] then print(sys.recvfrom(sock)) end
 ```
 
 A tty is ready to read when a line is; a pipe when it has data; a device's file of events when one
-waits; a file of a device's state (a redstone card's), and a disk's file, always. Any device's file has `PRI` while its device has news (its interrupt
-came since the file was last read or asked), so a program can wait for a device before asking it.
+waits; a file of a device's state (a redstone card's), and a disk's file, always. A device's file has `PRI`
+while a [queue](/concepts/queues/) it listens to has something for it, so a program can wait for a device,
+for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`). A device with no queues (a
+sound card) has `PRI` from its interrupt until its file is next asked something. A device that's no longer
+on the bus has `HUP`.
+
+A time limit, here and in `sys.sleep`, `sys.join` and `sys.lock`, is a number of seconds, 0 or more: a
+negative one, or one that isn't a number (`0/0`), is `EINVAL`.
 
 ### sys.inotify() → fd, sys.watch(fd, path)
 `inotify` makes an open file whose reads are file changes, a line each: `CREATE`, `MODIFY`, `DELETE`,
@@ -260,8 +266,10 @@ A terminal's ioctls, by Linux's names:
 | `TIOCSTI` | Puts bytes into the input as if typed. |
 
 A socket's ioctls are described in [Networking](/mcos/networking/). A device file's are its
-device's methods, by name, with their arguments (`sys.ioctl(fd, "setStrength", 16)`), and a sound
-card's OSS names too: see [/dev](/mcos/dev/). Anything else fails with `ENOTTY` or `EINVAL`.
+device's methods, by name, with their arguments (`sys.ioctl(fd, "setStrength", 16)`), a sound
+card's OSS names too, and two of the kernel's own, on the file of any device with
+[queues](/concepts/queues/): `read([queue[, n]])`, the next item, waiting for one, and
+`listen([queue, ...])`, which queues the file is given. See [/dev](/mcos/dev/). Anything else fails with `ENOTTY` or `EINVAL`.
 
 ## Sockets
 
@@ -284,7 +292,7 @@ its address, and how far the datagram came, in blocks), as `recvmsg`'s `IP_PKTIN
 
 ### sys.devices() → list
 The devices on the [bus](/concepts/bus/) as the kernel knows them, in bus order: `{name, id, path, type,
-label, get, set}` each. `name` is `storage0`, `path` the slot (nil if not in one), `get`, `set` and `pull`
+label, get, set}` each. `name` is `storage0`, `path` the slot (nil if not in one), `get` and `set`
 whether it has those methods. The kernel's list can be a moment behind a hot-plug.
 
 A device's label is set with its file's `setLabel` ioctl (`sys.ioctl(fd, "setLabel", "backups")`;

@@ -43,7 +43,7 @@ A golem with a crafting card carries a tiny chest on its back.
 ## Robotics needed
 
 Programs work the card only in a robot: crafting, moving its items and its file need a robot's
-robotics to do the work. In a case, or an expansion hub, every method but `stop`, `pull` and `sync` fails with a fault,
+robotics to do the work. In a case, or an expansion hub, every method but `stop` and `sync` fails with a fault,
 `{why = "fault", condition = "missing", part = "robotics", message}` (the card's details, with Shift
 held, say so); its tab still works by hand.
 
@@ -56,13 +56,14 @@ doing nothing, and the program takes it back (`walk()`, `fly()`) or takes where 
 card's own work, and the card is busy until it's crafted (its next command waits for it) while the
 robot is free to walk and act. A field holding the robot holds its robotics only: a craft under way is the
 card's, and goes on, but the robot is what works the card (a case has none), so every command the
-card is given waits until the robot is let go. Its `pull`, `list` (its own
-slots) and `stop` never wait. At the board a refusal names the device whose news ends the wait:
-the robot while it's busy (`false, {why = "busy", id = "id:<the robot>"}`), the card itself while it crafts.
-A command given while as many of its ends wait unread as its
-[ring depth](/concepts/interrupts/#no-end-is-ever-lost) is refused,
-`{why = "limit", of = "events", max}`, until its program reads some with `pull`: in mcos,
-`nil`, `"limit"`, `EAGAIN` and the failure.
+card is given waits until the robot is let go. Its `list` (its own
+slots) and `stop` never wait. At the board a refusal names the device, and its queue, whose news ends
+the wait: the robot while it's busy (`false, {why = "busy", id = "id:<the robot>", queue = "actions"}`),
+the card itself while it crafts.
+
+How each craft went waits in the card's one [queue](/concepts/queues/), `actions`, which is lossless: a
+craft given with it full is refused, `{why = "limit", of = "actions", max}`, until some are read (mcos
+waits then).
 
 ## In mcos
 
@@ -88,8 +89,8 @@ echo drop up 12 16 > /dev/crafting0
 
 The last drops 16 items from slot 12 (the third of its storage) above it.
 
-Its file's ioctls are its methods, by name. Its events come as `sys.poll`'s `PRI`, and the `pull`
-ioctl takes them.
+Its file's ioctls are its methods, by name, and `read`, which gives the next craft's result, waiting for
+it; `sys.poll`'s `PRI` says there's one to read.
 
 ## Methods
 
@@ -102,11 +103,11 @@ drop goes below it.
 What its slots hold: those with something in, each `{slot, name, count, damage, maxDamage, label}`,
 every field always there (as the robotics device's `held`).
 
-### craft([count]) → true
+### craft([count]) → action
 
 Crafts what its grid makes, `count` times (1), what it makes going into
-its storage. A command: once the robot's moves end it answers at once, and the card is busy until
-it's done, its robot free (`devices.sync` waits for it). Its event,
+its storage. Once the robot's moves end it answers at once, with its number, and the card is busy until
+it's done, its robot free (`devices.sync` waits for it). Its result,
 `craft`: `ok` and its `result`, `{name, count}` (how many it made), or not and why, with its
 `call`, `{args, progress}`: the count it was given, and the crafts it had done (crafts, not items).
 Each craft of the count is checked as it comes, so one can fail partway:
@@ -117,14 +118,14 @@ Each craft of the count is checked as it comes, so one can fail partway:
 | `no_space` | no room for what it makes: its storage can't take it (or a leftover its grid can't take back, a milk bucket's bucket), so that craft isn't made and the grid is as it was; `name` what it would have made |
 | `stopped` | its `stop()` |
 
-`{event = "craft", ok = false, why = "missing_inputs", name = "minecraft:stick", call = {args = {20},
+`{event = "craft", action = 3, ok = false, why = "missing_inputs", name = "minecraft:stick", call = {args = {20},
 progress = 10}}`: ten crafts of sticks done, then its grid made nothing.
 
 A craft under way when its world is saved goes on after the load, as it was.
 
 ### stop() → true
 
-Ends a craft under way at once: its event says `stopped`, with its `call` (the count asked, the
+Ends a craft under way at once: its result says `stopped`, with its `call` (the count asked, the
 crafts done). Never waits; in
 mcos it also ends every thread's wait to give the card a command (`ECANCELED`). The robot's own
 `stop` leaves the card's craft alone.
@@ -167,19 +168,15 @@ value = the face}` (no container there), or `kind = "slot"`, `value = from` (no 
 
 ### sync() → boolean
 
-Whether its queue is empty: `true` when no command of its own is under way, else `false`, its
-interrupt saying when. It never waits; in mcos its ioctl (and `devices.sync`) waits until the queue
-is empty, and answers `true`. How its commands went is in its events.
+Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
+mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
+in its results.
 
-### pull() → event or nil
-
-Its oldest event, or nil.
-
-## Events
+## Results
 
 | `event` | Other fields | When |
 |---|---|---|
-| `craft` | `ok`, `result` (`{name, count}`); or `why`, its fields, and `call` (`{args, progress}`), on every end that isn't `ok` | a craft ended: the crafts asked for are made, or one couldn't be (why, and how many were made before it); `stopped` by its `stop` |
+| `craft` | `action`, `ok`, `result` (`{name, count}`); or `why`, its fields, and `call` (`{args, progress}`), on every one that isn't `ok` | a craft ended: the crafts asked for are made, or one couldn't be (why, and how many were made before it); `stopped` by its `stop` |
 
 ## Example
 

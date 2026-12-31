@@ -320,12 +320,12 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 	}
 
 	/**
-	 * Server side, every tick: the board's turn, and the cables looked along again when one changed
-	 * (or now and then, for chunks loading and unloading).
+	 * Server side, every tick: the cables looked along again when one changed (or now and then, for
+	 * chunks loading and unloading), then the board's turn: a saved program goes on at the first, so
+	 * its bus is found before it, or it'd be told its cabled devices left and joined.
 	 */
 	void serverTick() {
 		ticks++;
-		board.tick();
 		if (seenCableChanges != Cabling.changes() || ticks % RESCAN_TICKS == 0) {
 			seenCableChanges = Cabling.changes();
 			scanCables();
@@ -335,6 +335,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 			seenHolds = com.payonel.modularcomputers.bus.BusHolds.version();
 			board.relayout(false);
 		}
+		board.tick();
 	}
 
 	/**

@@ -5,7 +5,7 @@
 -- again). It's ready to poll (IN) while one waits. Watching a directory reports its entries too.
 --
 -- The notices come from where the changes are made (user design, 2026-10-21: a device reports every
--- change to its state): a disk reports its own, in its own paths (its 'changes'), which this turns
+-- change to its state): a disk reports its own, in its own paths (its 'events'), which this turns
 -- into full paths by where it's mounted; tmpfs, the kernel's own memory, reports through k.changed.
 -- Paths are watched, not files (Linux follows a file across a rename), and a change made on a
 -- disk's host, outside any computer, isn't seen.
@@ -49,15 +49,35 @@ local function join(mount, path)
   return path and (mount == "/" and path or path == "/" and mount or mount .. path)
 end
 
--- The disks' reports, taken: each mounted disk's, as full paths. A disk with none raises its
--- interrupt when it has one: the kernel listens (a read or poll waiting on an instance).
+local EVENTS = "events" -- a disk's queue of its changes
+local reading = {} -- by a mounted disk's address: its reader (devfs's: a program with the disk's file open sees them too)
+
+-- The disk at an address (its slot's path, or its id), as the kernel knows it.
+local function disk(address)
+  for _, device in ipairs(k.devices.list) do
+    if device.id == address or device.path == address then
+      return device
+    end
+  end
+end
+
+-- The disks' reports, taken: each mounted disk's, as full paths, from its first pump on. A disk with
+-- none raises its interrupt when it has one: the kernel listens (a read or poll waiting on an instance).
 local function pump()
   for _, mount in ipairs(vfs.mounts) do
     local address = mount.fs.type == "hfs" and mount.fs.address
-    while address do
-      local ok, change = k.take(address, "changes")
-      if not (ok and change) then
-        break -- (k.take listens for the next)
+    if address and not reading[address] then
+      local device = disk(address)
+      reading[address] = device and k.join(device, EVENTS)
+    end
+    while address and reading[address] do
+      local got, change = k.nextitem(reading[address], EVENTS)
+      if not got then
+        if got == nil then
+          k.leave(reading[address]) -- (the disk's gone: joined again if it's back)
+          reading[address] = nil
+        end
+        break -- (k.nextitem listens for the next)
       end
       if change.lost then
         deliver("OVERFLOW")
@@ -69,11 +89,9 @@ end
 
 local inotify = {}
 
--- A new instance, an open file. The disks' reports from before it are dropped: they're no news.
+-- A new instance, an open file. The disks' reports from before it are none of its: they're no news.
 function inotify.open()
-  if not next(instances) then
-    pump()
-  end
+  pump() -- (the disks are read from here on; what came before goes to the instances already open)
   local instance = {type = "inotify", watches = {}, queue = {}}
   instances[instance] = true
   function instance.events()
@@ -91,6 +109,12 @@ function inotify.open()
   end
   function instance.close()
     instances[instance] = nil
+    if not next(instances) then
+      for address, reader in pairs(reading) do
+        k.leave(reader) -- (nobody watches: the disks keep their reports)
+        reading[address] = nil
+      end
+    end
     return true
   end
   return instance

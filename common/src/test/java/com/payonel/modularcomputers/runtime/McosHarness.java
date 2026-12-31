@@ -39,6 +39,8 @@ abstract class McosHarness {
 	final Machine machine = new Machine(new Motherboard(Hardware.computer(), new Bus()));
 	final ConcurrentLinkedQueue<Runnable> server = new ConcurrentLinkedQueue<>();
 	final Map<String, Device> devices = new LinkedHashMap<>();
+	/** The case's bus once it's booted: what's plugged in or taken out while it runs. */
+	TestBus bus;
 
 	@TempDir
 	Path world;
@@ -98,7 +100,7 @@ abstract class McosHarness {
 		devices.put("sata:0", new Disk(DiskTier.TIER_1, root()));
 		Eeprom eeprom = new Eeprom(LuaScripts.read("eeprom/boot"));
 		devices.put("eeprom", eeprom); // (on the bus at its slot, as a board puts it)
-		TestBus.of(machine, devices);
+		bus = TestBus.of(machine, devices);
 		machine.board().setEeprom(eeprom);
 		assertThat(machine.pressPower()).isEqualTo(Machine.PowerPress.ON);
 		untilIdle();

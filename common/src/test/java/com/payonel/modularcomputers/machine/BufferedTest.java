@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 class BufferedTest {
 	private final Machine machine = new Machine(new Motherboard(Hardware.computer(), new Bus()));
 	private final SlowDevice slow = new SlowDevice();
+	private static final int DEPTH = com.payonel.modularcomputers.device.RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.FABRICATOR);
 
 	BufferedTest() {
 		machine.board().setCpu(new Cpu(CpuTier.TIER_3));
@@ -33,34 +34,34 @@ class BufferedTest {
 	void aCommandWhileAnotherRunsIsRefusedBusyAndAFreeMethodAnswers() {
 		List<Object> seen = new ArrayList<>();
 		run(board -> {
-			seen.add(board.invoke("id:slow", "work", 3L).values()); // starts: true at once
+			seen.add(board.invoke("id:slow", "work", 3L).values()); // starts: its number at once
 			seen.add(board.invoke("id:slow", "work", 1L).error()); // another command: refused, nothing done
 			seen.add(board.invoke("id:slow", "peek").error()); // a read is a command too: it waits its turn
 			seen.add(board.invoke("id:slow", "get").first()); // free: its live state, at once
 			board.waitForInterrupt(10, "id:slow"); // its end
-			seen.add(board.invoke("id:slow", "pull").first());
+			seen.add(Reads.next(board, "id:slow", "actions"));
 			seen.add(board.invoke("id:slow", "peek").first()); // idle: it takes commands again
 			Program.park(board);
 		});
-		assertThat(seen).containsExactly(List.of(true), "busy", "busy", Map.of("working", true),
+		assertThat(seen).containsExactly(List.of(1L), "busy", "busy", Map.of("working", true),
 			Map.of("event", "work", "ok", true), 1L);
 	}
 
 	/**
-	 * Its command ends are never dropped (the user's, 2026-11-11: lossless): with as many unread as it
-	 * holds, its next command is refused, a limit of events, till its program reads one.
+	 * Its results are never dropped (the user's: a lossless queue): with as many unread as it
+	 * holds, its next action is refused, a limit of actions, till its program reads one.
 	 */
 	@Test
-	void withItsEndsUnreadFillingItItsNextCommandIsRefusedTillOneIsRead() {
+	void withItsResultsUnreadFillingTheirQueueItsNextActionIsRefusedTillOneIsRead() {
 		List<Object> seen = new ArrayList<>();
 		run(board -> {
-			slow.endsUnread(slow.endsMax());
+			slow.resultsUnread(DEPTH);
 			seen.add(board.invoke("id:slow", "work", 1L).failure().table());
-			board.invoke("id:slow", "pull");
+			board.read("id:slow", "actions");
 			seen.add(board.invoke("id:slow", "work", 1L).first());
 			Program.park(board);
 		});
-		assertThat(seen).containsExactly(Map.of("why", "limit", "of", "events", "max", (long) slow.endsMax()), true);
+		assertThat(seen).containsExactly(Map.of("why", "limit", "of", "actions", "max", (long) DEPTH), DEPTH * 2L + 1);
 	}
 
 	/** A refusal always names the device whose news ends the wait (the user's: one shape), its own too: false, why, its id. */
@@ -88,10 +89,10 @@ class BufferedTest {
 			seen.add(board.invoke("id:slow", "sync").first()); // free while it works: not empty
 			board.waitForInterrupt(10, "id:slow"); // its end
 			seen.add(board.invoke("id:slow", "sync").first()); // empty again
-			seen.add(board.invoke("id:slow", "pull").first()); // its end still there
+			seen.add(Reads.next(board, "id:slow", "actions")); // its end still there
 			Program.park(board);
 		});
-		assertThat(seen).containsExactly(true, true, false, true, Map.of("event", "work", "ok", true));
+		assertThat(seen).containsExactly(true, 1L, false, true, Map.of("event", "work", "ok", true));
 	}
 
 	@Test
@@ -102,11 +103,11 @@ class BufferedTest {
 			seen.add(board.invoke("id:slow", "peek").first()); // (idle still)
 			seen.add(board.invoke("id:slow", "work", 50L).first());
 			seen.add(board.invoke("id:slow", "stop").failed()); // free: never busy
-			seen.add(board.invoke("id:slow", "pull").first()); // the one running ended, stopped
+			seen.add(Reads.next(board, "id:slow", "actions")); // the one running ended, stopped
 			seen.add(board.invoke("id:slow", "peek").first()); // and it's idle at once
 			Program.park(board);
 		});
-		assertThat(seen).containsExactly("bad_argument", 0L, true, false,
+		assertThat(seen).containsExactly("bad_argument", 0L, 1L, false,
 			Map.of("event", "work", "ok", false, "why", "stopped", "call", Map.of("args", java.util.List.of(50L), "progress", 0L)), 0L);
 		assertThat(slow.working()).isFalse();
 	}

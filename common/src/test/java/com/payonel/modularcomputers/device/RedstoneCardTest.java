@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.payonel.modularcomputers.runtime.Arguments;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ class RedstoneCardTest {
 	@Test
 	void setPoweredPutsOutASignalAndItsLevelIsTheStrongestThere() {
 		card.accepting(true); // (a set is applied while its program runs)
-		assertThat(card.set(args(Map.of("north", Map.of("powered", 9L)))).first()).as("a command: true at once").isEqualTo(true);
+		assertThat(card.set(args(Map.of("north", Map.of("powered", 9L)))).first()).as("a command: true at once").isInstanceOf(Long.class);
 		assertThat(card.output(NORTH)).as("applied at its next tick").isZero();
 		card.tick();
 		assertThat(card.output(NORTH)).isEqualTo(9);
@@ -89,11 +90,11 @@ class RedstoneCardTest {
 	@Test
 	void aChangeComingInIsAnEventWhileItTakesData() {
 		card.sense(NORTH, 4);
-		assertThat(card.interruptPending()).as("not on a running board: dropped").isFalse();
+		assertThat(Reads.waiting(card)).as("not on a running board: dropped").isFalse();
 		card.accepting(true);
 		card.sense(NORTH, 7);
 		@SuppressWarnings("unchecked")
-		Map<String, Object> event = (Map<String, Object>) card.pull(args()).first();
+		Map<String, Object> event = (Map<String, Object>) Reads.any(card);
 		assertThat(event).isEqualTo(Map.of("event", "change", "face", "north", "level", 7L, "powered", 0L));
 	}
 
@@ -105,14 +106,14 @@ class RedstoneCardTest {
 		card.set(args(Map.of("north", Map.of("powered", 5L))));
 		card.tick();
 		@SuppressWarnings("unchecked")
-		Map<String, Object> set = (Map<String, Object>) card.pull(args()).first();
+		Map<String, Object> set = (Map<String, Object>) Reads.any(card);
 		assertThat(set).as("its own set: its command's end, no face's change").containsEntry("event", "set").containsEntry("ok", true);
 		assertThat(sides(set.get("result")).get("north")).containsEntry("level", 5L).containsEntry("powered", 5L);
 		block[0] = 12; // another card in the block puts out 12 below
 		card.report();
-		assertThat(card.pull(args()).first()).as("another card's").isEqualTo(Map.of("event", "change", "face", "down", "level", 12L, "powered", 0L));
+		assertThat(Reads.event(card)).as("another card's").isEqualTo(Map.of("event", "change", "face", "down", "level", 12L, "powered", 0L));
 		card.sense(DOWN, 3); // weaker than what's there: no change
-		assertThat(card.pull(args()).first()).isNull();
+		assertThat(Reads.any(card)).isNull();
 	}
 
 	@Test

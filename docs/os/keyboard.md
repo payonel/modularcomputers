@@ -53,21 +53,21 @@ board.waitForInterrupt(nil, "console")
 ```
 
 The computer stops here and draws only its waiting power, until the console has keys. `nil` means
-no time limit. This is an [interrupt](/concepts/interrupts/): a device with news raises its line,
-and the waiting computer wakes. Interrupts are *level-triggered*: the line stays up while the keys
+no time limit. This is an [interrupt](/concepts/interrupts/): a device with something to read raises it,
+and the waiting computer wakes. Interrupts are *level-triggered*: it stays on while the keys
 are waiting, so the call returns at once if you typed while the OS was busy. Nothing is lost.
 
 ### Taking the keys
 
 ```lua
-local ok, keys = board.invoke("console", "read")
+local ok, keys = board.read("console", "data")
 ```
 
-Every call to a device answers first with whether it worked. Then `read` gives what was typed since
-the last read, as one string of bytes (several keys, if you typed fast), or `nil` when there's
+What's typed waits in a [queue](/concepts/queues/) of the console's named `data`. `board.read` answers
+first with whether it worked, then with what was typed since the last read, as one string of bytes (several keys, if you typed fast), or `nil` when there's
 nothing.
 
-That's why the OS waits first and reads second: **a device's methods never wait**. `read` answers at
+That's why the OS waits first and reads second: **nothing you ask a device waits**. `board.read` answers at
 once with what the terminal has, nothing if no key's been pressed; only `board.waitForInterrupt`
 waits. Reading in a loop without the wait would work, but it would spin, calling the terminal
 thousands of times a second at the CPU's running power. (A key can still be taken by another

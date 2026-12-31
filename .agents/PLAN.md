@@ -84,6 +84,9 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   triangle in the case view's button column, lit amber after an abort, opens a small read-only
   terminal the firmware writes (each abort's cause and message, a crash's error and stack): not a
   bus device, never written by user programs.
+- **A queue's `unit`** (turned down for now, the user's, 2026-12-30): `board.queues` saying whether a
+  queue's `capacity` and `used` count items or bytes. Today a byte queue (a terminal's `data`, a
+  request's `body`) counts bytes, and its `doc` says it.
 - **Buffered devices, ideas kept from the tags-and-queues design** (its spec: `.agents/BUFFERED.md`):
   a deep command queue with pipelining, if a real need shows up; a fail-fast mode for careful
   scripts (a CNC's alarm), off by default (the user: a robot that sticks on the first failure looks

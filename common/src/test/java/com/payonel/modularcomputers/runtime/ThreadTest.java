@@ -124,7 +124,7 @@ class ThreadTest extends McosHarness {
 			add(strs(forever:status()))
 			add(strs(sys.join(thread.current())))
 			local quick = thread.create(function() end)
-			sys.sleep(0.05)
+			while quick:status() ~= "dead" do sys.sleep(0.05) end
 			add(quick:status()) -- (ended, not yet joined)
 			local f = io.open("/out", "w") f:write(table.concat(results, "\\n"), "\\n") f:close()
 			""");

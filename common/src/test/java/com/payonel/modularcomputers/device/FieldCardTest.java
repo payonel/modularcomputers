@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Result;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -100,7 +101,7 @@ class FieldCardTest {
 		assertThat(card.stop(args()).failed()).isFalse();
 		assertThat(moving).as("its move stopped where it is").isFalse();
 		assertThat(holding).as("holding on").isTrue();
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "move", "ok", false, "why", "stopped",
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "move", "ok", false, "why", "stopped",
 			"call", Map.of("args", List.of(), "progress", List.of(0L, 0L, 0L))));
 		assertThat(card.refusal("release")).as("then free to let go").isNull();
 		card.release(args());
@@ -113,9 +114,9 @@ class FieldCardTest {
 		card.capture(args("pig"));
 		beyond = "up";
 		card.called("move", List.of(0L, 0L, 17L));
-		assertThat(card.move(args(0L, 0L, 17L)).first()).as("a command: true, its end says how it went").isEqualTo(true);
+		assertThat(card.move(args(0L, 0L, 17L)).first()).as("a command: true, its end says how it went").isInstanceOf(Long.class);
 		assertThat(moving).as("nothing moved").isFalse();
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "move", "ok", false, "why", "blocked", "name", "", "face", "up",
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "move", "ok", false, "why", "blocked", "name", "", "face", "up",
 			"call", Map.of("args", List.of(0L, 0L, 17L), "progress", List.of(0L, 0L, 0L))));
 		assertThat(holding).as("holding on").isTrue();
 	}
@@ -129,9 +130,9 @@ class FieldCardTest {
 		outOfReach = "front";
 		lost = Buffered.BLOCKED;
 		card.tick(true);
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "move", "ok", false, "why", "blocked", "name", "", "face", "front",
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "move", "ok", false, "why", "blocked", "name", "", "face", "front",
 			"call", Map.of("args", List.of(3L), "progress", List.of(0L, 0L, 0L))));
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "blocked", "name", "", "face", "front"));
+		assertThat(Reads.event(card)).isEqualTo(Map.of("event", "notice", "why", "blocked", "name", "", "face", "front"));
 		assertThat(holding).as("let go").isFalse();
 	}
 
@@ -142,9 +143,9 @@ class FieldCardTest {
 		card.called("move", List.of(3L));
 		card.move(args(3L));
 		card.tick(false);
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "move", "ok", false, "why", "fault", "condition", "missing", "part", "power", "message", "power required",
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "move", "ok", false, "why", "fault", "condition", "missing", "part", "power", "message", "power required",
 			"call", Map.of("args", List.of(3L), "progress", List.of(0L, 0L, 0L))));
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "fault", "condition", "missing", "part", "power", "message", "power required"));
+		assertThat(Reads.event(card)).isEqualTo(Map.of("event", "notice", "why", "fault", "condition", "missing", "part", "power", "message", "power required"));
 		assertThat(holding).as("let go").isFalse();
 	}
 }

@@ -14,7 +14,7 @@ because a program's Lua cannot do TLS.
 |---|---|
 | Type | `internet` |
 | Address | An expansion slot path such as `exp:0` |
-| Interrupt | Raised while a request has news for the program |
+| Queues | `events` (its access log; lossy); a request's own, `head` and `body` (lossless) |
 | Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each request, and each 4 KiB of a body read, costs power (a server setting: see [Settings](/settings/#power-cost)) |
 | Limits | How many requests are open per card and on the server, how much of a body waits unread per request, how big a request's body may be, and its timeouts: server settings ([Settings](/settings/#internet)) |
 | Info | `kind` (`internet`) |
@@ -51,8 +51,17 @@ whose ioctls are its methods by name (below), in any open mode:
 ```lua
 local sys = require("sys")
 local card = assert(sys.open("/dev/internet0"))
-local handle = assert(sys.ioctl(card, "request", "https://example.com/"))
+local page = assert(sys.ioctl(card, "request", "https://example.com/"))
+local head = assert(sys.ioctl(page, "read", "head"))  -- waits for the status and headers
+print(head.status, sys.ioctl(page, "read", "body"))   -- then the body, as it comes
+sys.close(page)
 ```
+
+A request is a file of the program's own, a new descriptor, as a connection is: nobody else sees it, and
+it's closed with `sys.close`, or as the program ends. Its ioctls are `read` and `listen` on its two
+[queues](/concepts/queues/), and `close`; `sys.read` and `sys.write` on it fail with `EINVAL`.
+`sys.poll` gives it `PRI` while either queue has something (`listen` says which it's polled for), so one
+poll waits for many downloads.
 
 Reading the file gives its **access log**, a line for each request as it ended, as a web server's:
 the method, the URL, the status (or `-` and why it failed: its why and its fields' values), how long it
@@ -66,13 +75,11 @@ GET http://10.0.0.1/ - 2ms 0 denied private 10.0.0.1
 ```
 
 - **Reading** gives the next line; with none waiting, a read waits for one. `cat /dev/internet0`
-  shows requests as they end (Ctrl+C stops it). The card keeps as many as its [ring depth](/concepts/interrupts/), as a device keeps its events:
-  when more come, the oldest go, and the entry that pushed one out says so (`lost`, a `lost n` line
+  shows requests as they end (Ctrl+C stops it). The card keeps as many as its `events` queue holds:
+  when more come, the oldest go, and the next one read says how many did (a `lost n` line
   before it). They go when the computer stops.
 - **Writing** is refused: opening it for writing fails with `EACCES`.
-- **poll:** `IN` while a line of the log waits; `PRI` while a request has news (its response came,
-  more of its body, its end or its failure), until the program next asks the card or reads its
-  file. A program waiting for a request polls for `PRI`, then asks again.
+- **poll:** `IN` and `PRI` while a line of the log waits. A request has its own descriptor to poll.
 
 An ioctl's answer is the method's (`true` for `close`, which answers nothing). A method's failure is
 `nil`, its why, `EINVAL`, and the failure itself (below); a card that has gone is `ENODEV`.
@@ -87,7 +94,8 @@ server's own error (Java's) never reaches a program; it goes to the server's log
 
 | why | fields | when |
 |---|---|---|
-| `bad_argument` | `argument` (its position), `value` (as given), `expected`: `url`, `http`, `host`, `method`, `header` or `handle` | a request can't be made of it, or a handle names no open request |
+| `bad_argument` | `argument` (its position), `value` (as given), `expected`: `url`, `http`, `host`, `method`, or `header` | a request can't be made of it |
+| `bad_state` | `of`, `value`, `expected` | a request already closed (`of = "handle"`, `expected = "open"`), or its `head` read a second time (`of = "head"`, `value = "read"`, `expected = "unread"`: there's only one) |
 | `denied` | `reason`, `value` (what was refused) | not allowed: `disabled` (the card is off, `""`), `credentials` (the URL), `reserved_header` (the header), or the address judged (`"127.0.0.1"`): `admin` (the operator's deny list), `loopback`, `private`, `link_local`, `shared`, `reserved`, `multicast`, `unspecified`, `documentation`, `teredo` |
 | `limit` | `of`, `max` | `open_requests` (the card's), `body` (its `max` in bytes), `server_requests` (every card's on the server); each `max` the server's setting as it is ([Settings](/settings/#internet)) |
 | `network` | `reason`, `message` (that reason's words) | in transit: `unknown_host` ("host not found"), `connection_refused` ("connection refused"), `timed_out` ("timed out"), `tls` ("secure connection failed"), `connection_lost` ("connection lost"); or the answer was bad: `not_http` ("not an HTTP response"), `bad_content_length` ("bad Content-Length"), `bad_chunk` ("bad chunked encoding"), `closed_early` ("connection closed early"), `headers_too_long` ("response headers too long") |
@@ -109,7 +117,8 @@ options)` makes a request (`options.method`, `headers`, `body`, `follow` to foll
 
 ### request(url[, method[, headers[, body]]]) → handle
 
-Starts a request and gives its handle (a number) at once. The method defaults to `GET`, or `POST`
+Starts a request and gives its **handle** at once: at the board a value that works wherever a device's id
+does, in mcos a new file descriptor. The method defaults to `GET`, or `POST`
 when there is a body. `headers` is a table of names and values. The body is a string. The URL must be
 `http` or `https` with a host. It fails when the request cannot be made: `bad_argument` (a URL that
 isn't one, isn't `http`, or has no host; a method or a header that isn't one), `denied`
@@ -118,29 +127,51 @@ isn't one, isn't `http`, or has no host; a method or a header that isn't one), `
 the request runs, and a refusal is the request's failure, `denied` with the address. A request
 costs power.
 
-### response(handle) → {status, message, headers} or false
+## A request
 
-The status line and headers once they have come (`headers` by name, in lower case); `false` while
-they have not. It fails with the request's failure, when it failed (`denied`, `network`).
+### Its queues
 
-### read(handle[, n]) → data, "" or false
+| Queue | Holds |
+|---|---|
+| `head` | one item, once the response has come: `{seq, status, message, headers}` (`headers` by name, in lower case) |
+| `body` | the body's bytes as they come; `""` at its end |
 
-Everything of the body that has come and not been read yet, or at most `n` bytes of it, as a
-read of a socket gives what's there; `""` at its end; `false` while nothing more has come. What
-was past `n` is the next read's. A failed request fails its reads with why, after what had come.
-Reading costs power by the 4 KiB.
+Both are lossless: when a request's `body` is full, its download waits for the program to read (its
+capacity is a server setting: see [Settings](/settings/#internet)), so a big download goes at the program's
+pace. At the board:
 
-### close(handle) → nothing
+<!-- lua-fragment -->
+```lua
+local _, page = board.invoke(card, "request", "https://example.com/")
+board.waitForInterrupt(nil, {page, "head"})
+local _, head = board.read(page, "head")
+repeat
+  board.waitForInterrupt(nil, {page, "body"})
+  local ok, piece = board.read(page, "body", 4096)  -- what's there, at most 4096 bytes; "" at the end
+until not ok or piece == ""
+board.invoke(page, "close")
+```
 
-Stops a request: its connection closes and what it had waiting goes. A program closes every request
-it makes, finished or not: a card has only so many ([Settings](/settings/#internet)). In mcos, a request still open when the file it was
-made through closes (its program ended, or crashed) is closed with it, as closing a socket closes
-its connection.
+A request that fails makes both queues ready, and reading either says why (`denied`, `network`), the
+body first giving what had come. In mcos that's `nil`, the why, `EIO` and the failure. Reading the body
+costs power by the 4 KiB.
 
-### pull() → entry or nil
+A download isn't kept across a world's save: after a load its request is gone, its reads fail with
+`{why = "network", reason = "connection_lost"}`, and the access log has its end, saying the same. Ask
+again, as after any lost connection.
 
-Entries nobody has pulled yet are saved with the world. The access log's oldest entry: a request's end, as a [command's end](/devices/robotics/#one-command-at-a-time)
-is, what the file reads as a line. Its method and URL are always there; then how it went:
+### close() → nothing
+
+Stops the request: its connection closes and what it had waiting goes. A program closes every request
+it makes, finished or not: a card has only so many ([Settings](/settings/#internet)). In mcos that's
+`sys.close`, and a program that ends or crashes closes its requests, as it closes its sockets.
+
+## The access log
+
+Each request as it ended, any program's, is an entry in the card's `events` queue: what its file reads
+as a line, and the file's `read` ioctl (at the board, `board.read(card, "events")`) gives as a table.
+Entries nobody has read yet are saved with the world. Its method and URL are always there; then how it
+went:
 
 <!-- lua-fragment -->
 ```lua
@@ -162,20 +193,10 @@ is, what the file reads as a line. Its method and URL are always there; then how
 `result` and `progress` are how far it got: `status` (0 when no response came), `millis`, the
 `bytes` its body brought, and, when it didn't end done, `sent`, its body's whole size. `call.args`
 are its arguments as given, a body cut to its first 16 bytes: it says which request, for working out
-what went wrong. Its `method` and `url` are what a program reads, always there.
+what went wrong. Its `method` and `url` are what a program reads, always there (a URL longer than 2 KiB is
+cut to that).
 
-`response` and `read` fail with `bad_argument` (`expected = "handle"`) for a handle that is not open.
-
-## Waiting
-
-The interrupt is raised when a request has news (its response came, more of its body, its end
-or its failure) and stays raised until the program asks about it. In mcos, the card's file is
-ready for `sys.poll`'s `PRI` while it has news, so a program asks again after each poll.
-
-Each request holds only so much of its body unread (a server setting: see [Settings](/settings/#internet)). When that's full its download waits for the program to read,
-so nothing is dropped: a big download goes at the program's pace, and one read takes all that's
-waiting. Everything stops
-when the computer loses power or no program runs: requests close.
+Everything stops when the computer loses power or no program runs: requests close.
 
 ## Examples
 
@@ -190,7 +211,7 @@ Each program below is complete: run it with `lua` on a computer with an internet
 
 ### Download a file
 
-The methods by ioctl, waiting for news with `sys.poll`:
+A request's queues, read with its `read` ioctl, which waits:
 `lua internet-fetch.lua https://example.com/ /home/page.html`.
 
 ```lua

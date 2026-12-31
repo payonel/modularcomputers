@@ -92,16 +92,16 @@ public class DiskStationGameTest {
 		var disk = station.disk(DiskStationBlockEntity.TARGET);
 		disk.accepting(true); // (a running computer has it: its changes are kept for its program)
 		disk.mkdir(new com.payonel.modularcomputers.runtime.Arguments(List.of("made")));
-		helper.assertTrue(disk.interruptPending(), "its change waits");
+		helper.assertTrue(Queued.waiting(disk), "its change waits");
 		DiskStationBlockEntity loaded = reloaded(helper, station);
 		var after = loaded.disk(DiskStationBlockEntity.TARGET);
-		helper.assertTrue(after != null && after.interruptPending(), "its change still waits after a reload (a save isn't a power cut)");
-		Object change = after.changes(new com.payonel.modularcomputers.runtime.Arguments(List.of())).first();
+		helper.assertTrue(after != null && Queued.waiting(after), "its change still waits after a reload (a save isn't a power cut)");
+		Object change = Queued.next(after);
 		helper.assertTrue(change instanceof java.util.Map<?, ?> map && String.valueOf(map.get("path")).endsWith("made"), "the change it was, got " + change);
 		loaded.cards().setItem(DiskStationBlockEntity.TARGET, ItemStack.EMPTY);
 		loaded.cards().setItem(DiskStationBlockEntity.TARGET, station.cards().getItem(DiskStationBlockEntity.TARGET).copy());
 		var again = loaded.disk(DiskStationBlockEntity.TARGET);
-		helper.assertTrue(again != null && !again.interruptPending(), "a disk put in later has none of what the load brought");
+		helper.assertTrue(again != null && !Queued.waiting(again), "a disk put in later has none of what the load brought");
 		loaded.setRemoved(); // (it was never in the world: let its disk go)
 		helper.succeed();
 	}
@@ -196,7 +196,7 @@ public class DiskStationGameTest {
 		computer.parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER1_BATTERY.charged());
 		TestPrograms.flash(computer, board -> {
 			while (true) {
-				board.waitForInterrupt(WAIT_SECONDS, "nothing");
+				board.waitForInterrupt(WAIT_SECONDS);
 			}
 		});
 		if (cabled) {

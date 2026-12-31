@@ -30,8 +30,8 @@ idle - 26400/26400
 ```
 
 The state is taken at the first read after opening or seeking to the start. Opening it to write
-fails with `EACCES`. Its events (a robot docked or undocked) make the file ready for `sys.poll`'s
-`PRI`, and the `pull` ioctl takes them. The file's ioctls are the device's methods, by name, in any
+fails with `EACCES`. A robot docking or undocking makes the file ready for `sys.poll`'s
+`PRI`, and the `read` ioctl gives each, waiting for one. The file's ioctls are the device's methods, by name, in any
 open mode.
 
 ## Methods
@@ -41,20 +41,16 @@ open mode.
 Whether it's charging now, `docked`, the board id of what's on it (whatever it is: `""` for
 nothing), and its buffer's level and capacity, in power units.
 
-### pull() → event or nil
-
-Its oldest event, or nil.
-
 ## Events
+
+In its one [queue](/concepts/queues/), `events`, which is lossy:
 
 | `event` | Other fields | When |
 |---|---|---|
 | `docked` | `id` (its board's id) | something stood on it |
 | `undocked` | `id` | it left |
 
-Its interrupt is raised when an event comes, and stays raised while one waits. At most its [ring
-depth](/concepts/interrupts/) wait: when more come the oldest goes, and the next event carries
-`lost`, how many went. With no program
+When it's full the oldest goes, and the next one read says how many did, `lost`. With no program
 running on the board that has it, it takes no data: its events go.
 
 ## Example

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Result;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -93,7 +94,7 @@ class CraftingCardTest {
 		}
 		crafts = Buffered.missing(Buffered.MISSING_ROBOTICS);
 		craftsTillItEnds();
-		assertThat(card.pull(args()).first()).isEqualTo(Map.of("event", "craft", "ok", false, "why", "fault", "condition", "missing", "part", "robotics", "message", "robotics required",
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "craft", "ok", false, "why", "fault", "condition", "missing", "part", "robotics", "message", "robotics required",
 			"call", Map.of("args", List.of(3L), "progress", 1L)));
 	}
 
@@ -110,7 +111,7 @@ class CraftingCardTest {
 	@Test
 	void aWhyWithNoShapeCantEndACraft() {
 		card.craft(args());
-		crafts = Result.fail(com.payonel.modularcomputers.runtime.Failure.busy("x")); // (a why no craft can end with)
+		crafts = Result.fail(com.payonel.modularcomputers.runtime.Failure.busy("x", "actions")); // (a why no craft can end with)
 		org.assertj.core.api.Assertions.assertThatThrownBy(this::craftsTillItEnds).isInstanceOf(IllegalArgumentException.class);
 	}
 }

@@ -3,6 +3,7 @@ package com.payonel.modularcomputers.device;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -40,7 +41,7 @@ class OperatorCardTest {
 		Object answer = card.command(args(said)).first();
 		assertThat(ran[0]).isEqualTo("say héllo ☃");
 		assertThat(((Map<?, ?>) answer).get("message")).isEqualTo(com.payonel.modularcomputers.runtime.ProgramText.bytes("[Operator Card] héllo ☃\n"));
-		assertThat(((Map<?, ?>) card.pull(args()).first()).get("command")).as("its log too").isEqualTo(said);
+		assertThat(((Map<?, ?>) Reads.event(card)).get("command")).as("its log too").isEqualTo(said);
 		assertThat(card.command(args("say Ã(")).failure().table()).as("not UTF-8").containsEntry("expected", "printable");
 	}
 

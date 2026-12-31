@@ -4,7 +4,7 @@ section: Devices
 order: 140
 ---
 
-A weather sensor tells the weather where its block is, and raises an event when it changes.
+A weather sensor tells the weather where its block is, and reports when it changes.
 
 <div class="infobox" markdown="1">
 
@@ -13,7 +13,7 @@ A weather sensor tells the weather where its block is, and raises an event when 
 |---|---|
 | Type | `weather` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
-| Interrupt | Raised while events wait |
+| Queues | `events` (lossy) |
 | Power | Nothing to speak of; it works while a running computer powers it |
 | Info | `kind` (`weather_sensor`) |
 
@@ -48,10 +48,10 @@ local now = sys.ioctl(fd, "getWeather")  -- "clear", "rain", "snow" or "thunder"
 ```
 
 A sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
-[The sys library](/mcos/sys-api/)). Each file open on the sensor gets every change. Within one
-file, its lines and `pull` take from the same events, in order: a change read as a line isn't there
-for `pull`. Polling loses nothing, so a program can wait with `sys.poll`
-and then `pull`.
+[The sys library](/mcos/sys-api/)). Each file open on the sensor gets every change from
+its opening on. The `read` ioctl gives the next as a table, waiting for one; within one
+file, its lines and `read` take from the same events, in order: a change read as a line isn't there
+for `read`. To wait for a limited time, `sys.poll` first (`PRI`).
 
 ## Methods
 
@@ -59,21 +59,20 @@ and then `pull`.
 
 The weather now: `clear`, `rain`, `snow` or `thunder`. `clear` before its first look.
 
-### pull() → event or nil
-
-The oldest change waiting, as an event table (see Events), or nil when none waits. Each is taken
-once.
-
 ## Events
+
+Each change waits in its one [queue](/concepts/queues/), `events`: at the board,
+`board.read(sensor, "events")`.
 
 | Field | Value |
 |---|---|
+| `seq` | its number, growing |
 | `event` | `"change"` |
 | `old` | the weather before |
 | `new` | the weather now |
-| `lost` | present when events were dropped: how many |
+| `lost` | present when events were dropped before this one was read: how many |
 
-Each change raises the sensor's interrupt, which stays raised while any wait. At most its [ring depth](/concepts/interrupts/) wait; when more come, the oldest goes and the next event carries `lost`. Events are kept across a save, and the weather the sensor saw last is kept too, so
+The queue is lossy: when it's full the oldest goes. Events are kept across a save, and the weather the sensor saw last is kept too, so
 a load is not a change. Events are dropped while no program runs.
 
 ## Examples

@@ -17,6 +17,7 @@ local BS = "\b" -- Ctrl+H erases too
 local CR, NL, TAB = "\r", "\n", "\t"
 local DEL = "\127" -- Backspace's erase (VERASE: xterm sends DEL), and how echoctl shows it (^?)
 local CARET_OFFSET = 64 -- a control character echoes as ^ and the character this far on (\3 as ^C)
+local INPUT = "data" -- a terminal's queue of what's typed
 local RING_SIZE = 64 -- packets of input the ring holds (each a few hundred bytes at most); past it the device keeps the rest
 
 -- In the ready queue: an end of file (Ctrl+D at the start of a line), read as nothing.
@@ -28,7 +29,7 @@ function tty.new(device, signal, out)
   return setmetatable({
     device = device,
     out = out,
-    input = device and board.ring(device, RING_SIZE), -- what the device sends, as it sends it
+    input = device and board.ring(device, INPUT, RING_SIZE), -- what the device sends, as it sends it
     signal = signal,
     -- termios's flags, Linux's defaults for a terminal; and its c_cc's VMIN and VTIME (a raw read:
     -- the bytes it waits for, and tenths of a second it waits)

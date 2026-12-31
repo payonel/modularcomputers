@@ -161,12 +161,11 @@ class ConsoleGroupTest {
 	void keysAtTerminalsInTheGroupReachTheConsoleMergedAndRaiseItsInterruptAndTheirOwn() {
 		List<Object> keys = new ArrayList<>();
 		machine.board().setEeprom(new Eeprom(board -> {
-			board.list(); // nothing new on the bus
-			keys.add(board.waitForInterrupt(60));
-			keys.add(board.invoke("console", "read").first());
-			keys.add(board.waitForInterrupt(60));
-			keys.add(board.invoke("console", "read").first());
-			keys.add(board.invoke("console", "read").first());
+			keys.add(Reads.woke(board.waitForInterrupt(60, "console", "id:first", "id:second")));
+			keys.add(board.read("console", "data").first());
+			keys.add(Reads.woke(board.waitForInterrupt(60, "console", "id:first", "id:second")));
+			keys.add(board.read("console", "data").first());
+			keys.add(board.read("console", "data").first());
 			com.payonel.modularcomputers.machine.Program.park(board);
 		}));
 		first.press("x"); // typed before power-on: dropped (no program runs to take it)
@@ -174,7 +173,8 @@ class ConsoleGroupTest {
 		first.press("a"); // each wakes the waiting program at once
 		second.press("b");
 		machine.tick();
-		assertThat(keys).containsExactly(List.of("console", "id:first"), "a", List.of("console", "id:second"), "b", null);
+		assertThat(keys).containsExactly(Map.of("console", List.of("data"), "id:first", List.of("data")), "a",
+			Map.of("console", List.of("data"), "id:second", List.of("data")), "b", null);
 	}
 
 	@Test
@@ -182,10 +182,10 @@ class ConsoleGroupTest {
 		List<Object> keys = new ArrayList<>();
 		machine.board().setEeprom(new Eeprom(board -> {
 			board.waitForInterrupt(60, "console");
-			keys.add(board.invoke("console", "read").first()); // the console takes the first key
+			keys.add(board.read("console", "data").first()); // the console takes the first key
 			board.waitForInterrupt(60, "id:first");
-			keys.add(board.invoke("id:first", "read").first()); // the terminal's own read the second
-			keys.add(board.invoke("console", "read").first()); // so the console finds nothing left
+			keys.add(board.read("id:first", "data").first()); // the terminal's own read the second
+			keys.add(board.read("console", "data").first()); // so the console finds nothing left
 			com.payonel.modularcomputers.machine.Program.park(board);
 		}));
 		machine.pressPower();
@@ -200,8 +200,8 @@ class ConsoleGroupTest {
 		List<Object> seen = new ArrayList<>();
 		machine.board().setEeprom(new Eeprom(board -> {
 			board.invoke("console", "unbind", "id:second");
-			seen.add(board.waitForInterrupt(60, "console"));
-			seen.add(board.invoke("console", "read").first());
+			seen.add(Reads.woke(board.waitForInterrupt(60, "console")));
+			seen.add(board.read("console", "data").first());
 			com.payonel.modularcomputers.machine.Program.park(board);
 		}));
 		machine.pressPower();
@@ -211,7 +211,7 @@ class ConsoleGroupTest {
 		assertThat(seen).as("still waiting").isEmpty();
 		first.press("a");
 		machine.tick();
-		assertThat(seen).containsExactly(List.of("console"), "a");
+		assertThat(seen).containsExactly(Map.of("console", List.of("data")), "a");
 	}
 
 	@Test
@@ -223,7 +223,7 @@ class ConsoleGroupTest {
 			while (true) {
 				board.waitForInterrupt(3600, "console");
 				Object key;
-				while ((key = board.invoke("console", "read").first()) != null) {
+				while ((key = board.read("console", "data").first()) != null) {
 					board.invoke("console", "write", key.toString());
 				}
 			}
@@ -244,7 +244,7 @@ class ConsoleGroupTest {
 				board.waitForInterrupt(3600, "console");
 				for (int i = 0; i < 15; i++) {
 					calls[0]++;
-					board.invoke("console", "read");
+					board.read("console", "data");
 				}
 			}
 		}));
@@ -263,16 +263,15 @@ class ConsoleGroupTest {
 		List<Object> keys = new ArrayList<>();
 		machine.board().setEeprom(new Eeprom(board -> {
 			board.invoke("console", "unbind", "id:second");
-			board.list();
-			keys.add(board.waitForInterrupt(60));
-			keys.add(board.invoke("console", "read").first());
-			keys.add(board.invoke("id:second", "read").first());
+			keys.add(Reads.woke(board.waitForInterrupt(60, "console", "id:second")));
+			keys.add(board.read("console", "data").first());
+			keys.add(board.read("id:second", "data").first());
 			com.payonel.modularcomputers.machine.Program.park(board);
 		}));
 		machine.pressPower();
 		machine.tick();
 		second.press("z");
 		machine.tick();
-		assertThat(keys).containsExactly(List.of("id:second"), null, "z");
+		assertThat(keys).containsExactly(Map.of("id:second", List.of("data")), null, "z");
 	}
 }

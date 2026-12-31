@@ -6,7 +6,7 @@ nearest modcomp device, from OC's `master-MC1.12` branch and modcomp's master (2
 a behavior. A difference AGENTS.md or PLAN.md makes on purpose or plans is said so under
 **Deliberate**; one neither settles, and ISSUES.md asks, is said to be an open question there.
 
-Read a modcomp "event" as a table a device keeps and a program takes with `pull()` (after its
+Read a modcomp "event" as a table a device keeps in a queue (`actions`: how a program's actions went, lossless; `events`: what the world did, or a log, lossy) and a program takes with `board.read(id, queue)` (after its
 interrupt), where OC pushed a signal; its faces as names, where OC's sides are numbers; and a
 refusal as `false, {why, ...}` (one shape a why, `runtime/Failure`: `bad_argument`, `bad_state`,
 `not_found`, `denied`, `limit`, `network`, `fault`, `busy`, `held`, `drifted`...), where OC gave
@@ -37,10 +37,10 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 | internet | the internet card | no raw TCP (`connect`, `internet_ready`); arguments and answers in other shapes; no redirects followed |
 | redstone | the redstone card | `level` includes the block's cards' output; no comparator, no wake threshold; no old value in the event; `set` and `get` are commands |
 | motion_sensor | the motion sensor card | no sensitivity method (a server setting); no line of sight; a cube, not a sphere |
-| piston | the robotic piston (a block) | no `isSticky`; push, extend and retract are commands ending in events |
+| piston | the robotic piston (a block) | no `isSticky`; push, extend and retract are actions, each with a result |
 | robot | the robotics device | one hand, no slots or `select`; no tanks, light, compare, `name`; drop only from the crafting card; moves and swings end in events |
 | inventory controller | the crafting card, robotics | no single-slot queries, sizes, equivalence; no item inventories |
-| crafting | the crafting card | its own grid; a command ending in an event |
+| crafting | the crafting card | its own grid; an action with a result |
 | leash, tractor beam | the field card, `pickup()` | a different design (suspend and move) |
 | navigation | the robotics position | no range, no waypoints |
 | debug | the operator card | commands only: no world, player or scoreboard objects, no card-to-card messages |
@@ -86,7 +86,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `isPrecise()`, `setPrecise(enabled)`: **missing** (cells only).
 - `isTouchModeInverted()`, `setTouchModeInverted(value)`: **missing** (no in-world touch: a right click opens the screen view).
 - modcomp only: `getSize()`; mouse modes chosen by the program; scrollback (Shift+PageUp/PageDown, the wheel), `ESC[3J`.
-**Deliberate (AGENTS.md):** the mouse is xterm's (DECSET 9, 1000, 1002, 1003, 1006), by cell, the wheel scrolling back with none tracking; a screen and keyboard are one device; no multiblock screens; scrollback is the terminal's; data only while a program runs; reports are bytes in the stream, not pushed events; size news is the `18t` report.
+**Deliberate (AGENTS.md):** the mouse is xterm's (DECSET 9, 1000, 1002, 1003, 1006), by cell, the wheel scrolling back with none tracking; a screen and keyboard are one device; no multiblock screens; scrollback is the terminal's; data only while a program runs; reports are bytes in its `data` queue, not pushed events; size news is the `18t` report.
 
 ### keyboard (Keyboard.scala; no @Callback)
 **modcomp:** the Terminal's keyboard (Terminal.java `key`, `type`, `paste`; TerminalKeyboard.java): bytes in `read([max])`, its interrupt raised while any wait.
@@ -97,14 +97,14 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **API:**
 - none in OC. modcomp's input is `read([max])`: the bytes waiting, whole keys, or nil, never blocking; 256 keys queued, past that dropped.
 - modcomp only: kitty's flag stack (`CSI > u`, `< u`, `= u`, `? u`); reports' replies in the same stream.
-**Deliberate (AGENTS.md):** a terminal is a screen and keyboard as one, its keyboard modes its own (raw mode is termios's); paste as typed, no controls or ESC, bracketed with 2004; UTF-8; keys only while a program runs; level-triggered interrupts and rings: input taken with `read`, not pulled as signals.
+**Deliberate (AGENTS.md):** a terminal is a screen and keyboard as one, its keyboard modes its own (raw mode is termios's); paste as typed, no controls or ESC, bracketed with 2004; UTF-8; keys only while a program runs; level-triggered interrupts and queues: input read from its `data` queue, not pulled as signals.
 
 ## Storage and boot
 
 ### filesystem (FileSystem.scala)
 **modcomp:** a Disk in hfs mode (device/Disk.java; DiskTier: 1, 4, 16 MiB); an open file is a FileHandle with methods of its own.
 **Signals:**
-- none in OC. modcomp adds `changes()`: a change a call, `{event, path}` (modify, create, remove, rename with `from`, format), raising its interrupt.
+- none in OC. modcomp adds its `events` queue: a change an item, `{event, path}` (modify, create, remove, rename with `from`, format), raising its interrupt.
 **API:**
 - `getLabel(): string`: no Disk method: `board.info(address).label` (from the item), `""` with none (OC nil); mcos's `label`.
 - `setLabel(value): string`: no Disk method: `board.setLabel(address, label)`: answers nothing, refuses over 32 characters (text, UTF-8, counted in characters) or unprintable ones (`Label.invalid`) instead of cutting; nil or "" clears.
@@ -124,12 +124,12 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `write(handle, value): boolean`: `FileHandle.write(data)`: buffered, committed at close, atomically; answers nothing; a full disk `limit` (`of = "disk"`, mcos's ENOSPC), full memory `limit` (`of = "memory"`, ENOMEM) (OC writes at once, true).
 - `close(handle)`: `FileHandle.close()` commits; if that fails, the file stays open, its writes kept.
 - Paths and names are UTF-8 text (a name that isn't refused `bad_argument`, `expected = "name"`), host files named in it.
-**Deliberate (AGENTS.md):** hfs disks serve real files as 9P does (no host file held open; writes atomic at close); file times are the world's; links are CIFS XSym files the VFS follows; a disk reports every change (`changes()`); no host error text reaches a program (`fault`: `io_error`, `internal_error`); its format is on its item, `getMode()`/`setMode("hfs"|"raw")`: one device for OC's filesystem and drive.
+**Deliberate (AGENTS.md):** hfs disks serve real files as 9P does (no host file held open; writes atomic at close); file times are the world's; links are CIFS XSym files the VFS follows; a disk reports every change (its `events` queue); no host error text reaches a program (`fault`: `io_error`, `internal_error`); its format is on its item, `getMode()`/`setMode("hfs"|"raw")`: one device for OC's filesystem and drive.
 
 ### drive (Drive.scala)
 **modcomp:** a Disk in raw mode (device/Disk.java).
 **Signals:**
-- none in OC. modcomp: `{event = "write", offset, length}` through `changes()`.
+- none in OC. modcomp: `{event = "write", offset, length}` in its `events` queue.
 **API:**
 - `getLabel()`, `setLabel(value)`: as the filesystem's (`board.info`, `board.setLabel`); OC's read-only lock (isLocked) only as a Disk Station's source.
 - `getCapacity(): number`: `getCapacity()`.
@@ -191,7 +191,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `getBootAddress()` / `setBootAddress(address)` (bios.lua, EEPROM data): the NVRAM's `getBoot`, `setBootEntry`, `removeBootEntry`, `setBootOrder`, `setBootNext` (`/dev/eeprom`, `efibootmgr`, `/sys/firmware/efi/efivars/*`): entries, BootOrder, BootNext, not one address.
 - `users()`, `addUser(name)`, `removeUser(name)`: **missing** (no owners).
 - `pushSignal(name, ...)`: **missing** (no signal queue; mcos has pipes, sockets, `sys.kill`).
-- `pullSignal([timeout])`: `board.waitForInterrupt(seconds, ...sources)` (the addresses with an interrupt pending), then each device's stream method by `board.invoke`; mcos `sys.poll` and a `pull` ioctl or read; `devices.event`.
+- `pullSignal([timeout])`: `board.waitForInterrupt(seconds, ...sources)` (by id, the queues with something in them), then `board.read(id, queue)`; mcos `sys.poll` and a file's `read` ioctl, which waits; `devices.event`.
 - `beep([frequency|pattern[, duration]])`: **missing** as a method; a BEL to a terminal rings `TerminalBell` (one sound, no frequency or duration, 200 ms merged); the Sound Card plays samples.
 - `getDeviceInfo()` (pauses 1 s): `board.info(address)` a device at a time, `board.hardware()`, `board.status()`; mcos `/sys/class/<type>/<name>/...`, `lsdev`, `sys.devices()`; no vendor, product or clock.
 - `getProgramLocations()`: **missing**.
@@ -252,25 +252,25 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 ### modem (NetworkCard.scala, WirelessNetworkCard.scala, traits/WakeMessageAware.scala)
 **modcomp:** NetworkCard (wired `NETWORK`, WLAN `TIER1_WLAN`/`TIER2_WLAN`; device/NetworkCard.java, carried by device/Ether.java); mcos's UDP and TCP sockets (lib/modules/net.lua), `nc`, rsh
 **Signals:**
-- `modem_message(receiverAddress, sender, port, distance, data...)`: the card's interrupt and `receive()` → `{from, data, distance, broadcast}`: no port; `data` one string (OC up to 8 typed values); a wired card's distance is cable metres (OC's 0). In mcos: `recvfrom()` → `data, address, port`, or `recvmsg()` and `{interface, to, distance}`.
+- `modem_message(receiverAddress, sender, port, distance, data...)`: its `data` queue: `{from, data, distance, broadcast}`: no port; `data` one string (OC up to 8 typed values); a wired card's distance is cable metres (OC's 0). In mcos: `recvfrom()` → `data, address, port`, or `recvmsg()` and `{interface, to, distance}`.
 **API:**
 - `open(port)`, `close([port])`, `isOpen(port)`: **missing** on the card (mcos's `bind(socket, port)`, 0 any free, EADDRINUSE when taken; closing a socket frees its port; no "close all", no way to ask whether a port is open; no "too many open ports" limit).
 - `isWireless(): boolean`: no method (its `info()`'s `wireless`, in the board's device info).
 - `isWired(): boolean`: **missing** (a WLAN card is never wired; OC's tier 2 wireless card sent over cables too).
-- `send(address, port, data...): true`: `send(address, data)`: one string of 8192 bytes at most (past it `limit`, `of = "data"`), no port; `true`, or `false, {why = "limit", of = "frames", max}` / `{why = "network", reason = "unreachable", message}` (OC always true); `id:` prefix allowed. mcos: `sendto(data, address, port)`.
+- `send(address, port, data...): true`: `send(address, data)`: one string of 8192 bytes at most (past it `limit`, `of = "frame"`), no port; `true`, or `false, {why = "limit", of = "data", max}` / `{why = "network", reason = "unreachable", message}` (OC always true); `id:` prefix allowed. mcos: `sendto(data, address, port)`.
 - `broadcast(port, data...): true`: `broadcast(data)`: one string, no port; how many cards took it.
 - `getStrength(): number`: `getStrength()` (whole blocks; a wired card's refused `denied`, `reason = "wired"`).
 - `setStrength(strength): number`: `setStrength(blocks)`: an integer clamped to 0..16 or 0..400 by tier, answers what's set; a wired card's refused as `getStrength`. A send costs `power.cost.network.wireless_send_per_block` a block of strength, a wired one `power.cost.network.wired_send` (OC errors "not enough energy").
 - `getWakeMessage(): string, boolean`: `getWake()`: the message only, no fuzzy flag.
 - `setWakeMessage(message[, fuzzy]): string, boolean`: `setWake(message)`: the old one only; nil or empty clears; 256 bytes at most (`limit`, `of = "wake_message"`). Matching: modcomp anywhere in the data, only while its computer is off; OC the first value equals it (or starts with it, fuzzy), any port.
-- modcomp only: `address()`, `receive()`, `pull()`, its traffic log as deep as its ring (`device.ring_depth`): `{event = "send", address, distance, bytes, took, ok, why...}`, `{event = "broadcast", bytes, took, ok}`, `{event = "arrived", address, broadcast, distance, bytes, ok, why...}`, `lost` when older entries went.
+- modcomp only: `address()`, its `data` queue (frames) and `events`, its traffic log: `{event = "send", address, distance, bytes, took, ok, why...}`, `{event = "broadcast", bytes, took, ok}`, `{event = "arrived", address, broadcast, distance, bytes, ok, why...}`, `lost` when older entries went.
 **Deliberate (AGENTS.md):** ports are the kernel's, in the frame's data (no open/close/isOpen; send and broadcast take no port); a unicast frame is taken or refused at once with why, never retried; a broadcast is best effort (a count); nothing routes between wired and WLAN; Wake-on-LAN matched anywhere, listening while off; a send costs more the farther it reaches (OC's tier ranges 16 and 400).
 
 ### tunnel (LinkedCard.scala)
 **modcomp:** none. The BluetoothCard (device/BluetoothCard.java, block/Bluetooth.java) is the nearest: a link joining two blocks as a cable does, not a message device; a wired card's frames cross Bluetooth links (Ether's cable walk), so a wired card over a link does a tunnel's job. Bluetooth is per `Level` (not across dimensions); no range limit.
 **Missing in modcomp:** a paired point-to-point card with a shared channel, across dimensions.
 **Signals:**
-- `modem_message(receiverAddress, sender, 0, 0, data...)`: **missing** (nearest: a wired card's `receive()` over a link).
+- `modem_message(receiverAddress, sender, 0, 0, data...)`: **missing** (nearest: a wired card's `data` queue over a link).
 **API:**
 - `send(data...)`, `maxPacketSize()` (NetworkCard's MTU is a constant 8192, no method), `getChannel()` (nearest: Bluetooth `getLink()`/`getBoard()`, boards not a channel), `getWakeMessage()`/`setWakeMessage(...)` (NetworkCard's work over a link): **missing**.
 - modcomp only (Bluetooth): `getLink()` (nil for none), `setLink(id)` (nil unlinks; the board needn't be there), `getBoard()` (its own board's id, what another card links to).
@@ -279,7 +279,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 ### internet (InternetCard.scala)
 **modcomp:** InternetCard (device/InternetCard.java; internet/HttpExchange.java, InternetPolicy.java); mcos's `/dev/internet0`, lib/http.lua, `wget`, `curl`
 **Signals:**
-- `internet_ready(cardAddress, socketId)` (TCP sockets only): **missing** (no raw TCP to the internet; mcos's TCP is over network cards). For HTTP, the card's interrupt comes with news; not an event: the program asks `response`/`read`. Each finished request adds a `pull()` entry: `{event = "request", ok = true, method, url, result = {status, millis, bytes}}`, or `ok = false`, its why (`network`, `denied`, `stopped`: closed first, or a `fault`) and fields, and `call = {args, progress = {status, millis, bytes, sent}}`.
+- `internet_ready(cardAddress, socketId)` (TCP sockets only): **missing** (no raw TCP to the internet; mcos's TCP is over network cards). For HTTP, the card's interrupt comes with news; not an event: the program reads the request's queues, `head` and `body`. Each finished request is an entry in the card's `events` queue: `{event = "request", ok = true, method, url, result = {status, millis, bytes}}`, or `ok = false`, its why (`network`, `denied`, `stopped`: closed first, or a `fault`) and fields, and `call = {args, progress = {status, millis, bytes, sent}}`.
 - `http_response`: in OC's `request` doc, never pushed on this branch (no `"http_response"` in its code); the interrupt plays that role.
 **API:**
 - `isHttpEnabled()`: **missing** (`request` fails `denied`, `reason = "disabled"`).
@@ -290,7 +290,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - handle `read([n])`: `read(handle[, n])`, answers swapped against OC's: nothing yet `false` (OC `""`), the end `""` (OC nil); all the card holds, up to `n`; both fail with why; modcomp gives the body at any status (OC errors on an error status).
 - handle `close()`: `close(handle)`.
 - TCP handle `finishConnect`, `read`, `write`, `close`, `id`: **missing**.
-- modcomp only: `pull()`, the access log as deep as its ring (`/dev/internet0`'s lines, Apache-like, read only).
+- modcomp only: its `events` queue, the access log (`/dev/internet0`'s lines, Apache-like, read only).
 - Behavior: OC follows redirects (HttpURLConnection's default) and uses the server's proxy, modcomp neither; OC may refuse every header by config, modcomp only the framing ones; OC's "only the owning computer" is modcomp's one-bus rule (BusHolds).
 **Deliberate (AGENTS.md):** it speaks HTTP itself (TLS is beyond a program's Lua); used as any device (no `sys.http`, no handle objects, `read`'s `false` for not yet); kept to the public internet (private, loopback, link-local, CGNAT, multicast, reserved refused in IPv4 and IPv6; every resolved address judged, the socket to the one judged; redirects the program's, each hop judged; framing headers, line breaks, credentials refused; no proxies, cookies or server details); admins' `internet.*` settings; its events wait with a handshake (a full card pauses the download).
 
@@ -313,11 +313,11 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 ### redstone (Redstone.scala, RedstoneVanilla.scala, RedstoneSignaller.scala; card tiers 1/2)
 **modcomp:** RedstoneCard (device/RedstoneCard.java), in a case or a hub; buffered
 **Signals:**
-- `redstone_changed(address, side:number, oldValue, newValue[, color])`: event `{event = "change", face, level, powered}` taken with `pull()`. The face is a world name string, not a number; no oldValue (the face's state now: `level`, the strongest there, and `powered`, its own output). OC fires only on input changes; modcomp on a change the world made to a face (input, another card in the block); its own `set` says its changes in its end event instead.
+- `redstone_changed(address, side:number, oldValue, newValue[, color])`: event `{event = "change", face, level, powered}` in its `events` queue. The face is a world name string, not a number; no oldValue (the face's state now: `level`, the strongest there, and `powered`, its own output). OC fires only on input changes; modcomp on a change the world made to a face (input, another card in the block); its own `set` says its changes in its end event instead.
 **API:**
 - `getInput([side:number]): number or table`: `get([sides])`'s `level`. Always a table of faces by name (`{north={level,powered},...}`), never a bare number; `level` includes the block's cards' outputs (OC's input is external only). A command: it waits behind a `set` (so a program reads what its own sets did).
 - `getOutput([side:number]): number or table`: `get([sides])`'s `powered`; same format.
-- `setOutput([side:number,] value:number or table): previous values`: `set(sides)` takes only `{face={powered=n}}` (no `(side, value)` form), clamps 0..15; a command: `true` at once, applied at its next tick, its end `{event = "set", ok, result}` with every face's state after the change, not the previous values. Each change costs `power.cost.redstone.change`; OC pauses `redstoneDelay`, modcomp doesn't block. In mcos a line `set north 15` is its call, a read a line a face (`north 7 7`).
+- `setOutput([side:number,] value:number or table): previous values`: `set(sides)` takes only `{face={powered=n}}` (no `(side, value)` form), clamps 0..15; an action: its number at once, applied at its next tick, its end `{event = "set", ok, result}` with every face's state after the change, not the previous values. Each change costs `power.cost.redstone.change`; OC pauses `redstoneDelay`, modcomp doesn't block. In mcos a line `set north 15` is its call, a read a line a face (`north 7 7`).
 - `getComparatorInput(side:number): number`: **missing** (no comparator reading anywhere).
 - `getWakeThreshold(): number`: **missing** (RedstoneCard has no `wakeLine`; only NetworkCard has one).
 - `setWakeThreshold(threshold:number): number`: **missing** (OC starts the computer on a signal past the threshold; modcomp's redstone can't power a computer on).
@@ -344,7 +344,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 ### motion_sensor (MotionSensor.scala)
 **modcomp:** MotionSensorCard (device/MotionSensorCard.java; scanning in block/CardWorld.java `entities`). OC's is a block, modcomp's a card, in a case, a hub or a golem.
 **Signals:**
-- `motion(address, x, y, z[, name])`: event `{event = "motion", name, at}` via `pull()`; `at = {forward, right, up}` from the middle of its computer, in its computer's frame (a block's front and right, a robot's heading and its own right), not world axes; `name` is the entity type id (`minecraft:pig`), not OC's entity or player name (OC sent it only with `inputUsername` on).
+- `motion(address, x, y, z[, name])`: event `{event = "motion", name, at}` in its `events` queue; `at = {forward, right, up}` from the middle of its computer, in its computer's frame (a block's front and right, a robot's heading and its own right), not world axes; `name` is the entity type id (`minecraft:pig`), not OC's entity or player name (OC sent it only with `inputUsername` on).
 - Detection: OC a sphere of radius 8, every 10 ticks, line of sight needed, invisible entities skipped, fires past its sensitivity (distance² > 2·s²); modcomp living things in a cube of 8 (AABB inflate), its own computer left out, every 5 ticks, no line of sight or invisibility check, fires on a move of 0.1 or more on any axis (both server settings, `device.motion_sensor.interval` and `.threshold`). Both fire for a newly seen entity.
 **API:**
 - `getSensitivity(): number`: **missing** (the threshold is the server's setting, not the card's).
@@ -354,19 +354,19 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 ### piston (UpgradePiston.scala: piston and sticky piston upgrades)
 **modcomp:** RoboticPiston (device/RoboticPiston.java), a cabled block (block/RoboticPistonBlock.java, sticky or not), buffered; OC's is a robot/drone/tablet upgrade.
 **Signals:**
-- none in OC. modcomp: each command's end, `{event, ok, why}` via `pull()` (`push`, `extend`, `retract`).
+- none in OC. modcomp: each action's result, `{event, action, ok, why}`, in its `actions` queue (`push`, `extend`, `retract`).
 **API:**
 - `isSticky(): boolean`: **missing** (the block's, `RoboticPistonBlock.sticky()`, not readable by programs).
-- `push([side:number]): boolean`: `push(face)` pulses (out and back by itself); the face required, a name (front is opposite its cable), OC's optional number defaulting to front. A command: `true` at once, its end `push` once the arm is back: `ok`, or `blocked` with `name` (the first block down its line that won't move, `""` when no one block is to blame) and `face` (OC answers `false, "move failed"` at once); its cable port's side ends `blocked` at once. A face that isn't one is refused `bad_argument`. Costs `power.cost.robotic_piston.push` whether or not it moved; OC pauses a tick.
-- `pull([side:number]): boolean` (sticky only): `retract(face)`, works on a non-sticky too (a sticky one pulls what's in front); a command, its end `retract`, `ok` at once with no arm out (nothing to do). OC's reaches out and pulls a block in one call (fails `false, "path is obstructed"`).
+- `push([side:number]): boolean`: `push(face)` pulses (out and back by itself); the face required, a name (front is opposite its cable), OC's optional number defaulting to front. An action: its number at once, its result `push` once the arm is back: `ok`, or `blocked` with `name` (the first block down its line that won't move, `""` when no one block is to blame) and `face` (OC answers `false, "move failed"` at once); its cable port's side ends `blocked` at once. A face that isn't one is refused `bad_argument`. Costs `power.cost.robotic_piston.push` whether or not it moved; OC pauses a tick.
+- `pull([side:number]): boolean` (sticky only): `retract(face)`, works on a non-sticky too (a sticky one pulls what's in front); an action, its result `retract`, `ok` at once with no arm out (nothing to do). OC's reaches out and pulls a block in one call (fails `false, "path is obstructed"`).
 - (no OC equivalent) `extend(face)`: the arm stays out until `retract`; its end `extend` (`ok` at once when it's out already), `blocked` as `push`'s.
-**Deliberate (AGENTS.md / PLAN.md):** faces are names (`Face`); a command answers at once and ends in its event; a move already done is no failure. Its arms' state isn't readable, nor their changes reported but as its commands' ends (an open gap in ISSUES.md). A robot or drone piston upgrade: in neither doc (an open question in ISSUES.md); the golem's robotics device is its only actuator.
+**Deliberate (AGENTS.md / PLAN.md):** faces are names (`Face`); an action answers at once and has a result; a move already done is no failure. Its arms' state isn't readable, nor their changes reported but as its actions' results (an open gap in ISSUES.md). A robot or drone piston upgrade: in neither doc (an open question in ISSUES.md); the golem's robotics device is its only actuator.
 
 ### modcomp-only (no OC equivalent)
-- AudioSensorCard: `pull()` gives `{event = "sound", name, at}`, the sound's id as the game plays it (`minecraft:entity.pig.ambient`) and where, `{forward, right, up}` in its computer's frame; it hears what a player at its block would.
-- WeatherCard: `getWeather()` (clear, rain, snow, thunder); `pull()` gives `{event = "change", old, new}` when the weather changes.
+- AudioSensorCard: its `events` queue gives `{event = "sound", name, at}`, the sound's id as the game plays it (`minecraft:entity.pig.ambient`) and where, `{forward, right, up}` in its computer's frame; it hears what a player at its block would.
+- WeatherCard: `getWeather()` (clear, rain, snow, thunder); its `events` queue gives `{event = "change", old, new}` when the weather changes.
 - RoboticPiston's `extend`/`retract` arm states; a cabled block, not an upgrade.
-- ChargingPad (`/dev/charger0`): `get()` → `{charging, docked, buffer, capacity}` (`docked` the board id of what's on it, `""` for nothing); `pull()` gives `{event = "docked", id}` and `{event = "undocked", id}`. OC's charger block has no API.
+- ChargingPad (`/dev/charger0`): `get()` → `{charging, docked, buffer, capacity}` (`docked` the board id of what's on it, `""` for nothing); its `events` queue gives `{event = "docked", id}` and `{event = "undocked", id}`. OC's charger block has no API.
 - SoundCard (`/dev/dsp`): a DAC: `setFormat({rate, encoding, channels, block})`, `getFormat()`, `write(data)` (what fits), `getDelay()`, `sync()`, `reset()`; OSS's shape. OC's nearest is `computer.beep`.
 
 ## Robots and drones
@@ -375,10 +375,10 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **modcomp:** RoboticsDevice (`/dev/robotics0`, device/RoboticsDevice.java), soldered on a bot golem's board (tier 1 walks; tier 2 flies too), its body entity/BotGolem.java and GolemHands.java; buffered; storage is the crafting card's (device/CraftingCard.java, its methods need robotics).
 **Signals:**
 - `inventory_changed(slot)` (common/tileentity/Robot.scala: a main inventory slot filled or emptied): **missing** (no event for its hand or storage changing).
-- modcomp only: its commands' ends (`walk`, `walkTo`, `fly`, `flyTo`, `turn`, `land`, `swing`), and notices of what no program asked for: `{event = "notice", why = "shove", drift}`, `why = "fall"` (`drift`, `below`; as a fall begins and as it lands), `why = "held"` (`id`: the field's as it takes hold, `""` as it lets go), `why = "blocked"` (`name`, `face`, `position`: a pathfinding walk's way met what it didn't expect).
+- modcomp only: its actions' results, in `actions` (`walk`, `walkTo`, `fly`, `flyTo`, `turn`, `land`, `swing`), and notices of what no program asked for: `{event = "notice", why = "shove", drift}`, `why = "fall"` (`drift`, `below`; as a fall begins and as it lands), `why = "held"` (`id`: the field's as it takes hold, `""` as it lets go), `why = "blocked"` (`name`, `face`, `position`: a pathfinding walk's way met what it didn't expect).
 **API:**
 - `name(): string`: **missing** as a robotics method (`board.setLabel` labels devices; an open question in ISSUES.md).
-- `swing(side[, face[, sneaky]]): boolean, string`: `swing(face)`: a command, `true` at once; its end `{event = "swing", ok, result = {kind, name, id, kept, dropped}}` (what it met, as a scan's thing, and how many of what it broke it caught and left in the world): a creature hit or air there ends at once, a block once it's broken, as a player breaks it (its tool matters; another block pushed in, it goes on; another item in hand, it starts again); or not ok: `lost` (air there now) or `unbreakable` (bedrock, a protected place), each `{why, name, id = "", at, call}`, `stopped`, `drifted`. OC blocks for the break and answers true and `entity`/`block`/`fire`, or false and `air`. No `face`/`sneaky`. Whether a swing puts out fire: not stated (an open question in ISSUES.md).
+- `swing(side[, face[, sneaky]]): boolean, string`: `swing(face)`: an action, its number at once; its result `{event = "swing", ok, result = {kind, name, id, kept, dropped}}` (what it met, as a scan's thing, and how many of what it broke it caught and left in the world): a creature hit or air there ends at once, a block once it's broken, as a player breaks it (its tool matters; another block pushed in, it goes on; another item in hand, it starts again); or not ok: `lost` (air there now) or `unbreakable` (bedrock, a protected place), each `{why, name, id = "", at, call}`, `stopped`, `drifted`. OC blocks for the break and answers true and `entity`/`block`/`fire`, or false and `air`. No `face`/`sneaky`. Whether a swing puts out fire: not stated (an open question in ISSUES.md).
 - `use(side[, face[, sneaky[, duration]]]): boolean, string`: `use(face)`: `"placed"`, `"used"` or `"nothing"` (the game did nothing with it: no failure), or `false, {why = "not_found", kind = "block", value = face}` (nothing to place against). OC answers `block_activated`, `item_placed`, `item_used`, `item_interacted`. No `face`, `sneaky`, `duration` (holding right click).
 - `place(side[, face[, sneaky]]): boolean`: no method of its own: `use(face)` places (`"placed"`); no equivalent of OC's placing in the air.
 - `detect(side): boolean, string`: `scan([face])`: a list of every thing in the space (its creatures and items, `{kind = "entity", name, id, at}`, then its block, always one: `{kind = "block", name, id = "", at, state, hardness, solid, container, fluid}`, `{kind = "fluid", ..., amount, source}` or `{kind = "air", ...}`), one face or all six by face; the field card's scan's shape. OC: blocked and `entity`/`air`/`liquid`/`replaceable`/`passable`/`solid`.
@@ -399,8 +399,8 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `turn(clockwise): boolean`: `turn("left"|"right"|"around")`, or to face `"north"`, `"south"`, `"east"`, `"west"`; `true` at once, then its end `turn` (`drifted` off its spot).
 - Sides: OC's actions take front, up, down only (`checkSideForAction`); modcomp all six, its own frame, as names.
 - Positional commands (`use`, `scan`, `contents`, `store`, `take`, the crafting card's) refused `drifted` (with its `drift`) when it's off where its last command left it.
-- modcomp only: `position`, `setPosition`, `setPathfinding`, `stop`, `sync`, `get` (live: `{state, legs, pathfinding, position, planned, drift}`), `held`, `swap`, `contents`, `store`, `fly`, `flyTo`, `land`, `pull`.
-**Deliberate (AGENTS.md / PLAN.md):** moves and swings start at once and end in events (methods never block); one command at a time (`busy`), each from where its last left it; deterministic squared moves from an exact position; a shove or a fall is a notice and moves nothing a command goes from (no way back of its own); faces in its own frame, names; one hand and an off hand catching drops, not a slotted inventory (storage the crafting card's); two kinds of flight (thrusters, a field's carry) instead of free vertical moves; one answer says it all (`store`'s `true, 0` / `false, n`). Not deliberate or planned (in neither doc): tanks, light color, compare.
+- modcomp only: `position`, `setPosition`, `setPathfinding`, `stop`, `sync`, `get` (live: `{state, legs, pathfinding, position, planned, drift}`), `held`, `swap`, `contents`, `store`, `fly`, `flyTo`, `land`.
+**Deliberate (AGENTS.md / PLAN.md):** moves and swings start at once and end in results (methods never block); one command at a time (`busy`), each from where its last left it; deterministic squared moves from an exact position; a shove or a fall is a notice and moves nothing a command goes from (no way back of its own); faces in its own frame, names; one hand and an off hand catching drops, not a slotted inventory (storage the crafting card's); two kinds of flight (thrusters, a field's carry) instead of free vertical moves; one answer says it all (`store`'s `true, 0` / `false, n`). Not deliberate or planned (in neither doc): tanks, light color, compare.
 
 ### drone (Drone.scala + Agent.scala + the same traits)
 **modcomp:** none yet; PLAN.md: "Drones are golems without legs" (the same machine and RoboticsDevice, flying). Nearest today: a tier 2 golem's `fly`/`flyTo`/`land`, its legs left standing where it took off.
@@ -410,7 +410,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **API:**
 - `getStatusText(): string` / `setStatusText(value): string`: **missing** (the golem's optional screen is a terminal).
 - `getLightColor()` / `setLightColor(value)` (flap lights): **missing**.
-- `move(dx, dy, dz)` (adds to its target, world axes, no answer, non-blocking): `fly(forward[, right[, up]])` in its own frame from where its last command left it, or `flyTo` from its origin (each ending squared); true at once, then its end `fly`/`flyTo`: `ok`, `blocked` (`name`, `face`: a block, fire, a fluid not water, or any thing, a creature too: on its thrusters it shoves nothing), `stopped`. OC's targets add up and nothing says it arrived.
+- `move(dx, dy, dz)` (adds to its target, world axes, no answer, non-blocking): `fly(forward[, right[, up]])` in its own frame from where its last command left it, or `flyTo` from its origin (each ending squared); its number at once, then its result `fly`/`flyTo`: `ok`, `blocked` (`name`, `face`: a block, fire, a fluid not water, or any thing, a creature too: on its thrusters it shoves nothing), `stopped`. OC's targets add up and nothing says it arrived.
 - `getOffset(): number` (distance to its target): **missing** (`get()` gives where it is, where its last command left it and its `drift` from there; `position()` the latter).
 - `getVelocity()` / `getMaxVelocity()`: **missing** (thrusters 25 blocks a second, the field 10, fixed).
 - `getAcceleration()` / `setAcceleration(value)`: **missing**.
@@ -454,9 +454,9 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 ### crafting (UpgradeCrafting.scala)
 **modcomp:** CraftingCard (device/CraftingCard.java; worked by entity/CraftingBench.java)
 **Signals:**
-- none in OC; modcomp: its end through `pull()`, `{event = "craft", ok, result = {name, count}}`, or not ok: `missing_inputs` (its grid makes nothing), `no_space` (no room for what it makes), each with `name`, or `stopped`; each with `call = {args, progress}` (the crafts done).
+- none in OC; modcomp: its result in its `actions` queue, `{event = "craft", ok, result = {name, count}}`, or not ok: `missing_inputs` (its grid makes nothing), `no_space` (no room for what it makes), each with `name`, or `stopped`; each with `call = {args, progress}` (the crafts done).
 **API:**
-- `craft([count]): number`: CraftingCard `craft([count])`: from its own 3x3 grid (slots 1-9), not the robot's top-left; a command: once its robot's moves end it starts, `true` at once (or `false, why`), the card busy and the robot free until its end; a tick a craft; into storage, all or nothing. In a case it's refused `fault`, `part = "robotics"`. `stop()` ends a craft under way.
+- `craft([count]): number`: CraftingCard `craft([count])`: from its own 3x3 grid (slots 1-9), not the robot's top-left; a command: once its robot's moves end it starts, its number at once (or `false, why`), the card busy and the robot free until its end; a tick a craft; into storage, all or nothing. In a case it's refused `fault`, `part = "robotics"`. `stop()` ends a craft under way.
 **Deliberate (AGENTS.md / PLAN.md):** crafting takes time, each card on its own (more cards, more throughput; a mod recipe's own time planned, PLAN.md); needs robotics; players craft in its tab; its `/dev` file reads its items, a line written is `drop`'s call (`drop [face] [slot [count]]`), dumping its storage.
 
 ### experience (UpgradeExperience.scala)

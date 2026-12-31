@@ -32,7 +32,7 @@ class BootOrderTest extends McosHarness {
 		board.poweroff()
 		""";
 	/** One that halts instead: the power stays on (BootCurrent with it). */
-	private static final String PARKS = MARKS.replace("board.poweroff()", "while true do board.waitForInterrupt(nil, 'park') end");
+	private static final String PARKS = MARKS.replace("board.poweroff()", "while true do board.waitForInterrupt() end");
 	private static final UUID FIRST = UUID.fromString("0f4c2a10-7b3e-4d9a-9e1f-2c5b8a6d3e71");
 	private static final UUID SECOND = UUID.fromString("5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
 	private static final String ABSENT = "id:9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b";

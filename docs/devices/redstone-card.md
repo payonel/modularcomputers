@@ -15,7 +15,7 @@ the signal on each face.
 |---|---|
 | Type | `redstone` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
-| Interrupt | Raised while an event waits (a face's change, or a `set`'s end) |
+| Queues | `actions` (how each `set` went; lossless), `events` (faces the world changed; lossy) |
 | Power | Nothing at rest; each change of an output costs power (a server setting: see [Settings](/settings/#power-cost)) |
 | Info | `kind` (`redstone`) |
 
@@ -77,13 +77,15 @@ The file's ioctls are the card's methods, by name, in any open mode:
 is gone, `ENODEV`. `setLabel` labels the card, as for any device (see
 [The sys library](/mcos/sys-api/)).
 
-The file's `PRI` comes from the card's events, and polling loses none: the events a poll found are
-the next ones `pull` answers, and once a program has pulled them all, `PRI` is off until the next
-change (as reading the file from its start turns it off). So a program can wait with `sys.poll`
-and then take every change with `pull` until it answers nil.
+The `read` ioctl gives what comes in the card's [queues](/concepts/queues/), each item once, waiting for
+one: `sys.ioctl(fd, "read", "events")` the next change, `"actions"` the next set's result. `PRI` is on
+while the file has either unread; seeking to its start turns off the changes' (the state read there has
+them in it), never a result's. So a program that polls the file and doesn't read results listens only
+to the changes, `sys.ioctl(fd, "listen", "events")`, as the examples below do; one that only sets opens
+the file to write. [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up) explains why.
 
-The card is a [buffered device](/mcos/devices-library/#buffered-devices): a change in the world isn't
-at once, so a `set` ends in its event once it's applied, and the card takes one command at a time. A
+The card does [one action at a time](/concepts/interrupts/#one-action-at-a-time): a change in the world
+isn't at once, so a `set` has its result once it's applied. A
 `set` or a `get` given while a `set` waits is held, in mcos its thread only, until it's applied: a
 `get` after a `set` always sees it. A line written to the file waits the same way.
 
@@ -102,22 +104,21 @@ given).
 local west = sys.ioctl(fd, "get", {"west"}).west.level
 ```
 
-### set(sides) → true
+### set(sides) → action
 
 Takes a table in the same shape and sets each face it names:
 `{north = {powered = 11}}`.
 `powered` is the signal to put out; it is clamped to 0 through 15 and must be an integer
 (else `{why = "bad_argument", argument = 1, value = 1.5, expected = "integer"}`). `level` is what is detected, so it is ignored, and a face the
-table leaves out stays as it was. Answers `true` at once; once applied, its event, `set`, carries
+table leaves out stays as it was. Answers its number at once; once applied, its result, `set`, carries
 every face as `get()` gives them (`result`). The arguments are all checked
 before anything changes, so a table with one bad face changes nothing. An unknown face fails with
 `bad_argument`, `expected = "face"`; a face that is not a table, with `bad_argument`,
 `expected = "table"` (its value the type given, `"number"`). Each output that changes costs
 power.
 
-Given while as many of its ends wait unread as its [ring depth](/concepts/interrupts/#no-end-is-ever-lost),
-a `set` (or a `get`, which waits behind one) is refused, `{why = "limit", of = "events", max}`, until its program reads some with
-`pull`; in mcos, `nil`, `"limit"`, `EAGAIN` and the failure.
+Given with the `actions` queue full, a `set` is refused, `{why = "limit", of = "actions", max}`, until
+some are read (mcos waits then).
 
 <!-- lua-fragment -->
 ```lua
@@ -126,23 +127,14 @@ sys.ioctl(fd, "set", {north = {powered = 15}, up = {powered = 0}})
 
 ### sync() → boolean
 
-Whether its queue is empty: `true` when no command of its own is under way, else `false`, its
-interrupt saying when. It never waits; in mcos its ioctl (and `devices.sync`) waits until the queue
-is empty, and answers `true`. How its commands went is in its events.
+Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
+mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
+in its results.
 
-### pull() → event or nil
+## Changes and results
 
-The oldest event waiting (see Events), or nil when none waits. Each is taken once.
-
-<!-- lua-fragment -->
-```lua
-local event = sys.ioctl(fd, "pull")  -- {event = "change", face = "west", level = 9, powered = 0}
-```
-
-## Events
-
-A change to a face's state from the world raises an event: a signal coming in, or another card in
-the block. This card's own changes don't: its `set`'s event says them. A face's event is the face as
+A change to a face's state from the world, a signal coming in or another card in the block, comes in
+the `events` queue. This card's own changes don't: its `set`'s result says them. A change is the face as
 it is now:
 
 | Field | Value |
@@ -152,10 +144,12 @@ it is now:
 | `level` | the signal there, 0 to 15 |
 | `powered` | this card's output there |
 
-A `set`'s end is `{event = "set", ok = true, result = {north = {level = 15, powered = 15}, ...}}`.
+A `set`'s result, in the `actions` queue, is
+`{event = "set", action = 12, ok = true, result = {north = {level = 15, powered = 15}, ...}}`.
 
-Changes are news: at most the card's [ring depth](/concepts/interrupts/) wait. When more come, the oldest change is dropped
-and the next event carries `lost`, the number dropped; a `set`'s end is never dropped. The events are kept across a save, and dropped when no program runs on the computer.
+`events` is lossy: when it's full the oldest change goes, and the next one read says how many did,
+`lost`. A result never is dropped. Both are kept across a save, and dropped when no program runs on the
+computer.
 
 ## Examples
 
@@ -210,7 +204,7 @@ signal is steady. The [redstone tutorial](/tutorials/redstone/) walks through bo
 ```
 [Download redstone-door.lua](/examples/redstone-door.lua)
 
-The door's own change (its face powered) wakes `poll` too; that only starts the wait again.
+The door's own sets don't wake `poll`: it listens only to what the world changes.
 
 ### Count pulses
 
@@ -219,5 +213,5 @@ The door's own change (its face powered) wakes `poll` too; that only starts the 
 ```
 [Download redstone-counter.lua](/examples/redstone-counter.lua)
 
-The card keeps as many changes as its ring depth: a pulse is two, so with more pulses a period
-than half its depth some are lost (the log says so). Shorten `PERIOD` for a faster clock.
+The card keeps as many changes as its `events` queue holds: a pulse is two, so with more pulses a period
+than half its capacity some are lost (the log says so). Shorten `PERIOD` for a faster clock.

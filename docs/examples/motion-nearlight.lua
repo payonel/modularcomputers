@@ -2,9 +2,11 @@
 -- up face is set from the nearest motion the sensor saw since the last look (15 right at the block,
 -- fading to 0 at the sensor's range), and goes dark when nothing moved.
 --
--- It uses the sensor's method, pull, through its file's ioctls: each event is a table, its at holding its forward,
--- right and up numbers, with no text to parse. The sensor keeps its events (as many as its ring depth) while the program
--- sleeps, so a look takes all that came since the last.
+-- It reads the sensor's events queue through its file's read ioctl: each event is a table, its at
+-- holding its forward, right and up numbers, with no text to parse. read waits for an event, so
+-- sys.poll, given no time to wait, first says whether there is one. The sensor keeps its events (as
+-- many as its queue holds) while the program sleeps, so a look takes all that came since the last.
+-- The redstone card's file is open only to write: nothing reads its results, so nothing waits on them.
 local sys = require("sys")
 
 local LAMP = "up"
@@ -12,18 +14,18 @@ local RANGE = 8      -- the sensor's range, in blocks
 local LOOK = 0.25    -- seconds between looks
 
 local sensor = assert(sys.open("/dev/motion0"))
-local card = assert(sys.open("/dev/redstone0"))
+local waiting = {[sensor] = {PRI = true}}
+local card = assert(sys.open("/dev/redstone0", "w"))
 
 -- The distance of the nearest event waiting, or nil if there are none.
 local function nearest()
   local best
-  local event = sys.ioctl(sensor, "pull")
-  while event do
+  while next(sys.poll(waiting, 0)) do
+    local event = assert(sys.ioctl(sensor, "read", "events"))
     local d = math.sqrt(event.at.forward ^ 2 + event.at.right ^ 2 + event.at.up ^ 2)
     if not best or d < best then
       best = d
     end
-    event = sys.ioctl(sensor, "pull")
   end
   return best
 end

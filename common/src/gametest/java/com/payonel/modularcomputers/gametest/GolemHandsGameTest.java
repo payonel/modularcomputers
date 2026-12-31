@@ -50,8 +50,7 @@ public class GolemHandsGameTest {
 			}
 			while (true) {
 				board.waitForInterrupt(1000, BotGolemGameTest.ROBOTICS);
-				Object event;
-				while ((event = board.invoke(BotGolemGameTest.ROBOTICS, "pull").first()) != null) {
+				for (Object event : Queued.all(board, BotGolemGameTest.ROBOTICS, "actions", "events")) {
 					synchronized (answers) {
 						answers.add(event);
 					}
@@ -194,7 +193,7 @@ public class GolemHandsGameTest {
 		golem.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
 		helper.succeedWhen(() -> {
 			List<Object> got = copy(answers);
-			same(helper, got.isEmpty() ? null : got.getFirst(), true, "its answer: " + got);
+			helper.assertTrue(!got.isEmpty() && got.getFirst() instanceof Long, "its answer, the action's number: " + got);
 			same(helper, got.size() > 1 ? got.get(1) : null, Map.of("event", "swing", "ok", false, "why", "unbreakable", "name", "minecraft:bedrock", "id", "",
 				"at", Map.of("forward", 1L, "right", 0L, "up", 0L), "call", Map.of("args", List.of("front"), "progress", 0L)), "its event: " + got);
 			helper.assertBlockPresent(Blocks.BEDROCK, FRONT);
@@ -301,7 +300,7 @@ public class GolemHandsGameTest {
 		golem.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
 		helper.succeedWhen(() -> {
 			List<Object> got = copy(answers);
-			same(helper, got.isEmpty() ? null : got.getFirst(), true, "its answer");
+			helper.assertTrue(!got.isEmpty() && got.getFirst() instanceof Long, "its answer, the action's number: " + got);
 			same(helper, got.size() > 1 ? got.get(1) : null, Map.of("event", "swing", "ok", true, "result",
 				Map.of("kind", "entity", "name", "minecraft:pig", "id", pig.getStringUUID(), "kept", 0L, "dropped", 0L)), "its end, at once: what it hit (every swing ends the same way)");
 			// An iron sword's 6, full strength: a pig's 10 down to 4 (a bare hand's 1 would leave 9).

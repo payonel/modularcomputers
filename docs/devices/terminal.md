@@ -14,7 +14,7 @@ text to it, with escape sequences to move the cursor and set colors, and reads b
 |---|---|
 | Type | `terminal` |
 | Tiers | 1 (50 by 16, monochrome), 2 (80 by 25, 16 colors), 3 (160 by 50, every color and sixel pictures) |
-| Interrupt | Raised while keys wait to be read |
+| Queues | `data` (the bytes typed; lossy) |
 | Power | A draw while powered, and a little per write (server settings: see [the draw](/settings/#power-draw) and [the cost](/settings/#power-cost)) |
 | Info | `tier`, `width`, `height`, `colors` |
 
@@ -48,13 +48,13 @@ Each terminal also has a file of its own, `/dev/terminal0` (`terminal1` for the 
   id id:3f2a...
   path -
   label -
-  methods getSize read write
+  methods getSize write
   ```
 
 - **Write:** refused. Opening it to write fails with `EACCES`; a program writes to the terminal
   through its `write` ioctl.
-- **Poll:** always ready for `IN` (that text). Ready for `PRI` while the terminal has news: keys
-  arrived since the file was last read or asked an ioctl.
+- **Poll:** always ready for `IN` (that text). Ready for `PRI` while keys wait
+  that this file hasn't read.
 - **ioctls:** the terminal's methods below, by name, with their arguments. A method that answers
   nothing gives `true`; a failure is `nil`, its why, `EINVAL` and the failure itself (see
   [/dev](/mcos/dev/)), or `ENODEV` once the terminal is gone. `setLabel` sets its label, as on every device file.
@@ -66,8 +66,8 @@ local columns, rows, mostColumns, mostRows = sys.ioctl(fd, "getSize")
 
 A write through the file's ioctl skips the tty: it reaches that one terminal, raw (no `\r` added),
 and works from a program with no terminal of its own (a service). Every terminal is in the console's
-group, so what the console writes shows there too, and a `read` through the ioctl races the console
-for the keys: each key goes to whichever reads first. Read keys through the tty.
+group, so what the console writes shows there too. Its file has the `read` ioctl on its `data`
+[queue](/concepts/queues/), but read keys through the tty: the kernel reads the console for it.
 
 ## Methods
 
@@ -77,24 +77,21 @@ Sends `text` to the terminal. Escape sequences in it are decoded by the terminal
 raw: a line feed only moves the cursor down, unless the program turns on new line mode (`ESC[20h`),
 so write `\r\n` for a new line. Each write costs a little power.
 
-### read([max]) → string or nil
-
-Takes the bytes waiting, at most `max` of them, as a serial line gives them: the keys typed at this
-terminal (an arrow key is its escape sequence's bytes among the others) and the terminal's answers to
-reports (such as the cursor position). Keys are never split; a read gives at least one key even if it
-is longer than `max`. With nothing waiting, it gives nil.
-
 ### getSize() → columns, rows, maxColumns, maxRows
 
 The size now, then the largest it can be made (in the console's group, the group's largest). A
 program resizes it with xterm's sequence `ESC[8;rows;cols t`, up to the largest; `ESC[18t` reports
 the size and `ESC[19t` the largest. [`resize`](/programs/resize/) does it from the shell.
 
-## Events
+## What's typed
 
-A terminal raises its interrupt while it has bytes waiting. The queue holds at most 256 keys
-and reports; past that, new keys are dropped, and the terminal's bell rings to say so, as a PC
-beeps. Keys typed while no program runs on the computer are dropped too, in silence.
+What's typed waits in the terminal's one [queue](/concepts/queues/), `data`, as a serial line gives it:
+bytes, the keys typed at this terminal (an arrow key is its escape sequence's bytes among the others) and
+the terminal's answers to reports (such as the cursor position). `board.read(terminal, "data")` takes all
+that's there, or at most as many as asked. With nothing typed it gives nil.
+
+It holds at most 1024 bytes; a key with no room is dropped, whole, and the terminal's bell rings to say so,
+as a PC beeps. Keys typed while no program runs on the computer are dropped too, in silence.
 
 Typing comes from the screen view: only the terminal a player has open gets the keys.
 

@@ -1,5 +1,5 @@
 -- A robot's moves in one thread, other work in another: the walker takes the robot round a square,
--- LAPS times, each move waiting for the one before (the robot does one at a time) and for its end,
+-- LAPS times, each move waiting for the one before (the robot does one at a time) and for its result,
 -- while the main thread goes on, saying each second how far the walk has got. Only the walker's
 -- thread waits on the robot.
 --   lua threads-robot.lua [laps]        (2 when not given)
@@ -23,28 +23,23 @@ local function reason(event)
   return event.why
 end
 
--- How its last command went, once it's done: sync waits until the device's queue is empty, and the
--- command's end is among its events (ok, or false and why).
-local function ended(device, method)
-  devices.sync(device)
-  local ok, why = true, nil
-  for event in function() return devices.event(device, 0) end do
-    if event.event == method and event.ok ~= nil then
-      ok, why = event.ok, reason(event)
-    end
-  end
-  return ok, why
+-- How the action numbered 'action' (what its call answered) went: waits for its result, in the
+-- device's actions queue (ok, or false and why).
+local function ended(device, action)
+  local done
+  repeat
+    done = assert(device.read("actions"))
+  until done.action >= action
+  return done.ok, reason(done)
 end
 
 local walker = thread.create(function()
   for side = 1, LAPS * 4 do
-    robot.walk(SIDE)
-    local ok, why = ended(robot, "walk") -- (this thread waits; the main one goes on)
+    local ok, why = ended(robot, robot.walk(SIDE)) -- (this thread waits; the main one goes on)
     if not ok then
       return false, why
     end
-    robot.turn("right")
-    devices.sync(robot)
+    ended(robot, robot.turn("right"))
     walked = side
   end
   return true

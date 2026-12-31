@@ -62,7 +62,8 @@ program uses no time at all while the signal is steady:
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
 Power the west face of the case and the east face follows it. The `PRI` event means "the device's
-state changed", which is how a redstone file says an input moved.
+state changed", which is how a redstone file says an input moved. The program `listen`s only to the card's
+`events`, as it doesn't read how its own sets went: see [Queues](/concepts/queues/).
 
 ## Waiting for an event
 

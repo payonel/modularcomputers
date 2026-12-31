@@ -43,7 +43,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 /**
  * The Lua CPU's host (user design, 2026-10-13): a plain runner for a LungoLua VM, on the computer's
@@ -55,9 +54,8 @@ import java.util.function.Supplier;
  * <li>{@code "call", name, args...}: a board call. Devices live on the server thread, so the call is
  * carried out there ({@link #tick}, and as soon as the server can: {@code serveSoon}), and the
  * computer's thread waits for its answer.</li>
- * <li>{@code "wait", ticks, sources...}: the thread sleeps until one of the sources (any, when none)
- * has an interrupt pending, or {@code ticks} pass ({@code -1}: no limit); answered with those
- * pending.</li>
+ * <li>{@code "wait", deadline, held, sources}: the thread sleeps until one of the sources has
+ * something in a queue, or isn't there, or the deadline comes ({@code -1}: none); answered with which.</li>
  * <li>{@code "poweroff"}, {@code "reboot"}: the machine turns off (ACPI soft-off), or off and on again; the thread ends.</li>
  * </ul>
  * The firmware coroutine ends with {@code "returned"} (the EEPROM's code returned: a panic), {@code "abort",
@@ -168,12 +166,13 @@ public final class LuaRunner implements Runner {
 	private record HandleObject(Handle handle) implements lua_UserObject {
 		@Override
 		public String persistkind() {
-			return handle instanceof com.payonel.modularcomputers.device.Disk.FileHandle ? com.payonel.modularcomputers.device.Disk.FileHandle.KIND : null;
+			return handle.persistKind();
 		}
 
 		@Override
 		public ByteView persistbytes() {
-			return handle instanceof com.payonel.modularcomputers.device.Disk.FileHandle file ? new ByteView(file.persisted()) : ByteView.EMPTY;
+			byte[] kept = handle.persisted();
+			return kept.length == 0 ? ByteView.EMPTY : new ByteView(kept);
 		}
 
 		/** Lua collected it (the computer's thread): the server thread lets it go, as devices are its. */
@@ -191,6 +190,12 @@ public final class LuaRunner implements Runner {
 			handle.chargeTo((Memory) lua_getallocf(L)); // its buffered writes, the restored program's memory again
 			return new HandleObject(handle);
 		});
+		com.payonel.lungolua.object.Lnames.lua_registerobjectkind(com.payonel.modularcomputers.device.InternetCard.REQUEST_KIND,
+			(L, ints, count, bytes) -> new HandleObject(com.payonel.modularcomputers.device.InternetCard.lostRequest())); // (a connection doesn't outlast a load)
+	}
+
+	/** One of an id's queues, by the name the program gave the id. */
+	private record Key(String id, String queue) {
 	}
 
 	/** A board call waiting for the server thread. */
@@ -198,13 +203,22 @@ public final class LuaRunner implements Runner {
 	}
 
 	/**
-	 * A wait for an interrupt, answered by the server thread with the sources pending and the device
-	 * data taken for the firmware's inbox; {@code held}: what the inbox holds now, by address.
+	 * A wait, answered by the server thread with what ended it and the device data taken for the
+	 * firmware's inbox; {@code held}: how much of each queue the program's side holds now, unread.
 	 */
-	private record Wait(long until, List<String> sources, Map<String, Integer> held, CompletableFuture<List<Object>> answer) {
-		List<String> ready(List<String> pending) {
-			return sources.isEmpty() ? pending : pending.stream().filter(sources::contains).toList();
-		}
+	private record Wait(long until, List<WaitSource> sources, Map<Key, Integer> held, CompletableFuture<List<Object>> answer) {
+	}
+
+	/** What ended a wait, for the firmware: which of its sources (from 1), its queues with something in them, and whether it isn't there. */
+	private record Woken(long index, List<String> queues, boolean missing) {
+	}
+
+	/** A queue a wait named that its device hasn't got: which source (from 1), and the name. */
+	private record Unknown(long index, String queue) {
+	}
+
+	/** An item taken for the program: whose, of which queue. */
+	private record Taken(String id, String queue, Object value) {
 	}
 
 	/**
@@ -232,12 +246,14 @@ public final class LuaRunner implements Runner {
 	 * this object's lock (the server thread pushes; the computer's thread drains and gives credit).
 	 */
 	static final class Push {
-		/** Slots the host may still fill, by the ring's source: what the firmware last said is free, less what's taken since. */
-		final Map<String, Integer> credit = new java.util.HashMap<>();
-		/** Taken, not handed to the firmware yet: {address, value}, oldest first. */
-		final List<Object[]> mailbox = new ArrayList<>();
-		/** How many of the mailbox's are each source's. */
-		final Map<String, Integer> inFlight = new java.util.HashMap<>();
+		/** Slots the host may still fill, by the ring's queue: what the firmware last said is free, less what's taken since. */
+		final Map<Key, Integer> credit = new java.util.HashMap<>();
+		/** Taken, not handed to the firmware yet, oldest first. */
+		final List<Taken> mailbox = new ArrayList<>();
+		/** How many of each queue's are on their way: the mailbox's, and those a save put aside ({@link #MAILBOX}). */
+		final Map<Key, Integer> inFlight = new java.util.HashMap<>();
+		/** What the mailbox will cost the program's memory. */
+		long bytes;
 	}
 
 	public static final class Memory implements lua_Alloc, MemoryAccount {
@@ -262,13 +278,33 @@ public final class LuaRunner implements Runner {
 		/** What the firmware keeps for itself above the program's RAM, as a kernel reserves memory. */
 		public static final long RESERVE = 32 << 10;
 		/**
-		 * The sources with an interrupt raised, as the server thread last published them (the
-		 * board's interrupt status register: the firmware reads it with {@code pending()}). It lives
-		 * here, with what else of the VM's the host keeps, as the C function finds it from its state.
+		 * What's ready now, as the server thread last published it (the board's interrupt status
+		 * register: the firmware reads it with {@code pending()}): by each name the program uses
+		 * ({@link #known}), its queues with something in them; {@link WaitSource#ITS_OWN} among them
+		 * when it isn't there, or has an interrupt about no queue: either is the server's to say. It
+		 * lives here, with what else of the VM's the host keeps, as the C function finds it from its state.
 		 */
-		volatile List<String> raised = List.of();
-		/** The names the program uses for devices: how a raised address reaches it ({@link DeviceNames}). */
-		final DeviceNames names = new DeviceNames();
+		volatile Map<String, List<String>> raised = Map.of();
+		/** The names the program uses for what's on the bus: those it read, waited on or gave a ring for. Any thread. */
+		final Set<String> known = java.util.concurrent.ConcurrentHashMap.newKeySet();
+		/** Past this many, the names of what isn't there are forgotten: a program may make any number up. */
+		private static final int KNOWN_MAX = 256;
+
+		/** Server thread: publishes what's ready on {@code board}, by the program's names. */
+		void publish(Board board) {
+			Map<String, List<String>> now = new java.util.HashMap<>();
+			boolean forget = known.size() > KNOWN_MAX;
+			for (String name : known) {
+				List<String> ready = board.ready(name).orElse(null);
+				if (ready == null && forget) {
+					known.remove(name); // (its next use goes to the server, as any unknown name's)
+				} else {
+					now.put(name, ready == null ? List.of(WaitSource.ITS_OWN) : ready);
+				}
+			}
+			raised = now;
+		}
+
 		/** Handles Lua collected unclosed, for the server thread to let go ({@link Handle#abandon}). */
 		final ConcurrentLinkedQueue<Handle> abandoned = new ConcurrentLinkedQueue<>();
 		/** What devices hold for the program outside the VM (a file's buffered writes): any thread. */
@@ -282,6 +318,11 @@ public final class LuaRunner implements Runner {
 		/** Whether the program's memory has room for {@code bytes} more (no limit yet: yes). */
 		boolean roomFor(long bytes) {
 			return !limited() || used + held.get() + bytes <= baseline + cap;
+		}
+
+		/** How much more the program's memory has room for. */
+		long room() {
+			return limited() ? Math.max(0, baseline + cap - used - held.get()) : Long.MAX_VALUE;
 		}
 
 		/** Whether there's a limit yet: the RAM is known and the baseline measured. */
@@ -393,13 +434,13 @@ public final class LuaRunner implements Runner {
 	private final ConcurrentLinkedQueue<Call> calls = new ConcurrentLinkedQueue<>();
 	private volatile Wait wait;
 	/**
-	 * Server side: the streams the program asked for, by reading them or naming them in a wait. The
+	 * Server side: the queues the program asked for, by reading them or naming them in a wait. The
 	 * inbox caches only those (and what it holds already, as after a load), so it never takes data from
 	 * a device the program doesn't use: a terminal in the console's group would lose its keys to a
-	 * queue nobody reads (and a program waiting on everything would spin on it), a race the program
-	 * never started. It may start one: reading a bound terminal and the console both race, as in UEFI.
+	 * queue nobody reads, a race the program never started. It may start one: reading a bound
+	 * terminal and the console both race, as in UEFI.
 	 */
-	private final Set<String> wanted = new HashSet<>();
+	private final Set<Key> wanted = new HashSet<>();
 	private volatile State state = State.RUNNING;
 	private volatile Throwable crash;
 	private volatile boolean stopping;
@@ -449,6 +490,18 @@ public final class LuaRunner implements Runner {
 			memory.restoreBaseline(lua_tointegerx(main, -1).getAsLong()); // measured at its first boot: the same limit after a reload
 		}
 		lua_pop(main, 1);
+		// What was on its way to the rings at the save still is: it ends the wait it's in, if that asked for it.
+		lua_getfield(main, LUA_REGISTRYINDEX, new HostString(MAILBOX));
+		if (lua_type(main, -1) == LUA_TTABLE) {
+			long count = lua_rawlen(main, -1);
+			for (long i = 1; i + 1 <= count; i += 3) {
+				lua_rawgeti(main, -1, i);
+				lua_rawgeti(main, -2, i + 1);
+				memory.push.inFlight.merge(new Key(string(main, -2), string(main, -1)), 1, Integer::sum);
+				lua_pop(main, 2);
+			}
+		}
+		lua_pop(main, 1);
 	}
 
 	/**
@@ -463,17 +516,38 @@ public final class LuaRunner implements Runner {
 		return 0;
 	}
 
-	/** The firmware's read of the board's interrupt status ({@code pending()}): the sources raised, a sequence. */
+	/**
+	 * The firmware's read of the board's interrupt status, for a wait ({@code pending(sources)}, each
+	 * {@code {id, queue...}}): what's raised of their ids, a flat sequence (the source's index, a
+	 * queue's name or "", ...); nil when only the server can say (a handle, or an id it hasn't
+	 * heard of from this program yet).
+	 */
 	private static final String PENDING = "modularcomputers.pending";
 
 	private static int pending(lua_State L) {
-		push(L, ((Memory) lua_getallocf(L)).raised);
+		Map<String, List<String>> raised = ((Memory) lua_getallocf(L)).raised;
+		List<Object> all = new ArrayList<>();
+		long count = lua_rawlen(L, 1);
+		for (long i = 1; i <= count; i++) {
+			lua_rawgeti(L, 1, i);
+			lua_rawgeti(L, -1, 1);
+			List<String> ready = lua_type(L, -1) == LUA_TSTRING ? raised.get(string(L, -1)) : null;
+			lua_pop(L, 2);
+			if (ready == null) {
+				return 0;
+			}
+			for (String queue : ready) {
+				all.add(i);
+				all.add(queue);
+			}
+		}
+		push(L, all);
 		return 1;
 	}
 
 	/**
 	 * The firmware's take of pushed device data ({@code drain()}): the mailbox, as a flat sequence
-	 * (address, value, address, value...), or nothing when it's empty (no allocation then). What a
+	 * (id, queue, value, id, queue, value...), or nothing when it's empty (no allocation then). What a
 	 * save put in the registry comes first.
 	 */
 	private static final String DRAIN = "modularcomputers.drain";
@@ -482,11 +556,12 @@ public final class LuaRunner implements Runner {
 
 	private static int drain(lua_State L) {
 		Memory memory = (Memory) lua_getallocf(L);
-		List<Object[]> items;
+		List<Taken> items;
 		synchronized (memory.push) {
 			items = memory.push.mailbox.isEmpty() ? List.of() : new ArrayList<>(memory.push.mailbox);
 			memory.push.mailbox.clear();
 			memory.push.inFlight.clear();
+			memory.push.bytes = 0;
 		}
 		lua_getfield(L, LUA_REGISTRYINDEX, new HostString(MAILBOX));
 		boolean saved = lua_type(L, -1) == LUA_TTABLE;
@@ -495,7 +570,7 @@ public final class LuaRunner implements Runner {
 			if (items.isEmpty()) {
 				return 0;
 			}
-			lua_createtable(L, items.size() * 2, 0);
+			lua_createtable(L, items.size() * 3, 0);
 		} else {
 			lua_pushnil(L);
 			lua_setfield(L, LUA_REGISTRYINDEX, new HostString(MAILBOX));
@@ -504,29 +579,31 @@ public final class LuaRunner implements Runner {
 		return 1;
 	}
 
-	/** Appends {address, value} items to the flat sequence on top of the stack. */
-	private static void appendItems(lua_State L, List<Object[]> items) {
+	/** Appends items (id, queue, value) to the flat sequence on top of the stack. */
+	private static void appendItems(lua_State L, List<Taken> items) {
 		long next = lua_rawlen(L, -1) + 1;
-		for (Object[] item : items) {
-			push(L, item[0]);
+		for (Taken item : items) {
+			push(L, item.id());
 			lua_rawseti(L, -2, next++);
-			push(L, item[1]);
+			push(L, item.queue());
+			lua_rawseti(L, -2, next++);
+			push(L, item.value());
 			lua_rawseti(L, -2, next++);
 		}
 	}
 
-	/** The firmware's report of a ring's room ({@code credit(address, free)}): slots free now, the drained mailbox already in. */
+	/** The firmware's report of a ring's room ({@code credit(id, queue, free)}): slots free now, the drained mailbox already in. */
 	private static final String CREDIT = "modularcomputers.credit";
 
 	private static int credit(lua_State L) {
 		Memory memory = (Memory) lua_getallocf(L);
-		String address = luaL_checklstring(L, 1).toString();
-		long free = lua_tointegerx(L, 2).orElse(0);
+		Key key = new Key(string(L, 1), string(L, 2));
+		long free = lua_tointegerx(L, 3).orElse(0);
 		boolean more;
 		synchronized (memory.push) {
-			int now = (int) Math.max(0, free - memory.push.inFlight.getOrDefault(address, 0));
-			Integer before = memory.push.credit.put(address, now);
-			memory.names.use(address);
+			int now = (int) Math.max(0, free - memory.push.inFlight.getOrDefault(key, 0));
+			Integer before = memory.push.credit.put(key, now);
+			memory.known.add(key.id());
 			more = now > 0 && (before == null || before <= 0);
 		}
 		if (more) {
@@ -545,10 +622,10 @@ public final class LuaRunner implements Runner {
 	 * run: nothing the program sets can stop it partway, or run on its memory reserve.
 	 */
 	private static final List<String> BOARD_CALLS = List.of("list", "status", "type", "methods", "doc", "info", "uptime", "time",
-		"setLabel", "power", "lastShutdown", "hardware", "invoke", "waitForInterrupt", "ring", "addstop", "removestop", "trap",
+		"setLabel", "power", "lastShutdown", "hardware", "invoke", "queues", "read", "waitForInterrupt", "ring", "addstop", "removestop", "trap",
 		"poweroff", "reboot");
 	/** The one that may answer from the inbox, with no freeze. */
-	private static final String INVOKE = "invoke";
+	private static final String READ = "read";
 	/** Registry: {@link #BOARD_CALLS}'s functions by name, for the firmware's sandbox. */
 	private static final String CALLS = "modularcomputers.calls";
 	/** Registry: {@link #expired}'s function, for the firmware's sandbox. */
@@ -557,7 +634,7 @@ public final class LuaRunner implements Runner {
 	private static final String SPENT = "modularcomputers.spent";
 	/** Registry: the request of the call that froze the program: {name, arguments..., n, left}, false when none did. */
 	private static final String REQUEST = "modularcomputers.request";
-	/** Registry: the firmware's inbox: by address, {method, [1] = the oldest item, ...}. */
+	/** Registry: the firmware's inbox: by id, then by queue, {[1] = the oldest item, ...}. */
 	private static final String INBOX = "modularcomputers.inbox";
 	/** The most arguments a board call takes: the firmware copies them on its reserve ({@link Memory#RESERVE}). */
 	private static final int MAX_ARGUMENTS = 250;
@@ -568,40 +645,64 @@ public final class LuaRunner implements Runner {
 		lua_registerk("modularcomputers.boardAnswer", BOARD_ANSWER);
 	}
 
-	/** {@code invoke(target, method, ...)}: a read of a device's stream the inbox can answer is answered here; else a call. */
-	private static int invoke(lua_State L) {
-		if (lua_gettop(L) == 2 && lua_type(L, 1) == LUA_TSTRING && lua_type(L, 2) == LUA_TSTRING && readInbox(L)) {
+	/** {@code read(id, queue[, n])}: one the inbox can answer is answered here; else a call. */
+	private static int read(lua_State L) {
+		if (lua_type(L, 1) == LUA_TSTRING && lua_type(L, 2) == LUA_TSTRING && readInbox(L)) {
 			return 2;
 		}
 		return boardCall(L);
 	}
 
 	/**
-	 * A read of a device's stream from the inbox: its oldest item, or nil when there's none and the
-	 * device has no interrupt raised (level-triggered: it has nothing either, and a key arriving
-	 * meanwhile raises it, so the next wait or read sees it). Leaves {@code true} and the item on
-	 * the stack; or the stack as it was, when only the firmware can answer.
+	 * A read of a queue from the inbox: its oldest item (a string: at most n bytes of it), or nil when
+	 * there's none and the queue has nothing in its device (level-triggered: a key arriving meanwhile
+	 * raises it, so the next wait or read sees it). Leaves {@code true} and the item on the stack; or
+	 * the stack as it was, when only the server can answer.
 	 */
 	private static boolean readInbox(lua_State L) {
+		int given = lua_gettop(L);
+		long most = Long.MAX_VALUE;
+		if (given > 2 && lua_type(L, 3) != LUA_TNIL) {
+			if (lua_type(L, 3) != LUA_TNUMBER || !lua_isinteger(L, 3) || lua_tointegerx(L, 3).getAsLong() < 1) {
+				return false; // (the firmware says what's wrong with it)
+			}
+			most = lua_tointegerx(L, 3).getAsLong();
+		}
 		lua_getfield(L, LUA_REGISTRYINDEX, new HostString(INBOX));
 		lua_pushvalue(L, 1);
-		lua_rawget(L, 3);
-		int queue = 4;
-		if (lua_type(L, queue) != LUA_TTABLE) {
-			lua_settop(L, 2);
+		lua_rawget(L, -2);
+		if (lua_type(L, -1) != LUA_TTABLE) {
+			lua_settop(L, given);
 			return false;
 		}
-		lua_pushstring(L, new HostString("method"));
-		lua_rawget(L, queue);
-		boolean stream = lua_rawequal(L, -1, 2);
-		lua_settop(L, queue);
-		long count = stream ? lua_rawlen(L, queue) : 0;
-		if (!stream || (count == 0 && ((Memory) lua_getallocf(L)).raised.contains(text(L, 1)))) {
-			lua_settop(L, 2);
+		lua_pushvalue(L, 2);
+		lua_rawget(L, -2);
+		if (lua_type(L, -1) != LUA_TTABLE) {
+			lua_settop(L, given);
 			return false;
+		}
+		int queue = lua_gettop(L);
+		long count = lua_rawlen(L, queue);
+		if (count == 0) {
+			List<String> raised = ((Memory) lua_getallocf(L)).raised.get(string(L, 1));
+			if (raised == null || raised.contains(WaitSource.ITS_OWN) || raised.contains(string(L, 2))) {
+				lua_settop(L, given);
+				return false;
+			}
+			lua_pushboolean(L, true);
+			lua_pushnil(L);
+			return true;
 		}
 		lua_pushboolean(L, true);
-		lua_rawgeti(L, queue, 1); // (nil when it's empty)
+		lua_rawgeti(L, queue, 1);
+		if (lua_type(L, -1) == LUA_TSTRING && lua_rawlen(L, -1) > most) {
+			ByteView bytes = lua_tolstring(L, -1);
+			lua_pushlstring(L, bytes, (int) most, (int) (bytes.size() - most));
+			lua_rawseti(L, queue, 1); // (what's left stays, the next to be read)
+			lua_pushlstring(L, bytes, 0, (int) most);
+			lua_remove(L, -2);
+			return true;
+		}
 		for (long i = 1; i <= count; i++) {
 			lua_rawgeti(L, queue, i + 1);
 			lua_rawseti(L, queue, i);
@@ -625,6 +726,54 @@ public final class LuaRunner implements Runner {
 		return 1;
 	}
 
+	/** The board calls that take a program's values to the host as they are, and how many: the firmware checks the others'. */
+	private static final Map<String, Integer> PASSED = Map.of("invoke", MAX_ARGUMENTS, "type", 1, "methods", 1, "info", 1, "doc", 2, "setLabel", 2);
+	/** What a call with too much in its arguments is refused for ({@code limit {of, max}}), {@code max} in bytes: the RAM's. */
+	private static final String ARGUMENTS = "arguments";
+	/** The most in a call's arguments while the RAM isn't known (a program can't run then). */
+	private static final long ARGUMENTS_MIN = 1 << 10;
+
+	/**
+	 * A program's value a device is to take, checked where it's an error of the program's: a kind a
+	 * device can't take, tables nested too deep, and how much it is as the host copies it, in {@code
+	 * left}: a table naming one long string many times costs the program one, the host as many.
+	 * Tables are read raw: no metamethod runs.
+	 */
+	private static void checkArgument(lua_State L, int idx, int depth, long[] left) {
+		left[0] -= VALUE_COST;
+		if (left[0] < 0) {
+			return;
+		}
+		switch (lua_type(L, idx)) {
+			case LUA_TNIL, LUA_TBOOLEAN, LUA_TNUMBER -> {
+			}
+			case LUA_TSTRING -> left[0] -= lua_rawlen(L, idx);
+			case LUA_TTABLE -> {
+				if (depth >= MAX_DEPTH) {
+					luaL_error(L, new HostString("tables nest too deep for a device"));
+				}
+				luaL_checkstack(L, 3, new HostString("tables nest too deep for a device"));
+				int at = lua_absindex(L, idx);
+				lua_pushnil(L);
+				while (lua_next(L, at)) {
+					checkArgument(L, -2, depth + 1, left);
+					checkArgument(L, -1, depth + 1, left);
+					if (left[0] < 0) {
+						lua_pop(L, 2);
+						return;
+					}
+					lua_pop(L, 1);
+				}
+			}
+			case LUA_TUSERDATA -> {
+				if (!(lua_touserobject(L, idx) instanceof HandleObject)) {
+					luaL_error(L, new HostString("a device can't take this userdata"));
+				}
+			}
+			default -> luaL_error(L, new HostString("a device can't take a " + typeName(L, idx)));
+		}
+	}
+
 	/** A board call: its request, then a freeze, here; the answer is {@link #boardAnswer}'s. */
 	private static int boardCall(lua_State L) {
 		int count = lua_gettop(L);
@@ -632,6 +781,20 @@ public final class LuaRunner implements Runner {
 			return luaL_error(L, new HostString("too many arguments to a board call (limit is " + MAX_ARGUMENTS + ")"));
 		}
 		luaL_checkstack(L, 3, new HostString("too many arguments to a board call"));
+		String name = string(L, lua_upvalueindex(1));
+		int passed = Math.min(count, PASSED.getOrDefault(name, 0));
+		if (passed > 0) {
+			long max = Math.max(ARGUMENTS_MIN, ((Memory) lua_getallocf(L)).cap());
+			long[] left = {max};
+			for (int i = 1; i <= passed; i++) {
+				checkArgument(L, i, 0, left);
+			}
+			if (left[0] < 0) {
+				lua_pushboolean(L, false);
+				push(L, Failure.limit(ARGUMENTS, max).table());
+				return 2;
+			}
+		}
 		// (made in the program's memory: without room for it, the error is the program's, and nothing was asked)
 		int request = count + 1;
 		lua_createtable(L, count + 1, 2);
@@ -698,7 +861,7 @@ public final class LuaRunner implements Runner {
 		lua_createtable(L, 0, BOARD_CALLS.size());
 		for (String name : BOARD_CALLS) {
 			lua_pushstring(L, new HostString(name));
-			lua_pushcclosure(L, name.equals(INVOKE) ? LuaRunner::invoke : LuaRunner::boardCall, 1);
+			lua_pushcclosure(L, name.equals(READ) ? LuaRunner::read : LuaRunner::boardCall, 1);
 			lua_setfield(L, -2, new HostString(name));
 		}
 		lua_setfield(L, LUA_REGISTRYINDEX, new HostString(CALLS));
@@ -859,19 +1022,18 @@ public final class LuaRunner implements Runner {
 	 * into the registry, so it's saved with the state; the firmware's next drain takes it from there.
 	 */
 	private void keepMailbox() {
-		List<Object[]> items;
+		List<Taken> items;
 		synchronized (memory.push) {
 			if (memory.push.mailbox.isEmpty()) {
 				return;
 			}
 			items = new ArrayList<>(memory.push.mailbox);
-			memory.push.mailbox.clear();
-			memory.push.inFlight.clear();
+			memory.push.mailbox.clear(); // (still in flight: the wait it's in is answered for them, as before the save)
 		}
 		lua_getfield(main, LUA_REGISTRYINDEX, new HostString(MAILBOX));
 		if (lua_type(main, -1) != LUA_TTABLE) {
 			lua_pop(main, 1);
-			lua_createtable(main, items.size() * 2, 0);
+			lua_createtable(main, items.size() * 3, 0);
 		}
 		appendItems(main, items);
 		lua_setfield(main, LUA_REGISTRYINDEX, new HostString(MAILBOX));
@@ -907,7 +1069,13 @@ public final class LuaRunner implements Runner {
 	@Override
 	public List<String> waitingFor() {
 		Wait waiting = wait;
-		return waiting == null ? List.of() : waiting.sources();
+		return waiting == null ? List.of() : waiting.sources().stream().map(source -> String.valueOf(source.id())).toList();
+	}
+
+	@Override
+	public boolean parked() {
+		Wait waiting = wait;
+		return state() == State.WAITING && waiting != null && waiting.sources().isEmpty() && waiting.until() == Long.MAX_VALUE;
 	}
 
 	@Override
@@ -926,10 +1094,8 @@ public final class LuaRunner implements Runner {
 	 * what the program is doing.
 	 */
 	@Override
-	public State tick(Board board, int unused, long now, Supplier<List<String>> raisedAt) {
+	public State tick(Board board, int unused, long now) {
 		this.now = now;
-		this.board = board;
-		Supplier<List<String>> interrupts = () -> named(raisedAt.get());
 		if (thread == null) {
 			memory.cap(board.hardware().memoryTotal()); // the RAM installed: the program's memory, at power-on
 			thread = Thread.ofPlatform().name("modularcomputers-cpu").daemon().priority(Thread.MIN_PRIORITY).unstarted(this::run);
@@ -952,48 +1118,57 @@ public final class LuaRunner implements Runner {
 		push(board, start); // device data the rings have room for leaves the devices first
 		Wait waiting = wait;
 		if (waiting != null) {
-			List<String> raised = interrupts.get();
-			List<String> pending = new ArrayList<>(raised);
-			synchronized (memory.push) {
-				memory.push.inFlight.keySet().forEach(address -> {
-					if (!pending.contains(address)) {
-						pending.add(address); // pushed, on its way to its ring: pending for the program
-					}
-				});
-			}
-			waiting.held().forEach((address, held) -> {
-				if (held > 0 && !pending.contains(address)) {
-					pending.add(address); // its data's in the inbox: still pending for the program
+			Unknown unknown = null;
+			List<Woken> woke = new ArrayList<>();
+			for (int i = 0; i < waiting.sources().size(); i++) {
+				WaitSource source = waiting.sources().get(i);
+				String name = source.unknownQueue(board);
+				if (name != null) {
+					unknown = new Unknown(i + 1, name); // (the program's mistake: a wait for it would never end)
+					break;
 				}
-			});
-			List<String> ready = waiting.ready(pending);
-			if (!ready.isEmpty() || now >= waiting.until()) {
+				WaitSource.Ready ready = source.ready(board, unread(source, waiting.held()));
+				if (ready != null) {
+					woke.add(new Woken(i + 1, ready.queues(), ready.missing()));
+				}
+			}
+			if (unknown != null || !woke.isEmpty() || now >= waiting.until()) {
 				// Only now is data taken from the devices: it goes straight into the answer.
-				wanted.addAll(waiting.sources()); // named in a wait: the program reads them
-				List<Map<String, Object>> taken = take(board, raised, waiting.held(), start); // (nothing's moved since: the same sources)
+				for (WaitSource source : waiting.sources()) {
+					if (source.id() instanceof String id) { // named in a wait: the program reads them
+						board.queues(id).map(Map::keySet).orElse(Set.of()).stream().filter(queue -> source.queues().isEmpty() || source.queues().contains(queue))
+							.forEach(queue -> wanted.add(new Key(id, queue))); // (only what's there: a program may make any number of names up)
+					}
+				}
+				List<Taken> taken = take(board, waiting.held(), start);
 				wait = null;
 				served++;
-				waiting.answer().complete(List.of(ready, taken));
+				waiting.answer().complete(java.util.Arrays.asList(woke, taken, unknown));
 				ring();
 			}
 		}
 		spentNanos += System.nanoTime() - start;
-		memory.raised = List.copyOf(interrupts.get()); // after this turn's takes and calls: current both ways
+		memory.publish(board); // after this turn's takes and calls: current both ways
 		return state();
 	}
 
-	@Override
-	public void interruptsRaised(List<String> raised) {
-		memory.raised = List.copyOf(named(raised));
+	/** Which of a source's queues the program's side holds items of: in its inbox or rings ({@code held}), or pushed and on their way there. */
+	private Set<String> unread(WaitSource source, Map<Key, Integer> held) {
+		Set<String> queues = new java.util.LinkedHashSet<>();
+		held.forEach((key, count) -> {
+			if (count > 0 && key.id().equals(source.id())) {
+				queues.add(key.queue());
+			}
+		});
+		synchronized (memory.push) {
+			memory.push.inFlight.keySet().stream().filter(key -> key.id().equals(source.id())).forEach(key -> queues.add(key.queue()));
+		}
+		return queues;
 	}
 
-	/** The board it last ran on (server thread): it knows the devices' other names. */
-	private Board board;
-
-	/** Raised addresses by the program's names ({@link DeviceNames}). Server thread. */
-	private List<String> named(List<String> raised) {
-		Board on = board;
-		return on == null ? raised : memory.names.named(on, raised);
+	@Override
+	public void interruptsRaised(Board board) {
+		memory.publish(board);
 	}
 
 	/**
@@ -1005,18 +1180,16 @@ public final class LuaRunner implements Runner {
 		Push push = memory.push;
 		boolean took = false;
 		synchronized (push) {
-			for (Map.Entry<String, Integer> entry : push.credit.entrySet()) {
-				String address = entry.getKey();
-				String method = board.streamMethod(address).orElse(null);
+			for (Map.Entry<Key, Integer> entry : push.credit.entrySet()) {
+				Key key = entry.getKey();
 				int credit = entry.getValue();
-				while (method != null && credit > 0 && memory.roomFor(PUSH_PACKET_BYTES + PUSH_PACKET_OVERHEAD)
+				while (credit > 0 && memory.roomFor(push.bytes + PUSH_PACKET_BYTES + PUSH_PACKET_OVERHEAD)
 					&& spentNanos + (System.nanoTime() - start) < SERVER_NANOS_PER_TICK) {
-					Result result = board.invoke(address, method, (long) PUSH_PACKET_BYTES);
+					Result result = board.read(key.id(), key.queue(), PUSH_PACKET_BYTES);
 					if (result.failed() || result.first() == null) {
 						break;
 					}
-					push.mailbox.add(new Object[] {address, result.first()});
-					push.inFlight.merge(address, 1, Integer::sum);
+					mail(key, result.first());
 					credit--;
 					took = true;
 				}
@@ -1029,51 +1202,90 @@ public final class LuaRunner implements Runner {
 		}
 	}
 
+	/** An item out of its device, on its way to its ring. */
+	private void mail(Key key, Object value) {
+		memory.push.mailbox.add(new Taken(key.id(), key.queue(), value));
+		memory.push.bytes += cost(value);
+		memory.push.inFlight.merge(key, 1, Integer::sum);
+	}
+
+	/** One taken for a ring just as its program asks for its next wait (tests: the race a save can fall in). */
+	void mail(String id, String queue, Object value) {
+		synchronized (memory.push) {
+			mail(new Key(id, queue), value);
+		}
+	}
+
+	/** How many queues it knows its program reads (tests). */
+	int wantedCount() {
+		return wanted.size();
+	}
+
 	@Override
-	public void devicesLeft(java.util.Collection<String> addresses) {
+	public void devicesLeft(java.util.Collection<String> names) {
 		Push push = memory.push;
 		synchronized (push) {
-			push.mailbox.removeIf(item -> addresses.contains(item[0])); // what a device that's gone sent is voided with it
-			addresses.forEach(push.inFlight::remove);
+			push.mailbox.removeIf(item -> names.contains(item.id())); // what a device that's gone sent is voided with it
+			push.inFlight.keySet().removeIf(key -> names.contains(key.id()));
+			push.bytes = push.mailbox.stream().mapToLong(item -> cost(item.value())).sum();
 		}
+		wanted.removeIf(key -> names.contains(key.id())); // (its program asks for it again, if it's back)
 	}
 
 	/**
 	 * Server side, as a wait is answered: takes device data for the firmware's inbox (machine.lua's
-	 * cache, in the VM; user design, 2026-10-13), from each source with data the program asked for
+	 * cache, in the VM; user design, 2026-10-13), from each queue with data the program asked for
 	 * ({@link #wanted}), as much as the inbox has
-	 * room for that device: {@link Board#inboxSize} (from the RAM: each device has its own room, so a
-	 * full one never crowds out another) less what it {@code held}s, within the tick's server time.
+	 * room for that queue: {@link Board#inboxSize} (from the RAM: each has its own room, so a
+	 * full one never crowds out another) less what it {@code held}s, within the tick's server time and
+	 * the program's memory.
 	 * Handshake: a device keeps what there's no room for, so nothing is dropped.
 	 */
-	private List<Map<String, Object>> take(Board board, List<String> sources, Map<String, Integer> held, long start) {
-		List<Map<String, Object>> taken = new ArrayList<>();
+	private List<Taken> take(Board board, Map<Key, Integer> held, long start) {
+		List<Taken> taken = new ArrayList<>();
 		int size = board.inboxSize();
-		for (String source : sources) {
-			if (!wanted.contains(source) && !held.containsKey(source)) {
-				continue; // never asked for by the program: its data stays in the device
-			}
+		long bytes = 0; // (what's taken now, not in its memory yet)
+		Set<Key> from = new java.util.LinkedHashSet<>(wanted);
+		from.addAll(held.keySet());
+		for (Key key : from) {
 			synchronized (memory.push) {
-				if (memory.push.credit.containsKey(source)) {
+				if (memory.push.credit.containsKey(key)) {
 					continue; // it has a ring: its data is pushed there, not cached here
 				}
 			}
-			String method = board.streamMethod(source).orElse(null);
-			int room = size - held.getOrDefault(source, 0);
-			while (method != null && room > 0 && spentNanos + (System.nanoTime() - start) < SERVER_NANOS_PER_TICK) {
-				Result result = board.invoke(source, method);
+			int room = size - held.getOrDefault(key, 0);
+			while (room > 0 && memory.roomFor(bytes + PREFETCH_ROOM) && spentNanos + (System.nanoTime() - start) < SERVER_NANOS_PER_TICK) {
+				Result result = board.read(key.id(), key.queue(), PREFETCH_ROOM);
 				if (result.failed() || result.first() == null) {
 					break;
 				}
-				Map<String, Object> item = new LinkedHashMap<>();
-				item.put("address", source);
-				item.put("method", method);
-				item.put("value", result.first());
-				taken.add(item);
+				taken.add(new Taken(key.id(), key.queue(), result.first()));
+				bytes += cost(result.first());
 				room--;
 			}
 		}
 		return taken;
+	}
+
+	/**
+	 * How much of the program's memory must be free for an item to be taken ahead for its inbox: more
+	 * than any item is (a network frame, the largest, is 8 KiB), and the most of a queue of bytes one
+	 * take holds. With less, the device keeps it, and the program's own read brings one at a time.
+	 */
+	private static final int PREFETCH_ROOM = 12 << 10;
+	/** The most bytes a read brings to a program whose memory is full: well within the firmware's reserve ({@link Memory#RESERVE}). */
+	private static final int READ_WHEN_FULL = 8 << 10;
+	/** About what a value costs the program's memory beyond a string's bytes: its slot and its header. */
+	private static final int VALUE_COST = 40;
+
+	/** About what a value will cost the program's memory. */
+	private static long cost(Object value) {
+		return switch (value) {
+			case String text -> VALUE_COST + text.length();
+			case List<?> list -> list.stream().mapToLong(LuaRunner::cost).sum() + VALUE_COST;
+			case Map<?, ?> map -> map.entrySet().stream().mapToLong(entry -> cost(entry.getKey()) + cost(entry.getValue())).sum() + VALUE_COST;
+			case null, default -> VALUE_COST;
+		};
 	}
 
 	/** What a board call that failed outside any device names, as an internal error's part. */
@@ -1217,7 +1429,7 @@ public final class LuaRunner implements Runner {
 			}
 		} catch (Stopped stopped) {
 			// power off, or unloaded
-		} catch (RuntimeException | StackOverflowError e) {
+		} catch (RuntimeException | StackOverflowError | OutOfMemoryError e) { // (its thread's to tell: else the computer would look running for ever)
 			finish(State.CRASHED, e);
 		} finally {
 			LIVE.remove(this);
@@ -1321,11 +1533,21 @@ public final class LuaRunner implements Runner {
 				Object target = args.isEmpty() ? null : args.getFirst();
 				String method = arg(args, 1);
 				Object[] rest = args.size() > 2 ? args.subList(2, args.size()).toArray() : new Object[0];
-				if (rest.length == 0 && target instanceof String address && board.streamMethod(address).filter(method::equals).isPresent()) {
-					wanted.add(address); // the program reads this stream: the inbox may cache it from now on
-					memory.names.use(address);
-				}
 				return target instanceof Handle handle ? board.invoke(handle, method, rest) : board.invoke(String.valueOf(target), method, rest);
+			};
+			case "queues" -> board -> board.queues(id(args));
+			case "read" -> board -> {
+				Object id = id(args);
+				String queue = arg(args, 1);
+				long most = args.size() > 2 && args.get(2) instanceof Long asked ? asked : Long.MAX_VALUE;
+				Result read = board.read(id, queue, Math.min(most, Math.max(READ_WHEN_FULL, memory.room())));
+				if (id instanceof String named) {
+					memory.known.add(named);
+					if (!read.failed()) {
+						wanted.add(new Key(named, queue)); // the program reads this queue: the inbox may cache it from now on
+					}
+				}
+				return read;
 			};
 			default -> board -> Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("board_call", name));
 		};
@@ -1382,24 +1604,41 @@ public final class LuaRunner implements Runner {
 		return calls.size();
 	}
 
+	/** What a call names first: a handle, or an id. */
+	private static Object id(List<Object> args) {
+		return !args.isEmpty() && args.getFirst() instanceof Handle handle ? handle : arg(args, 0);
+	}
+
 	private static String arg(List<Object> args, int i) {
 		return i < args.size() && args.get(i) != null ? String.valueOf(args.get(i)) : "";
 	}
 
 	/**
-	 * {@code "wait", deadline, held, sources...}: the deadline is on the machine's clock (uptime; -1
-	 * for none), so a wait saved partway ends when it would have; held is what the firmware's inbox
-	 * holds now, by address.
+	 * {@code "wait", deadline, held, sources}: the deadline is on the machine's clock (uptime; -1
+	 * for none), so a wait saved partway ends when it would have; held is how many of each queue the
+	 * firmware's inbox and rings hold now, by id then queue; sources, {@code {id, queue...}} each.
 	 */
 	private CompletableFuture<List<Object>> waitFor(List<Object> said) {
 		long deadline = said.size() > 1 && said.get(1) instanceof Long l ? l : -1;
-		Map<String, Integer> held = new java.util.HashMap<>();
-		if (said.size() > 2 && said.get(2) instanceof Map<?, ?> map) {
-			map.forEach((address, count) -> held.put(String.valueOf(address), count instanceof Long n ? n.intValue() : 0));
+		Map<Key, Integer> held = new java.util.HashMap<>();
+		if (said.size() > 2 && said.get(2) instanceof Map<?, ?> ids) {
+			ids.forEach((id, queues) -> {
+				memory.known.add(String.valueOf(id));
+				if (queues instanceof Map<?, ?> counts) {
+					counts.forEach((queue, count) -> held.put(new Key(String.valueOf(id), String.valueOf(queue)), count instanceof Long n ? n.intValue() : 0));
+				}
+			});
 		}
-		List<String> sources = said.stream().skip(3).map(String::valueOf).toList();
-		memory.names.useAll(sources);
-		memory.names.useAll(held.keySet());
+		List<WaitSource> sources = new ArrayList<>();
+		if (said.size() > 3 && said.get(3) instanceof List<?> all) {
+			for (Object given : all) {
+				List<?> source = (List<?>) given;
+				if (source.getFirst() instanceof String id) {
+					memory.known.add(id);
+				}
+				sources.add(new WaitSource(source.getFirst(), source.stream().skip(1).map(String::valueOf).toList()));
+			}
+		}
 		Wait request = new Wait(deadline < 0 ? Long.MAX_VALUE : deadline, sources, held, new CompletableFuture<>());
 		wait = request;
 		serveSoon.run(); // it may be over already

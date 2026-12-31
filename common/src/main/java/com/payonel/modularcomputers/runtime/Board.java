@@ -96,7 +96,7 @@ public interface Board {
 	 */
 	Optional<Map<String, Object>> info(String address);
 
-	/** The devices on the physical bus, in bus order. Reading it clears the bus's interrupt. */
+	/** The devices on the physical bus, in bus order. */
 	List<DeviceInfo> list();
 
 	/** How full the bus is: capacity, saved, missing, waiting, overflow. */
@@ -119,15 +119,36 @@ public interface Board {
 	 */
 	Result invoke(Handle handle, String method, Object... args);
 
+	/** A queue as a program sees it: whether it's lossless, the most it holds, what's in the device now, and what it's for. */
+	record QueueInfo(boolean lossless, long capacity, long used, String doc) {
+	}
+
 	/**
-	 * Waits until one of {@code sources} raises an interrupt (any device, the bus or a virtual
-	 * device, when none are named), or {@code seconds} pass, like Linux's {@code poll()} on the
-	 * files a program cares about. Returns the waited-on addresses with an interrupt pending, in
-	 * bus order ({@link #BUS} first), or none on a timeout. An interrupt stays pending until the
-	 * program reads the device, as with a real interrupt line, so a program that waits on
-	 * everything has to read everything.
+	 * The queues of a device, the bus, a virtual device or a handle ({@code id}: a name, or a {@link
+	 * Handle}), by name: what it has to read, and how close each is to refusing or losing. Empty for no such thing.
 	 */
-	List<String> waitForInterrupt(double seconds, String... sources);
+	Optional<Map<String, QueueInfo>> queues(Object id);
+
+	/**
+	 * Takes a queue's next item (a queue of bytes: all it holds, at most {@code max}), right away:
+	 * its answer null when nothing's there. The one way to read anything a device gives ({@link
+	 * com.payonel.modularcomputers.bus.DeviceQueue}).
+	 */
+	Result read(Object id, String queue, long max);
+
+	default Result read(Object id, String queue) {
+		return read(id, queue, Long.MAX_VALUE);
+	}
+
+	/**
+	 * Waits until one of {@code sources} has something in a queue, isn't there (or leaves), or {@code
+	 * seconds} pass, like Linux's {@code poll()} on the files a program cares about; with none, just
+	 * that long. Each is an id (a name, or a {@link Handle}: any of its queues) or a {@link
+	 * WaitSource} (some of its queues). Returns those that ended the wait, by the id as it was given:
+	 * none on a timeout. A queue stays ready until it's read (level-triggered, as a real interrupt
+	 * line), so a program reads what it waits for.
+	 */
+	Map<Object, WaitSource.Ready> waitForInterrupt(double seconds, Object... sources);
 
 	/** Ticks since the machine was powered on. */
 	long uptime();
@@ -149,18 +170,12 @@ public interface Board {
 	void reboot();
 
 	/**
-	 * The bus address of the device a name names: a card in a slot is at its slot's path and named
-	 * by its id too ({@code id:<uuid>}); any other name is its own. Interrupts are raised at
-	 * addresses, so a program that names a device by its id hears them through this.
+	 * What's ready of {@code id} now (a name, or a {@link Handle}): its queues with something in them,
+	 * {@link WaitSource#ITS_OWN} for an interrupt of its own that's about no queue; empty when it isn't
+	 * there. The one place a program's name for a device meets the bus: a card in a slot is found by its
+	 * slot's path and its id alike.
 	 */
-	default String addressOf(String name) {
-		return name;
-	}
-
-	/** The method that takes the next piece of a device's data, when it has a stream (see {@code Device.streamMethod}). */
-	default Optional<String> streamMethod(String address) {
-		return Optional.empty();
-	}
+	Optional<List<String>> ready(Object id);
 
 	/**
 	 * How many pieces of each device's data the firmware's inbox keeps for the program, from the RAM

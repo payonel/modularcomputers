@@ -19,7 +19,7 @@ import net.minecraft.core.BlockPos;
  * <p>
  * <b>Nothing is dropped</b> (user, 2026-10-22: a device's handshake, never a silent drop): a frame
  * sent to one card is taken, or the sender hears why not, at once: a limit, {@code {why = "limit",
- * of = "frames", max}} (its ring is full, or no program takes data there now: not busy, the user's,
+ * of = "data", max}} (its ring is full, or no program takes data there now: not busy, the user's,
  * as no news of the sender's device ends it) or the network's {@code unreachable} (no card at that
  * address in reach, or it's off). The card never tries again itself: that's the software's choice (mcos's TCP does), as
  * lossless Ethernet's PAUSE frames tell a sender to hold off and leave the rest to it. A broadcast
@@ -46,19 +46,19 @@ public final class NetworkCard extends Card {
 	private final InterruptLine line = new InterruptLine();
 	private final InterruptLine wake = new InterruptLine();
 	private final BusPower power;
-	private final EventQueue frames = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.NETWORK, line, this::changed, this::isAccepting);
+	/**
+	 * Its traffic log, in its events (lossy: a line's record is no program's data), and its frames, in a
+	 * lossless queue of their own: full, it refuses the next one's sender.
+	 */
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.NETWORK, line, this::changed, this::isAccepting)
+		.withEvents("its traffic log, each frame in or out: {seq, event = \"send\", address, distance (-1: no card reached), bytes, took (1 or 0), ok, and why and its fields when refused: limit or network}, {event = \"broadcast\", bytes, took (how many cards), ok}, or one that came, {event = \"arrived\", address, broadcast, distance, bytes, ok, and why and its fields when refused}");
+	private final DeviceQueues.Lossless frames = queues.lossless(com.payonel.modularcomputers.bus.DeviceQueue.DATA,
+		"the frames that came: {seq, from (its sender's address), data, distance (meters), broadcast (true when it was)}; full, a frame's sender is refused");
 	private volatile Ether.Place place;
 	/** The blocks its cables reach (a wired card's), by meters along them. */
 	private volatile Map<BlockPos, Integer> reach = Map.of();
 	/** What wakes its computer, or null: it doesn't. */
 	private String wakeMessage;
-	/**
-	 * Its traffic, its frames in and out (its /dev file's: as tcpdump shows a card's), kept as a
-	 * device's events are: a window, its oldest going past {@link EventQueue#window}, the next
-	 * entry saying how many as lost (the user's), saved with it. Its news isn't held pending: its
-	 * frames' interrupt isn't held up by a log nobody reads.
-	 */
-	private final EventQueue traffic = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.NETWORK, line, this::changed, this::isAccepting);
 	/** How far a WLAN card's signal reaches now, in blocks: at most its tier's, as set (OpenComputers' strength). */
 	private int strength;
 
@@ -111,7 +111,7 @@ public final class NetworkCard extends Card {
 		return reach;
 	}
 
-	/** Why a frame wasn't taken: a ring that's full, or no program taking data (its failure: a limit of frames). */
+	/** Why a frame wasn't taken: a ring that's full, or no program taking data (its failure: a limit of its data). */
 	public static final String FULL = "limit";
 	/** Why a frame wasn't taken: no card there, in reach and on (its failure: the network's, unreachable). */
 	public static final String UNREACHABLE = "unreachable";
@@ -146,7 +146,7 @@ public final class NetworkCard extends Card {
 		return Result.ok(address());
 	}
 
-	@Method(doc = "send(address, data): a frame to the card at that address (bytes, at most 8192); true when it took it, else false and why: {why = \"limit\", of = \"frames\", max} (its ring is full, or no program takes data there: try again), or {why = \"network\", reason = \"unreachable\", message = \"no card in reach\"} (no card there in reach, or it's off). It never tries again itself")
+	@Method(doc = "send(address, data): a frame to the card at that address (bytes, at most 8192); true when it took it, else false and why: {why = \"limit\", of = \"data\", max} (its ring is full, or no program takes data there: try again), or {why = \"network\", reason = \"unreachable\", message = \"no card in reach\"} (no card there in reach, or it's off). It never tries again itself")
 	public Result send(Arguments args) {
 		String to = args.checkString(0);
 		String data = checked(args.checkString(1));
@@ -159,7 +159,7 @@ public final class NetworkCard extends Card {
 
 	/** A frame's refusal (FULL, UNREACHABLE) as its failure: send's answer and its log's alike. */
 	static com.payonel.modularcomputers.runtime.Failure failure(String refused) {
-		return FULL.equals(refused) ? com.payonel.modularcomputers.runtime.Failure.limit("frames", RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK)) : com.payonel.modularcomputers.runtime.Failure.network(UNREACHABLE, null);
+		return FULL.equals(refused) ? com.payonel.modularcomputers.runtime.Failure.limit(com.payonel.modularcomputers.bus.DeviceQueue.DATA, RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK)) : com.payonel.modularcomputers.runtime.Failure.network(UNREACHABLE, null);
 	}
 
 	@Method(doc = "broadcast(data): a frame to every card it reaches (bytes, at most 8192), as best it can: how many took it")
@@ -220,18 +220,13 @@ public final class NetworkCard extends Card {
 
 	/** An entry in its traffic log. */
 	private void logged(Map<String, Object> entry) {
-		traffic.record(entry); // (its line raised once: not held pending, its frames' interrupt not held up by a log nobody reads)
-	}
-
-	@Method(doc = "pull(): its traffic log's oldest frame: a send, {event = \"send\", address, distance (-1: no card reached), bytes, took (1 or 0), ok, and why and its fields when refused: limit or network}; a broadcast, {event = \"broadcast\", bytes, took (how many cards), ok}; or one that came, {event = \"arrived\", address, broadcast, distance, bytes, ok, and why and its fields when refused}; lost (how many went before it, the log full) when some did; or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(traffic.pull());
+		queues.record(entry);
 	}
 
 	/** A frame's data, if it fits; sending it costs power. */
 	private String checked(String data) {
-		if (data.length() > MTU) {
-			throw new Arguments.ArgumentError(com.payonel.modularcomputers.runtime.Failure.limit("data", MTU));
+		if (data.length() > MTU) { // (a frame's size, never "data", the queue full: that's worth trying again, this never)
+			throw new Arguments.ArgumentError(com.payonel.modularcomputers.runtime.Failure.limit("frame", MTU));
 		}
 		var costs = com.payonel.modularcomputers.config.ModConfig.costs(); // (a WLAN card's by the blocks its signal reaches: OpenComputers' wirelessCostPerRange)
 		power.charge(wireless() ? (int) Math.ceil(strength * costs.wirelessSendPerBlock()) : costs.wiredSend());
@@ -251,11 +246,6 @@ public final class NetworkCard extends Card {
 		strength = (int) Math.clamp(args.checkInteger(0), 0, maxRange());
 		changed(); // (it's kept with the card's state)
 		return Result.ok((long) strength);
-	}
-
-	@Method(doc = "receive(): the oldest frame that came, as {from (its sender's address), data, distance (meters), broadcast (true when it was)}, or nil")
-	public Result receive(Arguments args) {
-		return Result.ok(frames.pull());
 	}
 
 	@Method(doc = "getWake(): the message that turns its computer on while it's off (in a frame's data, anywhere), or nil: none")
@@ -287,19 +277,11 @@ public final class NetworkCard extends Card {
 		return power;
 	}
 
-	@Override
-	public String streamMethod() {
-		return "receive";
-	}
-
 	/** Its frames waiting, its traffic log, its wake message and its strength. */
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		frames.save(saved);
-		Map<String, Object> log = new LinkedHashMap<>();
-		traffic.save(log);
-		saved.put("traffic", log);
+		queues.save(saved);
 		if (wakeMessage != null) {
 			saved.put("wake", wakeMessage);
 		}
@@ -310,10 +292,8 @@ public final class NetworkCard extends Card {
 	}
 
 	@Override
-	@SuppressWarnings("unchecked")
 	public void restore(Map<String, Object> saved) {
-		frames.restore(saved);
-		traffic.restore(saved.get("traffic") instanceof Map<?, ?> log ? (Map<String, Object>) log : Map.of());
+		queues.restore(saved);
 		wakeMessage = saved.get("wake") instanceof String message ? message : null;
 		strength = saved.get("strength") instanceof Number set ? (int) Math.clamp(set.longValue(), 0, maxRange()) : maxRange();
 	}
@@ -321,13 +301,23 @@ public final class NetworkCard extends Card {
 	/** It stopped taking data: its frames go. */
 	@Override
 	protected void dropData() {
-		frames.clear();
-		traffic.clear();
+		queues.clear();
 	}
 
 	@Override
-	public boolean interruptPending() {
-		return frames.pending();
+	public void suspend() {
+		super.suspend();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
+	}
+
+	@Override
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -342,7 +332,6 @@ public final class NetworkCard extends Card {
 
 	@Override
 	public void powerOff() {
-		frames.clear();
-		traffic.clear();
+		queues.clear();
 	}
 }

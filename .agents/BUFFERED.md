@@ -4,7 +4,12 @@ The design, worked out with the user (2026-10-26 to 28), after a tags-and-queues
 aside for being too error-prone (lost events, deadlocks, hard to write for): **a device that acts
 over time runs one command at a time; a call while one runs waits.** The user's words: "buffered,
 buffer 1"; "if more work needs to be queued, that's why the user should use threads". This file is
-the spec the build follows and its checklist, items marked done as they land.
+the spec the build followed and its checklist.
+
+**How a program reads it all changed since** (the user's, 2026-12-30): `.agents/QUEUES.md`. Where this
+file says a command's end event, it's its **result**, in the device's lossless `actions` queue; a notice
+is in its lossy `events` queue; `pull` is gone (`board.read`), an action answers its number, not `true`,
+and mcos's files each have pipes of their own.
 
 ## The spec
 

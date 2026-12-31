@@ -32,6 +32,7 @@ assert(sys.ioctl(dsp, "SNDCTL_DSP_CHANNELS", 1))
 assert(sys.ioctl(dsp, "SNDCTL_DSP_SPEED", RATE))
 
 local redstone = assert(io.open("/dev/redstone0"))
+assert(sys.ioctl(sys.fileno(redstone), "listen", "events")) -- (what the world changes; not the results of sets, which it doesn't read)
 local watch = {[sys.fileno(redstone)] = {PRI = true}}
 
 -- The button's level now: the file read again from its start.

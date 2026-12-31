@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Result;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -81,13 +82,13 @@ class RoboticsDeviceTest {
 
 	@Test
 	void aWalkGoesToItsBodyAndEndsInAnEvent() {
-		assertThat(device.walk(args(3L, -1L)).first()).isEqualTo(true);
+		assertThat(device.walk(args(3L, -1L)).first()).isInstanceOf(Long.class);
 		assertThat(asked).containsExactly("walk 3.0 -1.0 0.0");
 		assertThat(state()).isEqualTo("walking");
-		assertThat(device.interruptPending()).isFalse();
+		assertThat(Reads.waiting(device)).isFalse();
 		device.arrived();
-		assertThat(device.interruptPending()).isTrue();
-		assertThat(device.pull(args()).first()).as("its end: an event named after its method").isEqualTo(Map.of("event", "walk", "ok", true));
+		assertThat(Reads.waiting(device)).isTrue();
+		assertThat(Reads.action(device)).as("its end: an event named after its method").isEqualTo(Map.of("event", "walk", "ok", true));
 		assertThat(state()).isEqualTo("idle");
 	}
 
@@ -149,19 +150,19 @@ class RoboticsDeviceTest {
 	@Test
 	void stoppingAWalkEndsItStoppedAndStoppingNothingDoesNothing() {
 		device.stop(args());
-		assertThat(device.interruptPending()).as("nothing was under way").isFalse();
+		assertThat(Reads.waiting(device)).as("nothing was under way").isFalse();
 		device.walk(args(2L));
 		device.stop(args());
-		assertThat(withoutCall(device.pull(args()).first())).isEqualTo(Map.of("event", "walk", "ok", false, "why", RoboticsDevice.STOPPED));
+		assertThat(withoutCall(Reads.action(device))).isEqualTo(Map.of("event", "walk", "ok", false, "why", RoboticsDevice.STOPPED));
 		assertThat(device.refusal("walk")).as("free again at once").isNull();
 	}
 
 	@Test
-	void aCommandWhileOneRunsIsRefusedBusyButGetPullAndStopAreFree() {
+	void aCommandWhileOneRunsIsRefusedBusyButGetAndStopAreFree() {
 		device.walk(args(2L));
 		assertThat(device.refusal("turn")).isEqualTo(Buffered.BUSY);
 		assertThat(device.refusal("position")).as("a read waits its turn too").isEqualTo(Buffered.BUSY);
-		assertThat(device.free()).containsExactlyInAnyOrder("get", "pull", "stop");
+		assertThat(device.free()).containsExactlyInAnyOrder("get", "stop");
 		assertThat(device.stop(args()).failed()).as("a stop goes through").isFalse();
 		assertThat(device.refusal("turn")).isNull();
 	}
@@ -171,10 +172,10 @@ class RoboticsDeviceTest {
 	void blockedIsTheWordWithTheBlockAndItsFace() {
 		device.walk(args(2L));
 		device.blocked("minecraft:stone", "front");
-		assertThat(withoutCall(device.pull(args()).first())).isEqualTo(Map.of("event", "walk", "ok", false, "why", "blocked", "name", "minecraft:stone", "face", "front"));
+		assertThat(withoutCall(Reads.action(device))).isEqualTo(Map.of("event", "walk", "ok", false, "why", "blocked", "name", "minecraft:stone", "face", "front"));
 		device.walk(args(2L));
 		device.blocked(null, "up");
-		assertThat(withoutCall(device.pull(args()).first())).as("no block named: \"\", never nil").isEqualTo(Map.of("event", "walk", "ok", false, "why", "blocked", "name", "", "face", "up"));
+		assertThat(withoutCall(Reads.action(device))).as("no block named: \"\", never nil").isEqualTo(Map.of("event", "walk", "ok", false, "why", "blocked", "name", "", "face", "up"));
 	}
 
 	@Test
@@ -183,7 +184,7 @@ class RoboticsDeviceTest {
 		device.arrived();
 		device.accepting(false);
 		assertThat(asked).endsWith("stop");
-		assertThat(device.interruptPending()).isFalse();
+		assertThat(Reads.waiting(device)).isFalse();
 		assertThat(state()).isEqualTo("idle");
 	}
 
@@ -200,7 +201,7 @@ class RoboticsDeviceTest {
 		loaded.accepting(true);
 		assertThat(body.asked).as("it walks on").containsExactly("walk");
 		assertThat(loaded.busy()).isTrue();
-		assertThat(loaded.pull(args()).first()).as("no end: it goes on").isNull();
+		assertThat(Reads.any(loaded)).as("no end: it goes on").isNull();
 	}
 
 	/** One that can't go on (its body won't walk now) ends interrupted, the fallback, its call as given. */
@@ -215,7 +216,7 @@ class RoboticsDeviceTest {
 		});
 		loaded.restore(Map.of("active", "walk", "args", List.of(2L)));
 		loaded.accepting(true);
-		assertThat(loaded.pull(args()).first()).isEqualTo(Map.of("event", "walk", "ok", false, "why", "interrupted",
+		assertThat(Reads.action(loaded)).isEqualTo(Map.of("event", "walk", "ok", false, "why", "interrupted",
 			"call", Map.of("args", List.of(2L), "progress", 0L)));
 		assertThat(loaded.busy()).isFalse();
 	}
@@ -308,7 +309,7 @@ class RoboticsDeviceTest {
 		device.called("walk", List.of(2L));
 		device.walk(args(2L));
 		device.lost("minecraft:oak_log", "", RoboticsDevice.toward("up"));
-		assertThat(device.pull(args()).first()).isEqualTo(Map.of("event", "walk", "ok", false, "why", "lost", "name", "minecraft:oak_log", "id", "",
+		assertThat(Reads.action(device)).isEqualTo(Map.of("event", "walk", "ok", false, "why", "lost", "name", "minecraft:oak_log", "id", "",
 			"at", Map.of("forward", 0L, "right", 0L, "up", 1L), "call", Map.of("args", List.of(2L), "progress", 0L)));
 	}
 
@@ -318,9 +319,9 @@ class RoboticsDeviceTest {
 		device.called("walk", List.of(2L));
 		device.walk(args(2L));
 		device.unbreakable("minecraft:bedrock", "", RoboticsDevice.toward("front"));
-		assertThat(device.pull(args()).first()).isEqualTo(Map.of("event", "walk", "ok", false, "why", "unbreakable", "name", "minecraft:bedrock", "id", "",
+		assertThat(Reads.action(device)).isEqualTo(Map.of("event", "walk", "ok", false, "why", "unbreakable", "name", "minecraft:bedrock", "id", "",
 			"at", Map.of("forward", 1L, "right", 0L, "up", 0L), "call", Map.of("args", List.of(2L), "progress", 0L)));
-		org.assertj.core.api.Assertions.assertThatThrownBy(() -> new EventQueue(null, () -> {}, () -> true).add(Map.of("event", "swing", "why", "unbreakable")))
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DeviceQueues(null, null, () -> {}, () -> true).add(Map.of("event", "swing", "why", "unbreakable")))
 			.as("no why built but by its own method").isInstanceOf(IllegalArgumentException.class);
 	}
 
@@ -340,12 +341,12 @@ class RoboticsDeviceTest {
 		body.frozen = true;
 		RoboticsDevice robot = with(body);
 		robot.called("walk", List.of(2L));
-		assertThat(robot.walk(args(2L)).first()).as("held: taken, it waits").isEqualTo(true);
+		assertThat(robot.walk(args(2L)).first()).as("held: taken, it waits").isInstanceOf(Long.class);
 		body.walkRefused = RoboticsDevice.NO_LEGS; // (let go legless)
 		body.frozen = false;
 		robot.thawed();
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "walk", "ok", false, "why", "fault", "condition", "missing", "part", "legs", "message", "legs required",
+		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
+		assertThat(Reads.action(robot)).isEqualTo(Map.of("event", "walk", "ok", false, "why", "fault", "condition", "missing", "part", "legs", "message", "legs required",
 			"call", Map.of("args", List.of(2L), "progress", 0L)));
 		assertThat(robot.busy()).isFalse();
 	}
@@ -361,9 +362,9 @@ class RoboticsDeviceTest {
 		body.drift = Map.of("forward", 2L, "right", 0L, "up", 0L);
 		body.frozen = false;
 		robot.thawed();
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
-		assertThat(withoutCall(robot.pull(args()).first())).isEqualTo(Map.of("event", "turn", "ok", false, "why", "drifted", "drift", body.drift));
-		assertThat(robot.pull(args()).first()).as("its only end").isNull();
+		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
+		assertThat(withoutCall(Reads.action(robot))).isEqualTo(Map.of("event", "turn", "ok", false, "why", "drifted", "drift", body.drift));
+		assertThat(Reads.any(robot)).as("its only end").isNull();
 	}
 
 	/** A landing on its legs already has landed (the user's: a move already done is no failure): true, its end ok at once. */
@@ -372,8 +373,8 @@ class RoboticsDeviceTest {
 		Drifting body = new Drifting();
 		body.landRefused = RoboticsDevice.ON_LEGS;
 		RoboticsDevice robot = with(body);
-		assertThat(robot.land(args()).first()).isEqualTo(true);
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "land", "ok", true));
+		assertThat(robot.land(args()).first()).isInstanceOf(Long.class);
+		assertThat(Reads.action(robot)).isEqualTo(Map.of("event", "land", "ok", true));
 		assertThat(robot.busy()).isFalse();
 	}
 
@@ -388,20 +389,20 @@ class RoboticsDeviceTest {
 		RoboticsDevice robot = with(body);
 		assertThat(robot.refusal("scan")).isEqualTo(RoboticsDevice.HELD);
 		assertThat(robot.refusal("walk")).isNull();
-		assertThat(robot.walk(args(2L)).first()).isEqualTo(true);
+		assertThat(robot.walk(args(2L)).first()).isInstanceOf(Long.class);
 		assertThat(body.asked).as("it waits: nothing moves").isEmpty();
 		assertThat(robot.refusal("turn")).as("one at a time").isEqualTo(Buffered.BUSY);
-		assertThat(robot.pull(args()).first()).as("nothing said").isNull();
+		assertThat(Reads.any(robot)).as("nothing said").isNull();
 		body.frozen = false;
 		robot.thawed();
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
+		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "held", "id", ""));
 		assertThat(body.asked).as("let go, it walks").containsExactly("walk");
 		robot.arrived();
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "walk", "ok", true));
+		assertThat(Reads.action(robot)).isEqualTo(Map.of("event", "walk", "ok", true));
 		body.frozen = true;
 		robot.walk(args(1L));
 		robot.stop(args());
-		assertThat(withoutCall(robot.pull(args()).first())).as("a stop ends one waiting").isEqualTo(Map.of("event", "walk", "ok", false, "why", "stopped"));
+		assertThat(withoutCall(Reads.action(robot))).as("a stop ends one waiting").isEqualTo(Map.of("event", "walk", "ok", false, "why", "stopped"));
 		body.frozen = false;
 		body.asked.clear();
 		robot.thawed();
@@ -414,8 +415,8 @@ class RoboticsDeviceTest {
 		Drifting body = new Drifting();
 		RoboticsDevice robot = with(body);
 		robot.drifted(Map.of("forward", 1.5, "right", 0L, "up", 0L));
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "shove", "drift", Map.of("forward", 1.5, "right", 0L, "up", 0L)));
-		assertThat(robot.pull(args()).first()).as("nothing more").isNull();
+		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "shove", "drift", Map.of("forward", 1.5, "right", 0L, "up", 0L)));
+		assertThat(Reads.any(robot)).as("nothing more").isNull();
 		assertThat(body.asked).as("no way back").isEmpty();
 		assertThat(robot.busy()).isFalse();
 	}
@@ -436,8 +437,8 @@ class RoboticsDeviceTest {
 		assertThat(robot.refusal("walk")).as("a move: from its spot, as ever").isNull();
 		assertThat(robot.refusal("land")).as("a landing is a move").isNull();
 		robot.called("turn", List.of("left"));
-		assertThat(robot.turn(args("left")).first()).isEqualTo(true);
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "turn", "ok", false, "why", "drifted",
+		assertThat(robot.turn(args("left")).first()).isInstanceOf(Long.class);
+		assertThat(Reads.action(robot)).isEqualTo(Map.of("event", "turn", "ok", false, "why", "drifted",
 			"drift", Map.of("forward", 0.6, "right", 0L, "up", 0L), "call", Map.of("args", List.of("left"), "progress", 0L)));
 		assertThat(body.asked).as("it didn't turn").isEmpty();
 		assertThat(robot.busy()).isFalse();
@@ -453,7 +454,7 @@ class RoboticsDeviceTest {
 		RoboticsDevice robot = with(body);
 		robot.stop(args());
 		assertThat(body.asked).as("nothing running: still where it is").containsExactly("stop", "replan here");
-		assertThat(robot.pull(args()).first()).as("and no event").isNull();
+		assertThat(Reads.any(robot)).as("and no event").isNull();
 		body.asked.clear();
 		body.falling = true;
 		robot.stop(args());
@@ -468,7 +469,7 @@ class RoboticsDeviceTest {
 		robot.called("walk", java.util.Arrays.asList(20L, null));
 		robot.walk(args(20L));
 		robot.stop(args());
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "walk", "ok", false, "why", "stopped",
+		assertThat(Reads.action(robot)).isEqualTo(Map.of("event", "walk", "ok", false, "why", "stopped",
 			"call", Map.of("args", List.of(20L), "progress", 0L)));
 	}
 
@@ -487,7 +488,7 @@ class RoboticsDeviceTest {
 		loaded.restore(Map.of("active", "walk"));
 		loaded.accepting(false); // (a fresh boot's reset)
 		loaded.accepting(true);
-		assertThat(loaded.pull(args()).first()).as("no old end at a fresh boot").isNull();
+		assertThat(Reads.any(loaded)).as("no old end at a fresh boot").isNull();
 		RoboticsDevice resumed = new RoboticsDevice();
 		resumed.moveWith(new Drifting());
 		resumed.restore(Map.of("active", "walk"));
@@ -503,7 +504,7 @@ class RoboticsDeviceTest {
 		robot.walk(args(5L));
 		robot.stop(args());
 		assertThat(body.asked).containsExactly("walk", "stop", "replan here", "replan here"); // (its end's, and the stop's own: always)
-		assertThat(withoutCall(robot.pull(args()).first())).isEqualTo(Map.of("event", "walk", "ok", false, "why", "stopped"));
+		assertThat(withoutCall(Reads.action(robot))).isEqualTo(Map.of("event", "walk", "ok", false, "why", "stopped"));
 	}
 
 	/**
@@ -515,9 +516,9 @@ class RoboticsDeviceTest {
 		Drifting body = new Drifting();
 		RoboticsDevice robot = with(body);
 		robot.fallEnds(Map.of("forward", 0L, "right", 0L, "up", -1L), "minecraft:stone");
-		assertThat(robot.pull(args()).first()).as("no landing for a fall whose start wasn't said").isNull();
+		assertThat(Reads.any(robot)).as("no landing for a fall whose start wasn't said").isNull();
 		robot.fallBegins(Map.of("forward", 0L, "right", 0L, "up", 0L), "minecraft:air");
-		assertThat(robot.pull(args()).first()).isEqualTo(Map.of("event", "notice", "why", "fall",
+		assertThat(Reads.event(robot)).isEqualTo(Map.of("event", "notice", "why", "fall",
 			"drift", Map.of("forward", 0L, "right", 0L, "up", 0L), "below", "minecraft:air"));
 		body.falling = true;
 		assertThat(robot.refusal("walk")).isEqualTo(Buffered.BUSY);
@@ -526,8 +527,52 @@ class RoboticsDeviceTest {
 		assertThat(robot.state()).isEqualTo(RoboticsDevice.FALLING);
 		body.falling = false;
 		robot.fallEnds(Map.of("forward", 0L, "right", 0L, "up", -5L), "minecraft:stone");
-		assertThat(robot.pull(args()).first()).as("landed: its drift the drop").isEqualTo(Map.of("event", "notice", "why", "fall",
+		assertThat(Reads.event(robot)).as("landed: its drift the drop").isEqualTo(Map.of("event", "notice", "why", "fall",
 			"drift", Map.of("forward", 0L, "right", 0L, "up", -5L), "below", "minecraft:stone"));
+	}
+
+	/**
+	 * A program that starts while its robot falls hears the fall then, and its landing: a command is
+	 * refused busy till it lands, and that news is what ends the wait. A load mid-fall says no start again.
+	 */
+	@Test
+	void aProgramStartingMidFallHearsItAndItsLanding() {
+		Drifting body = new Drifting();
+		RoboticsDevice robot = new RoboticsDevice();
+		robot.moveWith(body);
+		body.falling = true;
+		Map<String, Object> drift = Map.of("forward", 0L, "right", 0L, "up", 0L);
+		robot.fallBegins(drift, "minecraft:air"); // (no program yet)
+		assertThat(robot.fallSaid()).isFalse();
+		robot.accepting(false);
+		robot.accepting(true);
+		robot.fallBegins(drift, "minecraft:air"); // (its body's next tick)
+		assertThat(robot.fallSaid()).isTrue();
+		assertThat((Map<?, ?>) Reads.event(robot)).extracting("why").isEqualTo("fall");
+		robot.fallBegins(drift, "minecraft:air");
+		assertThat(Reads.event(robot)).as("said once").isNull();
+		RoboticsDevice loaded = new RoboticsDevice();
+		loaded.moveWith(new Drifting());
+		loaded.restore(robot.saved());
+		loaded.accepting(true);
+		assertThat(loaded.fallSaid()).isTrue();
+		loaded.fallEnds(drift, "minecraft:stone");
+		assertThat((Map<?, ?>) Reads.event(loaded)).extracting("below").isEqualTo("minecraft:stone");
+	}
+
+	/** Its robot unloading stops nothing: what's saved is a command under way, before and after its program goes on. */
+	@Test
+	void anUnloadKeepsTheCommandUnderWay() {
+		Drifting body = new Drifting();
+		RoboticsDevice robot = with(body);
+		robot.walk(args(5L));
+		robot.suspend();
+		assertThat(body.asked).as("nothing stopped it").containsExactly("walk");
+		assertThat(robot.saved()).containsEntry("active", "walk");
+		RoboticsDevice loaded = new RoboticsDevice();
+		loaded.moveWith(new Drifting());
+		loaded.restore(robot.saved());
+		assertThat(loaded.saved()).as("saved again before its program goes on").containsEntry("active", "walk");
 	}
 
 	/**
@@ -598,7 +643,7 @@ class RoboticsDeviceTest {
 		Drifting body = new Drifting();
 		RoboticsDevice robot = with(body);
 		CraftingCard card = cardIn(robot);
-		assertThat(card.craft(args(1L)).first()).isEqualTo(true);
+		assertThat(card.craft(args(1L)).first()).isInstanceOf(Long.class);
 		body.frozen = true;
 		for (int tick = 0; tick < CraftingCard.CRAFT_TICKS; tick++) {
 			card.tick();

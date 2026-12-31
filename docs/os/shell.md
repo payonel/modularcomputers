@@ -37,7 +37,6 @@ sata:0 storage id:9a02...
 sata:1 storage id:5c71...
 id:41be... terminal id:41be...
 # methods storage
-changes(): the oldest change on it not yet taken, ...
 getCapacity(): how many bytes it holds
 ...
 # call sata:1 getCapacity
@@ -61,7 +60,9 @@ init.lua
 | `devices` | each device on the bus: its address, type and id | `board.list()` |
 | `methods <device>` | every method of a device, with what it does | `board.methods`, `board.doc` |
 | `call <device> <method> [args]` | calls a method, and shows what it answered | `board.invoke` |
-| `wait [seconds]` | waits for any device's interrupt, and shows which | `board.waitForInterrupt` |
+| `queues <device>` | a device's [queues](/concepts/queues/), and how full each is | `board.queues` |
+| `read <device> <queue>` | takes the next item of a queue | `board.read` |
+| `wait [seconds]` | waits until a device has something to read, and shows which, and its queues | `board.waitForInterrupt` |
 | `ls [dir]` | the files in a folder of the boot disk | the disk's `list` |
 | `cat <file>` | shows a file | the disk's `open`, then the file's `read` and `close` |
 | `save <file> <text>` | writes the text (the rest of the line) to a file | the disk's `open`, the file's `write`, `close` |

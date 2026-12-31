@@ -4,7 +4,8 @@
 -- A sticky robotic piston holds the door's block: extend pushes it out into the doorway (closed),
 -- retract pulls it back (open). The lever's signal comes in on a redstone card (/dev/redstone0, a
 -- line a face: "face level powered"), and sys.poll waits for its change (PRI). The piston's
--- file, /dev/actuator0, reads as its moves' ends; its ioctls are its methods, extend and retract,
+-- file, /dev/actuator0, is open only to write, as this program doesn't read how its moves went; its
+-- ioctls are its methods, extend and retract,
 -- by the face to move (each waits for the one before: the piston does one move at a time).
 -- "front" is the face away from its cable, so the program works however the piston is turned.
 local sys = require("sys")
@@ -13,7 +14,8 @@ local LEVER = "west"   -- the face the lever's signal comes in on
 local FACE = "front"   -- the piston's face that holds the door's block
 
 local redstone = assert(io.open("/dev/redstone0"))
-local piston = assert(sys.open("/dev/actuator0"))
+local piston = assert(sys.open("/dev/actuator0", "w"))
+assert(sys.ioctl(sys.fileno(redstone), "listen", "events")) -- (what the world changes; not the results of sets, which it doesn't read)
 local watch = {[sys.fileno(redstone)] = {PRI = true}}
 
 local function lever()

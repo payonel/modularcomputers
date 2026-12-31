@@ -106,8 +106,9 @@ reaches the next slice. The server logs a computer that took long to save, namin
 - The kernel's state: the processes, the files they have open, the contents of `/tmp` and `/run`
   (they live in the computer's memory, see [Filesystem](/mcos/filesystem/)), and the screen.
 - An open file of the computer, with what was written to it so far.
-- What its devices were holding for it: keys typed, sensor events, frames. A key typed just before
-  a save arrives after the restore.
+- What its devices' [queues](/concepts/queues/) held for it: keys typed, sensor events, frames, results. A
+  key typed just before a save arrives after the restore, and an action under way goes on. (Not a
+  download: an [internet request](/devices/internet-card/) ends as a lost connection.)
 - A wait: the program finishes the wait it was saved in. A wait with a time limit ends when it
   would have, on the computer's own clock, which stands still while the computer is unloaded.
 

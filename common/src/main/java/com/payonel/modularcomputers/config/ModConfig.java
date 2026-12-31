@@ -224,13 +224,12 @@ public final class ModConfig {
 			# device: every device on a bus.
 			""", List.of(
 			new Block("""
-				# How deep a device's rings are: the events it keeps for its computer's program. Its news (a
-				# sensor's sightings, a card's changes, its logs' lines) keeps the newest that many: when more come,
-				# the oldest go, and the next says how many were lost. Its commands' ends (how each went) are never
-				# dropped: with that many unread, it takes no more commands till the program reads some. A network
-				# card's frames wait as many. device.ring_depth.all is every device's; a type sets its own with
-				# device.ring_depth.<type> (device.ring_depth.robotics, .redstone, .motion, .network...), which
-				# isn't set unless you add it. Each a whole count, 1 or more.
+				# How many items each of a device's queues holds for its computer's program. A lossy queue (a sensor's
+				# sightings, a card's changes, a log) then drops its oldest as more come, and the next one read says
+				# how many went. A lossless one (how each action a program gave went, a network card's frames) is
+				# never dropped from: full, it refuses more until the program reads some. device.ring_depth.all is
+				# every device's; a type sets its own with device.ring_depth.<type> (device.ring_depth.robotics,
+				# .redstone, .motion, .network...), which isn't set unless you add it. Each a whole count, 1 or more.
 				""", List.of(RING_DEPTH)),
 			new Block("""
 				# A motion sensor: how often it looks for creatures that moved, in ticks (a tick is a twentieth of a

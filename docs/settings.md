@@ -119,7 +119,7 @@ What devices' actions cost, in running CPU ticks.
 
 | Setting | Default | What it does | Values |
 |---|---|---|---|
-| `device.ring_depth.all` | `512` | Every device's [ring depth](/concepts/interrupts/#no-end-is-ever-lost): how many of its news events it keeps (the oldest go when more come), and how many of its commands' ends wait unread before it refuses its next command. A network card's frames wait as many. | a whole number, 1 or more |
+| `device.ring_depth.all` | `512` | How many items each of a device's [queues](/concepts/queues/) holds, its `capacity`. A lossy queue (what the world does, a log) then drops its oldest as more come; a lossless one (the results of a program's actions, a network card's frames) then refuses more until a program reads some. | a whole number, 1 or more |
 | `device.ring_depth.<type>` | not set | One type's own ring depth, in place of `device.ring_depth.all` (see below). | a whole number, 1 or more |
 | `device.motion_sensor.interval` | `5` | How often a [motion sensor](/devices/motion-sensor/) looks for creatures that moved, in ticks (a tick is a twentieth of a second). | a whole number, 1 or more |
 | `device.motion_sensor.threshold` | `0.1` | How far a creature must have moved since a motion sensor's last look to be an event, in blocks along any one way (north and south, east and west, up and down). A creature it didn't see at its last look is always one. | a number, 0 or more; 0 makes every creature it sees at each look an event, moved or not |

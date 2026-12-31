@@ -116,7 +116,7 @@ Drops what is queued, at once (OSS's `SNDCTL_DSP_RESET`).
 
 ## Events
 
-None to pull. The interrupt line is the event: it is up while a write was refused and the buffer is
+It has no [queues](/concepts/queues/). Its interrupt says it: it is up while a write was refused and the buffer is
 at least half empty, and while a `sync` waits and the queue has played out. Each `write` and
 `sync` starts its wait afresh.
 

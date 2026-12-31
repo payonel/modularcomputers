@@ -16,7 +16,8 @@ over cables. It has the same methods, plus a signal strength.
 | Type | `network` |
 | Address | An expansion slot path such as `exp:0` |
 | Tiers | 1 (reaches 16 blocks), 2 (reaches 400 blocks) |
-| Interrupt | Raised while frames wait; also a wake line |
+| Queues | `data` (frames that came; lossless), `events` (its traffic, a log; lossy) |
+| Wake | A frame can turn its computer on ([Wake-on-LAN](/devices/network-card/#frames-that-come)) |
 | Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); a send costs more the farther the signal reaches (see [Settings](/settings/#power-cost)) |
 | Frame size | At most 8192 bytes |
 | Info | `kind` (`tier1_wlan` or `tier2_wlan`), `wireless` (true) |
@@ -39,7 +40,7 @@ up to the tier's:
 A card is heard where its block is. A card that has stopped
 (its chunk unloaded, its block broken, the card taken out) is not on the network.
 
-Everything else (addresses, `send`, `broadcast`, `receive`, the `limit` and `unreachable`
+Everything else (addresses, `send`, `broadcast`, its queues, the `limit` and `unreachable`
 failures, nothing being dropped, the traffic log, and wake-on-LAN) works as it does for a wired card;
 read [Network Card](/devices/network-card/) for it.
 
@@ -56,7 +57,7 @@ out broadcast - 9 2 took it
 ```
 
 Reading gives the next line and waits for one; opening it for writing fails with `EACCES`; `poll`
-gives `IN` while a line waits and `PRI` while the card has news. Its methods are the file's ioctls,
+gives `IN` and `PRI` while a line waits. Its methods are the file's ioctls,
 in any open mode:
 
 ```lua
@@ -68,8 +69,8 @@ print(sys.ioctl(card, "getStrength"))
 
 ## Methods
 
-The methods of a [network card](/devices/network-card/): `address`, `send`, `broadcast`, `receive`,
-`pull`, `getWake` and `setWake`. And these two.
+The methods of a [network card](/devices/network-card/): `address`, `send`, `broadcast`,
+`getWake` and `setWake`. And these two.
 
 ### getStrength() → blocks
 
@@ -81,10 +82,11 @@ Sets how far the signal reaches, from 0 up to the tier's range (16 or 400). A nu
 is clamped to it, so asking for a huge one gives the tier's most. It must be an integer. Gives what
 it is set to. The setting is kept with the card across saves.
 
-## Events
+## Its queues
 
-A frame that arrives is an event, taken with `receive`: `{from, data, distance, broadcast}`, and
-each frame in or out is a line of its traffic log. See [Network Card](/devices/network-card/).
+A frame that arrives waits in the card's `data` queue: `{from, data, distance, broadcast}`, and
+each frame in or out is an entry in its traffic log, `events`. See
+[Network Card](/devices/network-card/#frames-that-come).
 
 ## Examples
 

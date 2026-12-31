@@ -34,12 +34,14 @@ print(ticker:join())                     -- true   done
   method leaves the others running.
 - **They share** the process's globals, its open files (stdin, stdout, a device's file), its directory,
   environment and signal handlers.
-- **Devices are files, so nothing is copied to each thread.** Each file open on a device gets every
-  event (two programs, or two threads that each opened it, both see them all); within one file,
-  whoever reads first takes an event, as any reader of a file does. Threads sharing one open file
-  share its events, one each: give a device's file to one thread, or open it in each.
-- **A device that does one thing at a time** (a robot, a field card: [one command at a
-  time](/concepts/interrupts/#one-command-at-a-time)) makes a thread giving it a command wait until
+- **Devices are files, so nothing is copied to each thread.** Each file open on a device gets everything
+  (two programs, or two threads that each opened it, both see it all); within one file,
+  whoever reads first takes an item, as any reader of a file does. Threads sharing one open file
+  share its items, one each: give a device's file to one thread, or open it in each.
+- **A thread that opens a device reads it**, or `listen`s only to `events`: a file whose results nobody reads
+  holds the device up for every thread ([Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)).
+- **A device that does one thing at a time** (a robot, a field card: [one action at a
+  time](/concepts/interrupts/#one-action-at-a-time)) makes a thread giving it an action wait until
   it's free, that thread only: so one thread can drive a robot through a series of moves while
   another goes on with its work.
 - **The process ends when its main thread does**, its other threads with it, wherever they are (as
@@ -49,16 +51,16 @@ print(ticker:join())                     -- true   done
   thread waits until it returns; the others go on.
 - **A thread's error** ends that thread only: it's said on the process's stderr, and its `join` gives
   `false` and the error.
-- **Threads waiting for one device have no order.** While a device that does [one command at a
-  time](/concepts/interrupts/#one-command-at-a-time) is busy, every thread giving it a command waits,
+- **Threads waiting for one device have no order.** While a device that does [one action at a
+  time](/concepts/interrupts/#one-action-at-a-time) is busy, every thread giving it an action waits,
   and which goes next isn't promised, nor that they share it evenly. The same goes for two programs.
-  Give a device's commands from one thread when their order matters.
+  Give a device's actions from one thread when their order matters.
 - **Shared tables need a mutex** when more than one thread changes them: a thread can be stopped between
   any two instructions.
 
 ## A robot's moves in a thread
 
-The walker takes the robot round a square, each move waiting for the one before and for its end,
+The walker takes the robot round a square, each move waiting for its result before the next,
 while the main thread goes on, saying each second how far the walk has got:
 
 ```lua

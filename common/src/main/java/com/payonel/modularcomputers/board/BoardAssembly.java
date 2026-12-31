@@ -94,6 +94,7 @@ public final class BoardAssembly {
 		Codec.LONG.fieldOf("last_seen").forGetter(BusOrder.Entry::lastSeen)
 	).apply(instance, BusOrder.Entry::new));
 	private static final String BUS_DISCONNECTED = "bus_disconnected";
+	private static final String BUS_NEWS = "bus_news";
 	private static final String CABLED = "cabled";
 	private static final String POWER_BUFFER = "power_buffer";
 	/** A test's bus capacity in place of the CPU's, saved so clients see it too. */
@@ -269,6 +270,7 @@ public final class BoardAssembly {
 		display = newDisplay(screen);
 		machine.board().setChassis(new BoardChassis());
 		machine.describedBy(host::describe);
+		bus.onChange(host::markChanged); // (its news, saved with the computer)
 		machine.wakeWith(this::pressPower); // a network card's wake presses its power button: it clicks and lights
 		// Restore on AC power loss: its EEPROM's setting, read from the chip in its slot when power comes back.
 		machine.restoreOnPowerLossWith(() -> ModItems.isEeprom(parts.getItem(CaseMenu.EEPROM_SLOT))
@@ -1101,6 +1103,7 @@ public final class BoardAssembly {
 			for (Map.Entry<String, Device> device : soldered.entrySet()) {
 				DeviceSave.save(output, device.getKey(), device.getValue());
 			}
+			DeviceSave.save(output, BUS_NEWS, machine.board().bus().saved()); // (what came and went, untold yet, and what its program knows is there)
 		}
 		ScreenSave.save(output, DISPLAY, display);
 		ConsoleSplitter console = machine.board().virtualBus().console();
@@ -1140,6 +1143,7 @@ public final class BoardAssembly {
 		for (Map.Entry<String, Device> device : soldered.entrySet()) {
 			DeviceSave.load(input, device.getKey(), device.getValue());
 		}
+		DeviceSave.read(input, BUS_NEWS).ifPresent(tag -> machine.board().bus().restore(DeviceSave.values(tag)));
 		ConsoleSplitter console = machine.board().virtualBus().console();
 		ScreenSave.load(input, CONSOLE, console.screen(), console.decoder());
 		console.restored();

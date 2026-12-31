@@ -141,9 +141,13 @@ public final class ConsoleSplitter {
 		return bytes.isEmpty() ? Optional.empty() : Optional.of(bytes.toString());
 	}
 
-	/** Keys wait at a terminal in the group: the console's interrupt. */
-	public boolean interruptPending() {
-		return terminals().stream().anyMatch(Terminal::hasKeys);
+	/** What's typed at any terminal in the group: the console's one queue, its keys and its room its group's together. */
+	private final List<com.payonel.modularcomputers.bus.DeviceQueue> queues = List.of(new Terminal.Keys(
+		() -> terminals().stream().mapToLong(Terminal::inputWaiting).sum(),
+		() -> (long) terminals().size() * Terminal.INPUT_CAPACITY, this::takeInput));
+
+	public List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues;
 	}
 
 	/** Whether the device at {@code address} is in the group (terminals are, unless unbound). */
@@ -180,11 +184,6 @@ public final class ConsoleSplitter {
 	public Result write(Arguments args) {
 		write(args.checkString(0));
 		return Result.ok();
-	}
-
-	@Method(doc = "read([max]): the bytes waiting at the terminals in the console's group (at most max), merged, or nil")
-	public Result read(Arguments args) {
-		return Result.ok(takeInput(args.optInteger(0, Long.MAX_VALUE)).orElse(null));
 	}
 
 	@Method(doc = "getSize(): columns, rows (what every terminal in the console's group shows); then the largest it can be made, columns and rows")

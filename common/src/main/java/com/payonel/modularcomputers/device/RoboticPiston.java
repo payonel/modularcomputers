@@ -29,6 +29,7 @@ public final class RoboticPiston implements Device, Buffered {
 	public void frontFrom(java.util.function.Supplier<Face> front) {
 		this.front = front;
 	}
+
 	/** A vanilla piston's move, in ticks: an extend's or a retract's time. */
 	public static final int MOVE_TICKS = 2;
 	/** A push's time: out, and back (its block's arm time). */
@@ -36,18 +37,12 @@ public final class RoboticPiston implements Device, Buffered {
 	private final BusPower power = new BusPower(0);
 	private final InterruptLine line = new InterruptLine();
 	private boolean accepting;
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.ACTUATOR, line, () -> {
-	}, () -> accepting);
-
-	@Override
-	public boolean endsFull() {
-		return events.endsFull();
-	}
-
-	@Override
-	public int endsMax() {
-		return events.endsMax();
-	}
+	/** Its block, told when what it saves changes ({@link Device#onChange}). */
+	private Runnable changed = () -> {
+	};
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.ACTUATOR, line,
+		() -> this.changed.run(), () -> this.accepting)
+		.withActions("how each push, extend and retract went: {seq, event = its method, action = the number its call answered, ok, or why and its fields, and its call}");
 	/** The move running: its method, and the ticks till it's done (0: none). */
 	private String moving;
 	private int left;
@@ -102,12 +97,12 @@ public final class RoboticPiston implements Device, Buffered {
 	@Override
 	public void called(String method, java.util.List<Object> args) {
 		calledMethod = method;
-		calledArgs = EventQueue.given(args);
+		calledArgs = DeviceQueues.given(args);
 	}
 
 	/** A move's call that moved nothing: its arguments as given, progress 0. */
 	private java.util.Map<String, Object> call(String method) {
-		return EventQueue.call(method.equals(calledMethod) ? calledArgs : java.util.List.of(), 0L);
+		return DeviceQueues.call(method.equals(calledMethod) ? calledArgs : java.util.List.of(), 0L);
 	}
 
 	/** How its arms move, in the world (its block). */
@@ -121,17 +116,17 @@ public final class RoboticPiston implements Device, Buffered {
 		this.neighbor = neighbor;
 	}
 
-	@Method(doc = "push(face): pushes as a piston does on that face (north, south, east, west, up or down; or front, back, left, right: its front is opposite its cable), and the arm comes back on its own. A command: true at once (its event: push, once the arm is back; at once when its arm is out already, ok: nothing to do; or not ok, blocked: name, the first block down its line that won't move, \"\" when no one block is to blame, and face, the side), or false and why it can't start (bad_argument: no such face); on its cable port's side its end is blocked at once, by its cable (air when it's linked by Bluetooth)")
+	@Method(doc = "push(face): pushes as a piston does on that face (north, south, east, west, up or down; or front, back, left, right: its front is opposite its cable), and the arm comes back on its own. An action: its number at once (its result: push, once the arm is back; at once when its arm is out already, ok: nothing to do; or not ok, blocked: name, the first block down its line that won't move, \"\" when no one block is to blame, and face, the side), or false and why it can't start (bad_argument: no such face); on its cable port's side its end is blocked at once, by its cable (air when it's linked by Bluetooth)")
 	public Result push(Arguments args) {
 		return move(args, Motion.PUSH);
 	}
 
-	@Method(doc = "extend(face): pushes on that face and leaves the arm out until retract(face). A command: true at once (its event: extend, once it's out; at once when it's out already, ok and free; or not ok, blocked, as push's), or false and why it can't start (bad_argument: no such face); on its cable port's side, blocked, as push's")
+	@Method(doc = "extend(face): pushes on that face and leaves the arm out until retract(face). An action: its number at once (its result: extend, once it's out; at once when it's out already, ok and free; or not ok, blocked, as push's), or false and why it can't start (bad_argument: no such face); on its cable port's side, blocked, as push's")
 	public Result extend(Arguments args) {
 		return move(args, Motion.EXTEND);
 	}
 
-	@Method(doc = "retract(face): takes the arm on that face back in (a sticky piston pulls what's in front of it). A command: true at once (its event: retract, once it's in; at once when no arm is out there, ok: nothing to do), or false and why it can't start (bad_argument: no such face); on its cable port's side, blocked, as push's")
+	@Method(doc = "retract(face): takes the arm on that face back in (a sticky piston pulls what's in front of it). An action: its number at once (its result: retract, once it's in; at once when no arm is out there, ok: nothing to do), or false and why it can't start (bad_argument: no such face); on its cable port's side, blocked, as push's")
 	public Result retract(Arguments args) {
 		return move(args, Motion.RETRACT);
 	}
@@ -148,32 +143,39 @@ public final class RoboticPiston implements Device, Buffered {
 			power.charge(com.payonel.modularcomputers.config.ModConfig.costs().pistonPush()); // (moved or not)
 		}
 		String method = motion.name().toLowerCase(java.util.Locale.ROOT);
+		long number = queues.begin();
 		return switch (moved) {
 			case DONE -> {
 				moving = method;
 				left = motion == Motion.PUSH ? PUSH_TICKS : MOVE_TICKS;
-				yield Result.ok(true);
+				changed.run();
+				yield Result.ok(number);
 			}
 			case ALREADY -> {
-				events.ended(method, null); // (out already, or in: done as it starts)
-				yield Result.ok(true);
+				queues.ended(method, null); // (out already, or in: done as it starts)
+				yield Result.ok(number);
 			}
 			case CANNOT_PUSH -> {
 				// (its end at once, as every command's: blocked, the block, its face the world's way)
-				events.blocked(method, blocker.apply(face), face, call(method)); // (nothing moved: progress 0)
-				yield Result.ok(true);
+				queues.blocked(method, blocker.apply(face), face, call(method)); // (nothing moved: progress 0)
+				yield Result.ok(number);
 			}
 			case CABLE -> {
 				// (its cable port's side: no arm there, blocked by what's on it, its cable, or air with Bluetooth)
-				events.blocked(method, neighbor.apply(face), face, call(method));
-				yield Result.ok(true);
+				queues.blocked(method, neighbor.apply(face), face, call(method));
+				yield Result.ok(number);
 			}
 		};
 	}
 
 	@Override
 	public java.util.Set<String> free() {
-		return java.util.Set.of("pull");
+		return java.util.Set.of();
+	}
+
+	@Override
+	public java.util.Set<String> actions() {
+		return java.util.Set.of("push", "extend", "retract");
 	}
 
 	@Override
@@ -192,23 +194,13 @@ public final class RoboticPiston implements Device, Buffered {
 		if (moving != null && --left <= 0) {
 			String method = moving;
 			moving = null;
-			events.ended(method, null);
+			queues.ended(method, null);
 		}
 	}
 
-	@Method(doc = "pull(): its oldest event, a move's end ({event, ok}), or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
-	}
-
 	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -220,15 +212,32 @@ public final class RoboticPiston implements Device, Buffered {
 	public void accepting(boolean accepting) {
 		this.accepting = accepting;
 		if (!accepting) {
-			events.clear(); // (its program's gone: what it held for it goes, but a load's at its first reset; a move under way finishes in the world)
+			queues.clear(); // (its program's gone: what it held for it goes; a move under way finishes in the world)
 		}
+	}
+
+	@Override
+	public void onChange(Runnable changed) {
+		this.changed = changed;
+	}
+
+	/** What it holds stays, its program's ({@link com.payonel.modularcomputers.bus.Device#suspend}). */
+	@Override
+	public void suspend() {
+		accepting = false;
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
 	}
 
 	/** Its events waiting and the move under way (a save isn't a power cut: it ends after the load, its program hearing). */
 	@Override
 	public java.util.Map<String, Object> saved() {
 		java.util.Map<String, Object> saved = new java.util.LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
 		if (moving != null) {
 			saved.put("moving", moving);
 			saved.put("left", (long) left);
@@ -238,7 +247,7 @@ public final class RoboticPiston implements Device, Buffered {
 
 	@Override
 	public void restore(java.util.Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
 		moving = saved.get("moving") instanceof String was ? was : null;
 		left = saved.get("left") instanceof Long ticks ? (int) (long) ticks : 0;
 	}

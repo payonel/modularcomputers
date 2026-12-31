@@ -29,12 +29,12 @@ class FieldDictionaryTest {
 	/** Where the mod's sources are, from the repository's root. */
 	private static final String SOURCES = "common/src/main/java/com/payonel/modularcomputers";
 	/** The packages whose maps are answers and events. */
-	private static final List<String> PACKAGES = List.of("device", "entity", "machine", "internet", "block/CardWorld.java");
+	private static final List<String> PACKAGES = List.of("device", "entity", "machine", "internet", "block/CardWorld.java", "bus/Bus.java");
 	/** The builder: its own literals are what it builds from its callers' words (checked at the callers). */
-	private static final String BUILDER = "EventQueue.java";
+	private static final String BUILDER = "DeviceQueues.java";
 	/** Maps that are no answer: what a device saves of itself, a header table, a block's properties by the game's names. */
 	private static final Set<String> NOT_ANSWERS = Set.of("saved", "tag", "out", "output", "headers", "properties");
-	/** The EventQueue builders that take an event's name first. */
+	/** The DeviceQueues builders that take an event's name first. */
 	private static final String BUILDERS = "ended|stopped|blocked|drifted|fault|refused|interrupted|lost|unbreakable|missingInputs|noSpace|done|failed|stoppedEnd";
 	/**
 	 * Words carried in a variable, by file and variable, each with where it comes from: the scan sees
@@ -42,7 +42,7 @@ class FieldDictionaryTest {
 	 */
 	private static final Map<String, String> CARRIERS = Map.of(
 		"RoboticPiston.java method", "the running command's name: the method the board recorded as it started (push, extend, retract)",
-		"InternetCard.java entry.remove(\"event\")", "the end EventQueue built from REQUEST, moved to the entry's front");
+		"InternetCard.java entry.remove(\"event\")", "the end DeviceQueues built from REQUEST, moved to the entry's front");
 
 	private static Path root() {
 		Path dir = Path.of("").toAbsolutePath();
@@ -120,10 +120,10 @@ class FieldDictionaryTest {
 		return files;
 	}
 
-	/** A source's text without the bodies of its saved() methods (what it saves of itself is no answer). */
+	/** A source's text without the bodies of its saved() and save() methods (what it saves of itself is no answer). */
 	private static String withoutSaves(String source) {
 		StringBuilder kept = new StringBuilder();
-		Matcher saved = Pattern.compile("Map<String, Object> saved\\(\\)\\s*\\{").matcher(source);
+		Matcher saved = Pattern.compile("(?:Map<String, Object> saved\\(\\)|void save\\(Map<String, Object> saved[^)]*\\))\\s*\\{").matcher(source);
 		int from = 0;
 		while (saved.find(from)) {
 			kept.append(source, from, saved.start());
@@ -180,7 +180,7 @@ class FieldDictionaryTest {
 		while (put.find()) {
 			sites.add(put.group(1));
 		}
-		Matcher builder = Pattern.compile("\\b(?:events|log|traffic|EventQueue)\\.(?:" + BUILDERS + ")\\(\\s*([^,)]+)").matcher(source);
+		Matcher builder = Pattern.compile("\\b(?:queues|DeviceQueues)\\.(?:" + BUILDERS + ")\\(\\s*([^,)]+)").matcher(source);
 		while (builder.find()) {
 			sites.add(builder.group(1));
 		}

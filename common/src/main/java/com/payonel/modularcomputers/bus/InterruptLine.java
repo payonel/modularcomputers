@@ -9,7 +9,7 @@ import java.util.Set;
  * A device's interrupt line, wired to the computers that have it on their bus. Raising it wakes
  * a computer waiting for an interrupt right away, as a real interrupt pulls a CPU out of
  * {@code HLT}, instead of at its next tick. The interrupt itself stays level-triggered: it's
- * pending while the device has data ({@link Device#interruptPending()}); the line only says
+ * on while a queue of the device's has something unread ({@link Device#queues()}); the line only says
  * "look now".
  */
 public final class InterruptLine {

@@ -6,7 +6,7 @@ order: 0
 
 A device is anything on a computer's [bus](/concepts/bus/): a terminal, a disk, a card, a sensor, a
 piston. This section is the programming reference for every one: what it is called, which methods
-it has, which events it raises, and what its file in `/dev` does. For how a device is built,
+it has, what its queues hold, and what its file in `/dev` does. For how a device is built,
 crafted or placed, see the [Hardware](/hardware/) section.
 
 ## What every device has
@@ -90,24 +90,26 @@ kernel itself, can use a global `board`. It is the motherboard's API:
 | `board.info(address)` | a table about one device: `address`, `id`, `type`, `label` (`""` when it has none; `id` too, for a virtual device such as `console`) and what its kind adds; nil if there is no such device |
 | `board.methods(address)` | the names of the device's methods, in name order |
 | `board.doc(address, method)` | one line saying what a method does |
-| `board.invoke(address, method, ...)` | calls a method: `true` and its results, or `false` and its failure, `{why, ...}` (a busy device's refusal: `{why = "busy", id}`, the device whose news ends the wait) |
-| `board.waitForInterrupt(seconds, sources...)` | waits until a source has an interrupt pending, or the time passes; gives the sources that do |
+| `board.invoke(address, method, ...)` | calls a method: `true` and its results, or `false` and its failure, `{why, ...}` (a busy device's refusal: `{why = "busy", id, queue}`, the queue whose news ends the wait) |
+| `board.queues(id)` | its [queues](/concepts/queues/) by name: `{lossless, capacity, used, prefetched, doc}` each; nil if there is no such device |
+| `board.read(id, queue[, n])` | the next item of a queue, taken: `true, item`; `true, nil` when nothing's there; or `false` and its failure |
+| `board.waitForInterrupt(seconds, ...)` | waits until one of the ids, or tables of an id and its queues, has something to read, or the time passes; gives a table by id of the queues that do ([Queues](/concepts/queues/#waiting-for-one)) |
 | `board.setLabel(address, label)` | gives a device a label (see below) |
 
 The **address** is any of the device's names: its slot path, its `id:<uuid>`, or `console`, a virtual
 device that writes to and reads from every terminal.
 
-**A call never waits**: a method answers at once with what the device has now (a terminal's `read`
-with no keys gives `nil`), and a slow action answers when it has started, its outcome coming later
-as an event. To wait for a device, use `board.waitForInterrupt`, then call it. See
+**A call never waits**: a method answers at once with what the device has now, a read of a queue with
+what's in it (`nil`: nothing), and a slow action answers when it has started, with its number, its result
+coming later in the device's `actions` queue. To wait for a device, use `board.waitForInterrupt`, then
+read. See [Queues](/concepts/queues/) and
 [Interrupts](/concepts/interrupts/#device-calls-never-wait). A device that acts over time (a robot, a
-crafting card, a field card, a redstone card, a robotic piston) runs [one command at a
-time](/concepts/interrupts/#one-command-at-a-time): given one while another runs, it answers
-`false, {why = "busy", id}`, the id of the device whose news ends the wait (its own, or another's); that
-device's event says when to give it again. Each command ends in an event, and a device never drops
-one: given a command while its ring of unread ends is full, it answers
-`false, {why = "limit", of = "events", max}` until its program reads some
-([No end is ever lost](/concepts/interrupts/#no-end-is-ever-lost)).
+crafting card, a field card, a redstone card, a robotic piston) runs [one action at a
+time](/concepts/interrupts/#one-action-at-a-time): given one while another runs, it answers
+`false, {why = "busy", id, queue}`, the queue whose news ends the wait (its own, or another device's). A
+device never drops a result: given an action with that queue full, it answers
+`false, {why = "limit", of = "actions", max}` until its program reads some
+([No result is ever lost](/concepts/interrupts/#no-result-is-ever-lost)).
 
 A call never stops the machine. If a device is gone, or an argument is wrong, `board.invoke`
 returns `false` and its failure: a table, its `why` a word and its fields, the same for every
@@ -115,11 +117,11 @@ failure with that why (`{why = "fault", condition = "missing", part = "legs", me
 
 | why | fields | means |
 |---|---|---|
-| `busy`, `held` | `id` | wait: the device named has news when it's free (mcos waits for you) |
+| `busy`, `held` | `id`, `queue` | wait: that device's queue has news when it's free (mcos waits for you) |
 | `bad_argument` | `argument` (its position, from 1), `value` (as given), `expected` (a word: `string`, `integer`, `face`, `count`...) | it can't use an argument |
-| `not_found` | `kind` (`device`, `method`, `entity`, `file`, `container`, `slot`, `block`, `boot_entry`, `offset`...), `value` (what was named) | what it names isn't there |
+| `not_found` | `kind` (`device`, `method`, `entity`, `file`, `container`, `slot`, `block`, `queue`, `boot_entry`, `offset`...), `value` (what was named) | what it names isn't there |
 | `bad_state` | `of` (`path`, `handle`, `hold`, `slot`, `entity`), `value` (which: as named, `""` none), `expected` (the state it needs: `absent`, `empty`, `file`, `open`, `free`...) | the call is fine, but what it acts on isn't in the state it needs |
-| `limit` | `of` (`events`, `frames`, `data`, `reach`, `disk`...), `max` | over a limit |
+| `limit` | `of` (`actions`, `data`, `reach`, `disk`...), `max` | over a limit (`of` a lossless queue's name: it's full) |
 | `denied` | `reason`, `value` (what was refused) | not allowed |
 | `fault` | `condition`, `part`, `message` | something wrong with the machine itself, not with how it was asked: a part it needs `missing` (`legs`, `thrusters`, `power`, `robotics`, `body`, `position`, `projector`, `destination`, `source`), an `io_error` (its storage failed), or an `internal_error` (the mod failed: `part` the device's type, or `board`) |
 | `drifted` | `drift` | a robot off its spot |
@@ -155,9 +157,9 @@ with relative names works however the block is turned. Devices answer with world
 
 ## Interrupts
 
-A device with news raises an interrupt line, which wakes a computer waiting for it. Interrupts are
-level-triggered: the line stays up while the device has something waiting, and drops when a program
-has read it all. The data stays in the device until you take it. See
+A device with something in its [queues](/concepts/queues/) raises an interrupt, which wakes a computer waiting for it. Interrupts are
+level-triggered: it stays on while a queue has something unread, and goes off when a program
+has read it all. See
 [Interrupts](/concepts/interrupts/).
 
 A device takes data only while a program is running on the computer that holds it. Keys typed at a

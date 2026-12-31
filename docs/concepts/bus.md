@@ -67,6 +67,7 @@ What they can share is the network: see [Network card](/devices/network-card/) a
 ## Hot-plug
 
 External devices come and go while a computer runs. A device that isn't there isn't on the bus, and
-calls to it fail at once instead of stopping the machine. The bus raises its own
-[interrupt](/concepts/interrupts/) when it changes, and mcos reads it again and mounts or unmounts
+calls to it fail at once instead of stopping the machine; a wait for it ends, saying it's missing. The bus
+has a [queue](/concepts/queues/) of its own, `board.read("bus", "events")`, with each device that `joined`
+or `left`, and mcos reads it and mounts or unmounts
 disks as they come and go (see [Filesystem](/mcos/filesystem/)).

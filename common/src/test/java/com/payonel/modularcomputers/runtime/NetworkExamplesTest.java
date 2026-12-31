@@ -126,7 +126,7 @@ class NetworkExamplesTest extends McosHarness {
 	private static List<Map<String, Object>> frames(NetworkCard card) {
 		List<Map<String, Object>> frames = new java.util.ArrayList<>();
 		Object frame;
-		while ((frame = card.receive(args()).first()) != null) {
+		while ((frame = com.payonel.modularcomputers.machine.Reads.raw(card, "data")) != null) {
 			frames.add((Map<String, Object>) frame);
 		}
 		return frames;
@@ -227,7 +227,7 @@ class NetworkExamplesTest extends McosHarness {
 		boot();
 		file("beacon.lua", example("wlan-beacon"));
 		type("lua /beacon.lua 20 2> /dev/null &\r");
-		settle(near::interruptPending); // (a beacon came)
+		settle(() -> com.payonel.modularcomputers.machine.Reads.waiting(near)); // (a beacon came)
 		assertThat(card.range()).isEqualTo(20);
 		assertThat(frames(far)).as("40 blocks away: out of reach").isEmpty();
 		Map<String, Object> beacon = frames(near).get(0);
@@ -279,13 +279,13 @@ class NetworkExamplesTest extends McosHarness {
 			file("r.lua", """
 				local sys = require("sys")
 				local card = assert(sys.open("/dev/internet0"))
-				local handle = assert(sys.ioctl(card, "request", "%s/abcdefghijklmnopqrstuvwxyz0123"))
-				sys.sleep(1) -- (its queue fills: every piece it holds waits)
+				local page = assert(sys.ioctl(card, "request", "%s/abcdefghijklmnopqrstuvwxyz0123"))
+				sys.sleep(1) -- (its body fills: every piece it holds waits)
 				local out = io.open("/got", "w")
 				while true do
-				  local piece = sys.ioctl(card, "read", handle, 700) -- (a piece is 4096: each split)
+				  local piece = assert(sys.ioctl(page, "read", "body", 700)) -- (a piece is 4096: each split)
 				  if piece == "" then break end
-				  if piece then out:write(piece) else sys.poll({[card] = {PRI = true}}) end
+				  out:write(piece)
 				end
 				out:close()
 				""".formatted(url));

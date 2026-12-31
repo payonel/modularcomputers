@@ -3,8 +3,8 @@
 --   lua charger-log.lua [log]   (run it with & to keep it going)
 --
 -- The pad's file says what it's doing ("charging <board id> 26400/26400"); its events (docked,
--- undocked) come as poll's PRI and the pull ioctl. sys.poll blocks until there's news, so the
--- program uses no time while nothing comes or goes.
+-- undocked) come through the same file's read ioctl, which waits for the next one, so the program
+-- uses no time while nothing comes or goes.
 local sys = require("sys")
 
 local LOG = arg[1] or "/home/charger.log"
@@ -18,12 +18,9 @@ local function state()
 end
 
 while true do
-  local event = sys.ioctl(pad, "pull")
-  if event then
-    local log = assert(io.open(LOG, "a"))
-    log:write(event.event, " ", event.id, " (", state(), ")\n")
-    log:close()
-  else
-    sys.poll({[pad] = {PRI = true}})
-  end
+  local event = assert(sys.ioctl(pad, "read", "events")) -- waits until a robot comes or goes
+  local text = event.event .. " " .. event.id
+  local log = assert(io.open(LOG, "a"))
+  log:write(text, " (", state(), ")\n")
+  log:close()
 end

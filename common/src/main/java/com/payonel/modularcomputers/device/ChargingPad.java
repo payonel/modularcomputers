@@ -35,7 +35,8 @@ public final class ChargingPad implements Device {
 
 	private final InterruptLine line = new InterruptLine();
 	private final BusPower power = new BusPower(0);
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.CHARGER, line, this::changed, () -> this.accepting);
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.CHARGER, line, this::changed, () -> this.accepting)
+		.withEvents("what came onto it and left: {seq, event = \"docked\" or \"undocked\", id = its board's id}");
 	private final Pad pad;
 	private boolean accepting;
 	private Runnable onChange = () -> {
@@ -60,11 +61,6 @@ public final class ChargingPad implements Device {
 		return Result.ok(now);
 	}
 
-	@Method(doc = "pull(): its oldest event, {event = \"docked\", id} or {event = \"undocked\", id} (id: the board id of what came or left), or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
-	}
-
 	/** A robot came onto it ({@code robot}: its board's id). */
 	public void docked(String robot) {
 		event("docked", robot);
@@ -79,7 +75,7 @@ public final class ChargingPad implements Device {
 		Map<String, Object> event = new LinkedHashMap<>();
 		event.put("event", name);
 		event.put("id", robot); // (the thing the event is about: its board's id)
-		events.add(event);
+		queues.add(event);
 	}
 
 	/** Pays {@code units} from the bus's power, while a running computer supplies it: whether it did. */
@@ -106,13 +102,8 @@ public final class ChargingPad implements Device {
 	}
 
 	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -124,8 +115,20 @@ public final class ChargingPad implements Device {
 	public void accepting(boolean accepting) {
 		this.accepting = accepting;
 		if (!accepting) {
-			events.clear();
+			queues.clear();
 		}
+	}
+
+	/** What it holds stays, its program's ({@link com.payonel.modularcomputers.bus.Device#suspend}). */
+	@Override
+	public void suspend() {
+		accepting = false;
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
 	}
 
 	@Override
@@ -136,12 +139,12 @@ public final class ChargingPad implements Device {
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
 		return saved;
 	}
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
 	}
 }

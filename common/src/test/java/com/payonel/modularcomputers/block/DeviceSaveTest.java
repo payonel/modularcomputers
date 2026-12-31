@@ -2,6 +2,7 @@ package com.payonel.modularcomputers.block;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -35,10 +36,10 @@ class DeviceSaveTest {
 		return new com.payonel.modularcomputers.runtime.Arguments(java.util.Arrays.asList(values));
 	}
 
-	/** Saves a card and loads it into another, which joins its computer's bus (a reset). */
+	/** Saves a card and loads it into another, whose program goes on (what it holds is that program's). */
 	private static <C extends com.payonel.modularcomputers.device.Card> C loaded(C card, C made) {
 		DeviceSave.restore(DeviceSave.tag(card.saved()), made);
-		made.accepting(false);
+		assertThat(made.kept()).isTrue();
 		made.accepting(true);
 		return made;
 	}
@@ -58,11 +59,11 @@ class DeviceSaveTest {
 		card.command(args("time set night"));
 		assertThat(marked[0]).as("each entry marks its block changed").isEqualTo(2);
 		var after = loaded(card, new com.payonel.modularcomputers.device.OperatorCard());
-		assertThat(after.interruptPending()).isTrue();
-		assertThat(after.pull(args()).first()).isEqualTo(java.util.Map.of("event", "command", "command", "time set day",
+		assertThat(Reads.waiting(after)).isTrue();
+		assertThat(Reads.event(after)).isEqualTo(java.util.Map.of("event", "command", "command", "time set day",
 			"successes", 1L, "result", 1000L, "message", "Set the time to 1000\n", "key", "commands.time.set.absolute"));
-		assertThat(((java.util.Map<?, ?>) after.pull(args()).first()).get("command")).isEqualTo("time set night");
-		assertThat(after.pull(args()).first()).isNull();
+		assertThat(((java.util.Map<?, ?>) Reads.event(after)).get("command")).isEqualTo("time set night");
+		assertThat(Reads.any(after)).isNull();
 	}
 
 	/** And a network card's traffic, beside its frames. */
@@ -75,9 +76,9 @@ class DeviceSaveTest {
 		card.broadcast(args("hi"));
 		assertThat(marked[0]).isPositive();
 		var after = loaded(card, new com.payonel.modularcomputers.device.NetworkCard(com.payonel.modularcomputers.device.CardKind.NETWORK));
-		assertThat(after.pull(args()).first()).isEqualTo(java.util.Map.of("event", "broadcast", "bytes", 2L, "took", 0L, "ok", true));
-		assertThat(after.pull(args()).first()).isNull();
-		assertThat(after.receive(args()).first()).as("its frames are apart").isNull();
+		assertThat(Reads.event(after)).isEqualTo(java.util.Map.of("event", "broadcast", "bytes", 2L, "took", 0L, "ok", true));
+		assertThat(Reads.any(after)).isNull();
+		assertThat(Reads.raw(after, "data")).as("its frames are apart").isNull();
 	}
 
 	/** And an internet card's, an entry still on its way to the log too (a request's end, before the card's next tick). */
@@ -91,9 +92,9 @@ class DeviceSaveTest {
 			var card = new com.payonel.modularcomputers.device.InternetCard();
 			card.accepting(true);
 			for (int i = 1; i <= 2; i++) {
-				Object handle = card.request(args(url + i)).first();
+				var page = (com.payonel.modularcomputers.device.InternetCard.Request) card.request(args(url + i)).first();
 				long deadline = System.currentTimeMillis() + 10_000;
-				while (!(card.response(args(handle)).failed())) {
+				while (page.queues().stream().noneMatch(com.payonel.modularcomputers.bus.DeviceQueue::ready)) {
 					assertThat(System.currentTimeMillis()).isLessThan(deadline);
 					Thread.sleep(5);
 				}
@@ -103,12 +104,12 @@ class DeviceSaveTest {
 			}
 			var after = loaded(card, new com.payonel.modularcomputers.device.InternetCard());
 			for (int i = 1; i <= 2; i++) {
-				var entry = (java.util.Map<?, ?>) after.pull(args()).first();
+				var entry = (java.util.Map<?, ?>) Reads.event(after);
 				assertThat(entry.get("url")).isEqualTo(url + i);
 				assertThat(entry.get("why")).isEqualTo("network");
 				assertThat(((java.util.Map<?, ?>) entry.get("call")).get("args")).isEqualTo(java.util.List.of(url + i));
 			}
-			assertThat(after.pull(args()).first()).isNull();
+			assertThat(Reads.any(after)).isNull();
 		} finally {
 			com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
 		}

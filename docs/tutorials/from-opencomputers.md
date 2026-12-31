@@ -40,13 +40,13 @@ Every device's methods are listed in the game too: `ls /sys/class/robotics/robot
 ## Signals are files you wait on
 
 OpenComputers queued *signals* that a program pulled with `event.pull`. mcos has no signal queue:
-a device's news is its `/dev` file's, and a program waits for files with
-[`sys.poll`](/mcos/sys-api/), as Linux's `poll`. One wait can cover devices, the keyboard (standard
+what a device has to say waits in its own [queues](/concepts/queues/), read through its `/dev` file, and a
+program waits for files with [`sys.poll`](/mcos/sys-api/), as Linux's `poll`. One wait can cover devices, the keyboard (standard
 input), sockets and timers at once.
 
 | OpenComputers | Modular Computers |
 |---|---|
-| `event.pull("redstone_changed")` | `sys.poll({[fd] = {PRI = true}})` on `/dev/redstone0`, then read it (or its `pull` method) |
+| `event.pull("redstone_changed")` | `sys.ioctl(fd, "read", "events")` on `/dev/redstone0`: the next change, waiting for it |
 | `event.pull(5)` | `sys.poll(fds, 5)`: what's ready, or an empty table after 5 seconds |
 | `os.sleep(1)` | `sys.sleep(1)`, or `sleep 1` in the shell |
 | `event.listen(...)` (callbacks) | one loop around `sys.poll`, or a [service](/mcos/services/) |
@@ -119,15 +119,15 @@ A wake message is a card's method, `setWake`, on its `/dev` file. The internet c
 ## Robots
 
 The bot golem's moves are its [robotics device](/devices/robotics/)'s methods. A move answers as it
-starts and ends in an event; the device does one at a time, so the next command waits for it (that
-thread only), and a program that wants to know how a move went waits for its end:
+starts, and how it went comes as its result; the device does one at a time, so the next waits for it (that
+thread only), and a program that wants to know how a move went reads its result:
 
 | OpenComputers | Modular Computers |
 |---|---|
-| `robot.forward()` | `robot.walk(1)`, then `devices.sync(robot)` to wait for it; how it went is its `walk` event (`devices.event`) |
+| `robot.forward()` | `robot.walk(1)`, then `robot.read("actions")`: waits for its result, `ok` or not and why |
 | `robot.turnLeft()` | `robot.turn("left")` |
 | `robot.detect()`, `robot.detectUp()`... | `robot.scan()`: all six faces at once, by name |
-| `robot.swing()` | `robot.swing("front")`: its event says when the block's broken |
+| `robot.swing()` | `robot.swing("front")`: its result says when the block's broken |
 | `robot.use()`, `robot.place()` | `robot.use("front")` |
 | `robot.suck()`, `robot.drop()` | `take`, `store` (a container), or a [crafting card](/devices/crafting-card/)'s `pickup` and `drop` |
 | the crafting upgrade | the [crafting card](/devices/crafting-card/) |

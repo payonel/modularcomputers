@@ -1,7 +1,7 @@
 -- /init.lua: a tiny operating system with a command shell. It reads a command, runs it, and
--- reads the next, forever. Its commands talk to the board and its devices: list them, read their
--- methods, call any method, wait for interrupts, read and write files on the boot disk, run a Lua
--- program from it, and turn the computer off. Type help for the list.
+-- reads the next, forever. Its commands talk to the board and its devices: list them, show their
+-- methods and queues, call any method, read any queue, wait for interrupts, read and write files on
+-- the boot disk, run a Lua program from it, and turn the computer off. Type help for the list.
 local disk = ...  -- the boot disk's address (sata:0, say): what the bootloader passes
 
 local READ_SIZE = 4096 -- bytes a file read asks for at a time
@@ -45,7 +45,7 @@ local function readline(prompt)
   local escape = false -- in the middle of a key's escape sequence (an arrow key sends ESC [ A)
   while true do
     board.waitForInterrupt(nil, "console") -- sleeps until a key is pressed
-    local ok, keys = board.invoke("console", "read")
+    local ok, keys = board.read("console", "data")
     if ok and keys then
       for i = 1, #keys do
         local key = keys:sub(i, i)
@@ -126,7 +126,9 @@ commands.help = function()
   print("devices                    the devices on the bus")
   print("methods <device>           a device's methods, and what each does")
   print("call <device> <method> ... calls a method; its arguments are Lua values: 1 \"text\" {a = 1}")
-  print("wait [seconds]             waits for an interrupt from any device but the keyboard")
+  print("queues <device>            a device's queues, and how full each is")
+  print("read <device> <queue>      takes the next item of a device's queue")
+  print("wait [seconds]             waits until any device but the keyboard has something to read")
   print("ls [dir]                   the files in a directory on the boot disk")
   print("cat <file>                 shows a file")
   print("save <file> <text>         writes the text to a file")
@@ -177,21 +179,37 @@ commands.call = function(words, rest)
   end
 end
 
+commands.queues = function(words)
+  for name, queue in pairs(board.queues(find(words[1] or "")) or {}) do
+    print(name .. ": " .. queue.used + queue.prefetched .. " of " .. queue.capacity
+      .. (queue.lossless and ", lossless" or ", lossy") .. ": " .. queue.doc)
+  end
+end
+
+commands.read = function(words)
+  if not words[2] then
+    print("usage: read <device> <queue>")
+    return
+  end
+  local ok, item = board.read(find(words[1]), words[2])
+  print(ok and show(item) or "failed: " .. show(item)) -- (nil: nothing's there)
+end
+
 commands.wait = function(words)
-  -- Every device but the terminals (their keys are the shell's), and "bus": the bus's own
-  -- interrupt, raised when a device joins or leaves.
+  -- Every device but the terminals (their keys are the shell's), and "bus", whose events are the
+  -- devices that join and leave.
   local sources = {"bus"}
   for _, device in ipairs(board.list()) do
     if device.type ~= "terminal" then
       sources[#sources + 1] = device.address
     end
   end
-  local raised = board.waitForInterrupt(tonumber(words[1]), table.unpack(sources))
-  if #raised == 0 then
+  local woke = board.waitForInterrupt(tonumber(words[1]), table.unpack(sources))
+  if not next(woke) then
     print("nothing")
   end
-  for _, source in ipairs(raised) do
-    print(source) -- still raised until its data is taken: call it (pull, read, changes...)
+  for source, queues in pairs(woke) do
+    print(source, table.concat(queues, " ")) -- (the queues with something in them: read them)
   end
 end
 

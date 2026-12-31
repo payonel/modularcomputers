@@ -191,6 +191,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			return new Origin(at.add(by), yaw, plan, heading);
 		}
 	}
+
 	/** The heading a turn is going to, in degrees (NaN: none). */
 	private float turnTo = Float.NaN;
 	/** Its board has been set up in its world (at its first tick there: the plain game has no hook for an entity's arrival). */
@@ -863,11 +864,12 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 
 	/**
 	 * Falling on its legs, nothing it was asked (a block gone from under it, a trapdoor it opened): a
-	 * walk's own steps and drops aren't falls, nor a field's hold.
+	 * walk's own steps and drops aren't falls, nor a field's hold, nor one just set down on the ground
+	 * settling there (it isn't {@code onGround} till it has moved: gravity's first pull goes nowhere).
 	 */
 	boolean falling() {
 		return legs() && !onGround() && getDeltaMovement().y < -FALL_SPEED && !frozen && !thrusting() && !EnergyField.held(this)
-			&& !walking() && landing == null;
+			&& !walking() && landing == null && level().noCollision(this, getBoundingBox().move(0, -HAIR, 0));
 	}
 
 	/** Whether a walk is under way (stepping, or searching its way back onto its line). */
@@ -935,7 +937,9 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		if (falling()) {
 			if (Double.isNaN(fallFrom)) {
 				fallFrom = feet();
-				robotics.fallBegins(driftNow(), blockBelow()); // (as it begins: a tier 2 can catch itself)
+			}
+			if (!robotics.fallSaid()) {
+				robotics.fallBegins(driftNow(), blockBelow()); // (as it begins: a tier 2 can catch itself; or as a program comes to hear it)
 			}
 			return;
 		}

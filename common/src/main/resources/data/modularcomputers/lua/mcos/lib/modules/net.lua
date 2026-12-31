@@ -57,6 +57,7 @@ local SEQ_SPACE = 4294967296 -- sequence numbers are 32 bits
 local EPHEMERAL_FIRST, EPHEMERAL_LAST = 32768, 60999 -- the ports given to a socket that sends unbound (Linux's ip_local_port_range)
 local MAX_PORT = 65535
 local BROADCAST = "broadcast"
+local FRAMES = "data" -- a card's queue of the frames that came, which only this reads (init.lua's KERNEL_QUEUES)
 
 local ERRNO = {
   ENOTSOCK = "Socket operation on non-socket",
@@ -445,7 +446,7 @@ local function pump()
   for _, nic in ipairs(interfaces()) do
     nics[nic.id] = true
     while true do
-      local ok, frame = k.take(nic.id, "receive")
+      local ok, frame = k.take(nic.id, FRAMES)
       if not (ok and frame) then
         break -- (k.take listens for the next)
       end
@@ -472,7 +473,7 @@ function k.service()
   else
     for _, nic in ipairs(interfaces()) do
       nics[nic.id] = true
-      k.listen(nic.id)
+      k.listen(nic.id, FRAMES)
     end
     if loop[1] then
       pump()

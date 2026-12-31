@@ -5,6 +5,10 @@
 -- and what it does, from the device's own descriptions:
 --   /sys/class/robotics/robotics0/type, id, path, label     (path: its slot, or - when it's cabled)
 --   /sys/class/robotics/robotics0/methods/walk
+--   /sys/class/robotics/robotics0/queues/actions/lossless, capacity, used, doc
+-- Its queues (what its file's read and listen ioctls name; Linux's net/eth0/queues), a directory
+-- each: whether anything in it is ever dropped (true, false), the most it holds, how much of that is
+-- used now, still in the device (items, or bytes), and what it's for.
 -- Linux has a /sys/devices tree too, by where each device is; mcos's bus is flat, so there's only
 -- the class tree. And the firmware's: the EEPROM's NVRAM, its boot variables, a file each, as
 -- Linux's efivarfs, as text (Linux's are binary), and without UEFI's vendor GUID in the names (a
@@ -45,6 +49,8 @@ local LAST_SHUTDOWN = "last_shutdown"
 local SHUTDOWN_FILES = {"cause", "message", "time"}
 local TICKS_PER_SECOND = 20
 local METHODS = "methods"
+local QUEUES = "queues"
+local QUEUE_FILES = {"lossless", "capacity", "used", "doc"}
 local ATTRIBUTES = {"type", "id", "path", "label"} -- a device's, from the kernel's view of the bus
 local WIDTH = 78 -- a description's lines, at most, indented
 local INDENT = "    "
@@ -256,6 +262,41 @@ local function power(parts)
   return nil
 end
 
+-- What a path in a device's queues names (parts[4] is "queues"), or nil.
+local function queues(device, parts)
+  if #parts == 4 and next(device.queues) then
+    return {dir = function()
+      local entries = {}
+      for name in pairs(device.queues) do
+        entries[#entries + 1] = {name = name, type = "directory"}
+      end
+      table.sort(entries, function(a, b)
+        return a.name < b.name
+      end)
+      return entries
+    end}
+  elseif device.queues[parts[5]] == nil then
+    return nil -- (one it hasn't got, or the kernel's own)
+  elseif #parts == 5 then
+    return {dir = function()
+      local entries = {}
+      for i, name in ipairs(QUEUE_FILES) do
+        entries[i] = {name = name, type = "file"}
+      end
+      return entries
+    end}
+  end
+  for _, name in ipairs(QUEUE_FILES) do
+    if #parts == 6 and name == parts[6] then
+      return {file = function()
+        local value = ((board.queues(device.id) or {})[parts[5]] or {})[name]
+        return (value == nil and "-" or tostring(value)) .. "\n" -- (nil: it's gone; false is an answer)
+      end}
+    end
+  end
+  return nil
+end
+
 -- What a path names: {dir = entries()} or {file = text()}, or nil.
 local function find(path)
   local parts = {}
@@ -301,8 +342,13 @@ local function find(path)
         entries[i] = {name = attribute, type = "file"}
       end
       entries[#entries + 1] = {name = METHODS, type = "directory"}
+      if next(device.queues) then
+        entries[#entries + 1] = {name = QUEUES, type = "directory"}
+      end
       return entries
     end}
+  elseif parts[4] == QUEUES then
+    return queues(device, parts)
   elseif #parts == 4 and parts[4] == METHODS then
     return {dir = function()
       local entries = {}

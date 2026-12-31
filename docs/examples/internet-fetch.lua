@@ -1,9 +1,9 @@
 -- Download a URL into a file, through the internet card's own methods.
 --
--- The card's methods are ioctls on its file: request starts a request and gives its handle at
--- once; response gives the status and headers once they've come, and read the body a piece at a
--- time, both answering false while there's nothing yet; close ends it. While a request waits, the
--- card's file is ready for sys.poll's PRI when it has news, so the program asks again only then.
+-- The card's methods are ioctls on its file: request starts a request and gives a file for it at
+-- once, a descriptor of its own, with two queues: head, one item, the status and headers, and body,
+-- the bytes. Its read ioctl waits for either: the head once it has come, the body a piece at a time,
+-- "" at its end. sys.close ends the request (as the program's end does).
 --
 -- usage: lua internet-fetch.lua URL FILE
 local sys = require("sys")
@@ -19,34 +19,20 @@ end
 
 local card = assert(sys.open(CARD))
 
--- Asks a method until it answers something other than "not yet" (false), waiting for the card's
--- news between asks. A failure is nil, its why, and its reason (the failure's own field: network's
--- unknown_host or timed_out, denied's loopback...).
-local function await(method, ...)
-  while true do
-    local answer, why, _, failure = sys.ioctl(card, method, ...)
-    if answer ~= false then
-      return answer, why, failure and failure.reason
-    end
-    sys.poll({[card] = {PRI = true}})
-  end
-end
-
-local handle = assert(sys.ioctl(card, "request", url))
-local response, why, reason = await("response", handle)
-if not response then
-  io.stderr:write("internet-fetch: ", why, " ", reason, "\n") -- denied loopback, network timed_out
+local page = assert(sys.ioctl(card, "request", url))
+local head, why, _, failure = sys.ioctl(page, "read", "head") -- waits until it has come, or failed
+if not head then
+  io.stderr:write("internet-fetch: ", why, " ", failure.reason, "\n") -- network unknown_host, timed_out...
   os.exit(1)
-elseif response.status ~= 200 then
-  io.stderr:write("internet-fetch: ", response.status, " ", response.message, "\n")
-  sys.ioctl(card, "close", handle)
+elseif head.status ~= 200 then
+  io.stderr:write("internet-fetch: ", head.status, " ", head.message, "\n")
   os.exit(1)
 end
 
 local out = assert(io.open(path, "w"))
 local size = 0
 while true do
-  local piece = assert(await("read", handle, PIECE))
+  local piece = assert(sys.ioctl(page, "read", "body", PIECE)) -- waits for some
   if piece == "" then
     break -- the end of the body
   end
@@ -54,5 +40,5 @@ while true do
   size = size + #piece
 end
 out:close()
-sys.ioctl(card, "close", handle)
-print(string.format("%s: %d bytes (%s)", path, size, response.headers["content-type"] or "no type"))
+sys.close(page)
+print(string.format("%s: %d bytes (%s)", path, size, head.headers["content-type"] or "no type"))

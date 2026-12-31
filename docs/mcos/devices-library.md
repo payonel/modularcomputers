@@ -19,6 +19,7 @@ end
 
 local robot = assert(devices.open("robotics0"))
 robot.walk(3)                                  -- the device's walk: an ioctl on /dev/robotics0
+print(robot.read("actions").ok)               -- its result, waiting for it
 for name, method in pairs(robot) do
   print(name, method)                          -- each method's description, from /sys
 end
@@ -37,7 +38,8 @@ its `/dev` file's (`robotics0`), `type` its kind (`robotics`).
 The device (`robotics0`, or `/dev/robotics0`) as a table of its methods. Each is called as a
 function, `device.method(args...)`, and answers as the method does (nil and why when it fails);
 `tostring` of one is its description, its arguments first. `pairs` over the table lists its
-methods, and nothing else is in it. Its file stays open until `devices.close`. Fails with `no such
+methods, and nothing else is in it but, for a device with [queues](/concepts/queues/), the two calls that
+read them. Its file stays open until `devices.close`. Fails with `no such
 device`.
 
 ### devices.info(device) → {name, type, id, path, label, methods, fd}, or nil and why
@@ -56,36 +58,47 @@ for _, device in ipairs(devices.list()) do
 end
 ```
 
-### devices.event(device[, seconds]) → event, or nil and why
+### device.read([queue[, n]]) → item
 
-An opened device's next event (its `pull` method's), waiting for one if none is waiting: the poll on
-its file for `PRI` and the pull, the loop every program waiting on a device writes. With `seconds`,
-nil and `timed out` after that long. Fails with `not an opened device with events` for a device
-with no `pull` (an EEPROM).
+The next item of one of the device's queues, or with none named, of any it listens to, in the order they
+came; it waits for one. An opened device reads what comes after its opening, never what came before.
 
 ```lua
 local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
 robot.walk(3)
-local done = devices.event(robot)          -- arrived, or blocked and why
-print(done.event, done.why)
+local done = robot.read("actions")         -- arrived, or blocked and why
+print(done.event, done.ok, done.why)
 ```
+
+An opened device that gives actions **reads their results**, or listens only to its events: a result can't be
+dropped, so those nobody reads hold the device up in the end, for every program
+([Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)).
+
+### device.listen([queue, ...]) → true
+
+The queues it reads from now on; all of them, when none are named. `card.listen("events")` for a program
+that sets a redstone card and doesn't ask how each set went.
+
+### devices.event(device[, seconds]) → item, or nil and why
+
+An opened device's next item, as `device.read()`, with a time limit: nil and `timed out` after `seconds`.
+Fails with `not an opened device with queues` for a device that has none (an EEPROM).
 
 ### devices.sync(device) → true
 
-For a [buffered device](#buffered-devices): waits until its queue is empty, no command of its own
+For a device that does [one action at a time](#one-action-at-a-time): waits until no action of its own is
 under way (its `sync` method, which the kernel waits on), and answers `true`, or nil and why the wait
-failed (the device gone). It says nothing of how its commands went, and takes none of its events:
-each command that ran over time ended in an event, read with `devices.event` (`ok`, or `false` and
-why). An opened device gets the events from its opening on, never ones from before, so open it, then
-give the command. Fails with `not an opened device with a queue` for one that isn't buffered.
+failed (the device gone). It says nothing of how its actions went, and reads none of its queues: how
+each went is its result, `device.read("actions")` (`ok`, or `false` and why). Fails with `not an opened
+device with a queue` for one that has no such actions.
 
 ```lua
 local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
 robot.walk(3)
 robot.turn("right")  -- waits for the walk
-devices.sync(robot)  -- waits for the turn: nothing pending
+devices.sync(robot)  -- waits for the turn: it's idle
 ```
 
 ### devices.close(device) → true
@@ -106,12 +119,12 @@ local pad = assert(devices.open(name))
 print("charging pad here: " .. name)
 ```
 
-## Buffered devices
+## One action at a time
 
-A device that acts over time runs one command at a time: a robot, a crafting card, an energy field
-card, a redstone card, a robotic piston. A command given while another runs **waits**: the call blocks its thread,
-and only its thread, until the device is free, then starts and returns. So a series of commands runs
-in order, each starting as the one before ends, and a program that wants to do something else
+A device that acts over time runs one action at a time: a robot, a crafting card, an energy field
+card, a redstone card, a robotic piston. An action given while another runs **waits**: the call blocks its
+thread, and only its thread, until the device is free, then starts and returns its number. So a series of
+actions runs in order, each starting as the one before ends, and a program that wants to do something else
 meanwhile does it in another thread:
 
 ```lua
@@ -127,28 +140,28 @@ end)
 walker:join()
 ```
 
-Some reads are commands too (a robot's `position` and `scan`, a redstone card's `get`), so they
-wait their turn and answer once the command before has ended; each device's page says which of its
-methods never wait (a robot's `get`, `pull` and `stop`; a field card's `stop`). A `stop` also ends every
-thread waiting to give that device a command: their calls fail with `stopped` (`ECANCELED`). Each
-command that runs over time (a walk, a move) ends in an event named after its method, `ok` and, when
-it failed, why (one done at once answers in its call):
-`{event = "walk", ok = false, why = "blocked", name = "minecraft:oak_log", face = "front"}`. `devices.sync` waits until
-nothing is pending (before a field picks the robot up, say: its walk done).
+Some readings take their turn too (a robot's `position` and `scan`, a redstone card's `get`): they
+wait, and answer once the action before has ended; each device's page says which of its
+methods never wait (a robot's `get` and `stop`; a field card's `stop`). A `stop` also ends every
+thread waiting to give that device an action: their calls fail with `stopped` (`ECANCELED`). Each
+action has a result named after its method, `ok` and, when it failed, why:
+`{seq = 44, event = "walk", action = 42, ok = false, why = "blocked", name = "minecraft:oak_log", face = "front",
+call = {...}}`. `devices.sync` waits until the device is idle (before a field picks the robot up, say: its
+walk done).
 
-## Events
+## Waiting for several things
 
-A device's events are its file's: `devices.event` waits for the next and takes it. Every file open
-on a device gets each of its events, so a program and a `cat` of its file each see them all; threads
-sharing one file share its events (whichever reads first). To wait for
-several things at once (a device, a socket, the keyboard), poll them all yourself, its descriptor
-(`devices.info(device).fd`) for `PRI`, and take its events with its `pull` method:
+Every file open on a device is given everything, so a program and a `cat` of its file each see it all;
+threads sharing one opened device share its items (whichever reads first). To wait for several things at
+once (a device, a socket, the keyboard), poll them all yourself, its descriptor
+(`devices.info(device).fd`) for `PRI`, and read it when it's ready:
 
 ```lua
 local sys = require("sys")
 local devices = require("devices")
 
 local robot = assert(devices.open("robotics0"))
+robot.listen("actions")
 local fd = devices.info(robot).fd
 robot.walk(5)
 local done
@@ -157,9 +170,11 @@ repeat
   if ready[0] then
     io.read() -- (a line typed meanwhile)
   end
-  done = robot.pull()
+  if ready[fd] then
+    done = robot.read()
+  end
 until done
-print(done.event)
+print(done.event, done.ok)
 ```
 
 See [Three ways to reach a device](/concepts/device-layers/) for how this builds on `sys` and the

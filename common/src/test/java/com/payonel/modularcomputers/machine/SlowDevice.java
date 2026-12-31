@@ -3,7 +3,7 @@ package com.payonel.modularcomputers.machine;
 import com.payonel.modularcomputers.bus.DeviceType;
 import com.payonel.modularcomputers.bus.InterruptLine;
 import com.payonel.modularcomputers.device.Buffered;
-import com.payonel.modularcomputers.device.EventQueue;
+import com.payonel.modularcomputers.device.DeviceQueues;
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Method;
 import com.payonel.modularcomputers.runtime.Result;
@@ -12,38 +12,39 @@ import java.util.Set;
 
 /**
  * The tests' buffered device: {@code work(ticks)} runs for that many of its ticks ({@link #tick},
- * the test's), {@code peek()} is a command done at once (its answer: works done), {@code get},
- * {@code pull} and {@code stop} are free.
+ * the test's), {@code peek()} is a command done at once (its answer: works done), {@code get}
+ * and {@code stop} are free.
  */
 public final class SlowDevice implements com.payonel.modularcomputers.bus.Device, Buffered {
 	private final InterruptLine line = new InterruptLine();
 	private boolean accepting;
-	private final EventQueue events = new EventQueue(line, () -> {
-	}, () -> accepting);
+	private final DeviceQueues queues = new DeviceQueues(DeviceType.FABRICATOR, line, () -> {
+	}, () -> accepting).withActions("works done").withEvents("news of its own");
 
 	@Override
-	public boolean endsFull() {
-		return events.endsFull();
+	public Set<String> actions() {
+		return Set.of("work");
 	}
 
 	@Override
-	public int endsMax() {
-		return events.endsMax();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	/** {@code n} events of its own news at once (a burst). */
 	public void newsBurst(int n) {
 		for (int i = 0; i < n; i++) {
-			events.add(Map.of("event", "news"));
+			queues.add(Map.of("event", "news"));
 		}
 	}
 
-	/** Ends of work it did, unread, {@code n} of them (a program that never read its ends). */
-	public void endsUnread(int n) {
+	/** Results of work it did, unread, {@code n} of them (a program that never read them). */
+	public void resultsUnread(int n) {
 		for (int i = 0; i < n; i++) {
-			events.ended("work", null);
+			queues.ended("work", null);
 		}
 	}
+
 	/** Ticks left of the command running (0: idle). */
 	private long left;
 	private long done;
@@ -87,7 +88,7 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 
 	@Override
 	public Set<String> free() {
-		return Set.of("get", "pull", "stop");
+		return Set.of("get", "stop");
 	}
 
 	/** The work asked for, and its arguments as the board gave them (a stopped work's call). */
@@ -97,7 +98,7 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 	@Override
 	public void called(String method, java.util.List<Object> args) {
 		if ("work".equals(method)) {
-			workArgs = com.payonel.modularcomputers.device.EventQueue.given(args);
+			workArgs = DeviceQueues.given(args);
 		}
 	}
 
@@ -113,7 +114,7 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 		}
 		refusals++;
 		if (refusals == newsAtRefusal) {
-			events.add(Map.of("event", "news"));
+			queues.add(Map.of("event", "news"));
 		}
 		if (refusals == endsAtRefusal) {
 			left = 1;
@@ -122,7 +123,7 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 		return BUSY;
 	}
 
-	@Method(doc = "work(ticks): works that many ticks; true at once (its event: work)")
+	@Method(doc = "work(ticks): works that many ticks; its number at once (its result: work)")
 	public Result work(Arguments args) {
 		long ticks = args.checkInteger(0);
 		if (ticks < 1) {
@@ -130,7 +131,7 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 		}
 		left = ticks;
 		asked = ticks;
-		return Result.ok(true);
+		return Result.ok(queues.begin());
 	}
 
 	@Method(doc = "peek(): how many works it's done")
@@ -146,25 +147,20 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 	@Method(doc = "stop(): stops its work (its event: work, stopped)")
 	public Result stop(Arguments args) {
 		if (left > 0) {
-			events.stopped("work", com.payonel.modularcomputers.device.EventQueue.call(workArgs, (long) (asked - left)));
+			queues.stopped("work", DeviceQueues.call(workArgs, (long) (asked - left)));
 			left = 0;
 		}
 		return Result.ok();
 	}
 
-	@Method(doc = "pull(): its oldest event, or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
-	}
-
 	/** One of its ticks: a work counts down, and ends; its chatter, if it has some. */
 	public void tick() {
 		if (chatter > 0 && ++ticked % chatter == 0) {
-			events.add(Map.of("event", "news"));
+			queues.add(Map.of("event", "news"));
 		}
 		if (left > 0 && --left == 0) {
 			done++;
-			events.ended("work", null);
+			queues.ended("work", null);
 		}
 	}
 
@@ -173,25 +169,38 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 	}
 
 	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return events.pending();
-	}
-
-	@Override
 	public InterruptLine interruptLine() {
 		return line;
+	}
+
+	@Override
+	public void suspend() {
+		accepting = false;
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
+	}
+
+	@Override
+	public Map<String, Object> saved() {
+		Map<String, Object> saved = new java.util.LinkedHashMap<>();
+		queues.save(saved);
+		return saved;
+	}
+
+	@Override
+	public void restore(Map<String, Object> saved) {
+		queues.restore(saved);
 	}
 
 	@Override
 	public void accepting(boolean accepting) {
 		this.accepting = accepting;
 		if (!accepting) {
-			events.clear();
+			queues.clear();
 			left = 0;
 		}
 	}

@@ -61,7 +61,10 @@ class SignalTest extends McosHarness {
 			  sys.sleep(0.2) -- (a handler's own calls block it, not end)
 			  order[#order + 1] = name .. " handled"
 			end)
-			thread.create(function() sys.sleep(0.1) sys.kill(me) end)
+			thread.create(function()
+			  while sys.threads()[1].state ~= "suspended" do sys.sleep(0.05) end -- (the main thread, in its sleep)
+			  sys.kill(me)
+			end)
 			local _, _, errno = sys.sleep(1000)
 			order[#order + 1] = tostring(errno) .. " after"
 			put("/out", table.unpack(order))

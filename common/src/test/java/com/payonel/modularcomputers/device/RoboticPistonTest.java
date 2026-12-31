@@ -3,6 +3,7 @@ package com.payonel.modularcomputers.device;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,7 @@ class RoboticPistonTest {
 	@Test
 	void extendingAnArmThatsOutIsFree() {
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.ALREADY);
-		assertThat(piston.extend(new Arguments(List.of("up"))).first()).isEqualTo(true);
+		assertThat(piston.extend(new Arguments(List.of("up"))).first()).isInstanceOf(Long.class);
 		assertThat(owed()).isZero();
 	}
 
@@ -32,8 +33,8 @@ class RoboticPistonTest {
 	void retractingAnArmThatsInIsDoneAtOnceNotAFailure() {
 		piston.accepting(true);
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.ALREADY);
-		assertThat(piston.retract(new Arguments(List.of("up"))).first()).isEqualTo(true);
-		assertThat(piston.pull(new Arguments(List.of())).first()).isEqualTo(Map.of("event", "retract", "ok", true));
+		assertThat(piston.retract(new Arguments(List.of("up"))).first()).isInstanceOf(Long.class);
+		assertThat(Reads.action(piston)).isEqualTo(Map.of("event", "retract", "ok", true));
 	}
 
 	@Test
@@ -42,7 +43,7 @@ class RoboticPistonTest {
 		piston.extend(new Arguments(List.of("up")));
 		assertThat(owed()).isEqualTo(com.payonel.modularcomputers.config.ModConfig.costs().pistonPush());
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.CANNOT_PUSH);
-		assertThat(piston.push(new Arguments(List.of("up"))).first()).as("a command: true, its end says how").isEqualTo(true);
+		assertThat(piston.push(new Arguments(List.of("up"))).first()).as("a command: true, its end says how").isInstanceOf(Long.class);
 		assertThat(owed()).isEqualTo(com.payonel.modularcomputers.config.ModConfig.costs().pistonPush());
 	}
 
@@ -52,8 +53,8 @@ class RoboticPistonTest {
 		piston.accepting(true);
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.CABLE);
 		piston.blockedBy(side -> null, side -> "modularcomputers:cable");
-		assertThat(piston.push(new Arguments(List.of("down"))).first()).isEqualTo(true);
-		assertThat(piston.pull(new Arguments(List.of())).first())
+		assertThat(piston.push(new Arguments(List.of("down"))).first()).isInstanceOf(Long.class);
+		assertThat(Reads.action(piston))
 			.isEqualTo(Map.of("event", "push", "ok", false, "why", "blocked", "name", "modularcomputers:cable", "face", "down",
 				"call", Map.of("args", List.of(), "progress", 0L)));
 	}
@@ -65,12 +66,12 @@ class RoboticPistonTest {
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.CANNOT_PUSH);
 		piston.blockedBy(side -> "minecraft:obsidian", side -> "modularcomputers:cable");
 		piston.extend(new Arguments(List.of("up")));
-		assertThat(piston.pull(new Arguments(List.of())).first())
+		assertThat(Reads.action(piston))
 			.isEqualTo(Map.of("event", "extend", "ok", false, "why", "blocked", "name", "minecraft:obsidian", "face", "up",
 				"call", Map.of("args", List.of(), "progress", 0L)));
 		piston.blockedBy(side -> null, side -> "modularcomputers:cable"); // (more than it moves: no one block)
 		piston.push(new Arguments(List.of("north")));
-		assertThat(piston.pull(new Arguments(List.of())).first()).isEqualTo(Map.of("event", "push", "ok", false, "why", "blocked", "name", "", "face", "north",
+		assertThat(Reads.action(piston)).isEqualTo(Map.of("event", "push", "ok", false, "why", "blocked", "name", "", "face", "north",
 			"call", Map.of("args", List.of(), "progress", 0L)));
 	}
 }

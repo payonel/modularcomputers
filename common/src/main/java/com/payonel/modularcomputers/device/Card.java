@@ -102,6 +102,12 @@ public class Card implements Device {
 		}
 	}
 
+	/** What it holds stays, its program's ({@link Device#suspend}). */
+	@Override
+	public void suspend() {
+		accepting = false;
+	}
+
 	protected boolean isAccepting() {
 		return accepting;
 	}

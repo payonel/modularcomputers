@@ -57,7 +57,7 @@ public class GolemFlightGameTest {
 	static BotGolem golem(GameTestHelper helper, boolean field) {
 		BotGolem golem = BotGolemGameTest.golem(helper, board -> {
 			while (true) {
-				board.waitForInterrupt(1000, "nothing");
+				board.waitForInterrupt(1000);
 			}
 		});
 		golem.board().parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER3_BATTERY.charged());
@@ -81,7 +81,7 @@ public class GolemFlightGameTest {
 		List<Object> events = new java.util.ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = golem.robotics().pull(args()).first()) != null) {
+			while ((event = Queued.next(golem.robotics())) != null) {
 				events.add(event);
 			}
 		});
@@ -158,7 +158,7 @@ public class GolemFlightGameTest {
 		java.util.function.Predicate<Object> cut = event -> event instanceof java.util.Map<?, ?> map && "swing".equals(map.get("event")) && Boolean.TRUE.equals(map.get("ok"));
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
-				same(helper, golem.robotics().swing(args("front")).first(), true, "on its legs");
+				helper.assertTrue(Queued.started(golem.robotics().swing(args("front"))), "on its legs");
 				ticks[0] = helper.getTick();
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().anyMatch(cut), "cut on its legs: " + events))
@@ -171,7 +171,7 @@ public class GolemFlightGameTest {
 			.thenExecute(() -> {
 				var walked = golem.robotics().walk(args(1.0));
 				same(helper, java.util.List.of(walked.error(), walked.failure().get("part")), java.util.List.of("fault", "legs"), "it walks nowhere: its legs missing");
-				same(helper, golem.robotics().swing(args("front")).first(), true, "its axe works on its thrusters");
+				helper.assertTrue(Queued.started(golem.robotics().swing(args("front"))), "its axe works on its thrusters");
 				ticks[2] = helper.getTick();
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().anyMatch(cut), "cut in the air: " + events))
@@ -259,7 +259,7 @@ public class GolemFlightGameTest {
 				helper.assertTrue(golem.getY() - bottom[0] > FAR, "deeper than a flight's reach");
 				GolemLegs legs = legs(helper).getFirst();
 				legs.setPos(legs.getX(), bottom[0], legs.getZ()); // (its legs at the bottom)
-				helper.assertTrue(Boolean.TRUE.equals(golem.robotics().land(args()).first()), "land(): its legs found, far below");
+				helper.assertTrue(Queued.started(golem.robotics().land(args())), "land(): its legs found, far below");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("land")), "down onto its legs: " + events))
 			.thenExecute(() -> {
@@ -279,7 +279,7 @@ public class GolemFlightGameTest {
 					legs.discard(); // (no legs, at the bottom where it left them: it lands on the ground)
 				}
 				helper.assertTrue(golem.getY() - bottom[0] > FAR, "past a flight's reach above the ground");
-				helper.assertTrue(Boolean.TRUE.equals(golem.robotics().land(args(true)).first()), "land(true): the ground found, far below");
+				helper.assertTrue(Queued.started(golem.robotics().land(args(true))), "land(true): the ground found, far below");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("land")), "down onto the ground: " + events))
 			.thenWaitUntil(() -> helper.assertTrue(golem.onGround() && !golem.legs() && golem.getY() - bottom[0] < 1,
@@ -328,7 +328,7 @@ public class GolemFlightGameTest {
 				for (net.minecraft.world.entity.Entity legs : legs(helper)) {
 					legs.discard(); // (its legs gone too: nothing below it at all)
 				}
-				helper.assertTrue(Boolean.TRUE.equals(golem.robotics().land(args(true)).first()), "a command: true");
+				helper.assertTrue(Queued.started(golem.robotics().land(args(true))), "a command: true");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().map(GameTests::withoutCall).anyMatch(java.util.Map.of("event", "land", "ok", false, "why", "blocked", "name", "minecraft:air", "face", "down")::equals),
 				"blocked by the air below: " + events))
@@ -380,7 +380,7 @@ public class GolemFlightGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("flyTo")), "away from its legs: " + events))
 			.thenExecute(() -> {
 				events.clear();
-				same(helper, golem.robotics().land(args()).first(), true, "land(): a command");
+				helper.assertTrue(Queued.started(golem.robotics().land(args())), "land(): a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(blockedBelow(events), "no legs below: blocked, down, by what's there instead: " + events))
 			.thenExecute(() -> {
@@ -508,7 +508,7 @@ public class GolemFlightGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("fly")), "away: " + events))
 			.thenExecute(() -> {
 				events.clear();
-				same(helper, golem.robotics().land(args()).first(), true, "a command");
+				helper.assertTrue(Queued.started(golem.robotics().land(args())), "a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(blockedBelow(events), "blocked, down, by what's below instead of its legs: " + events))
 			.thenExecute(() -> helper.assertTrue(golem.thrusting() && golem.machine().isPowered(), "hovering on"))
@@ -559,7 +559,7 @@ public class GolemFlightGameTest {
 				same(helper, golem.robotics().refusal("scan"), RoboticsDevice.HELD, "a command at once can't act: held");
 				same(helper, golem.robotics().refusal("walk"), null, "a move is taken: it waits in stasis (the user's)");
 				helper.assertTrue(events.stream().anyMatch(e -> e instanceof java.util.Map<?, ?> m && "notice".equals(m.get("event")) && "held".equals(m.get("why")) && m.get("id") instanceof String id && !id.isEmpty()), "it said so: " + events);
-				same(helper, golem.robotics().turn(args("right")).first(), true, "a turn, taken while held");
+				helper.assertTrue(Queued.started(golem.robotics().turn(args("right"))), "a turn, taken while held");
 			})
 			.thenExecuteAfter(10, () -> {
 				helper.assertTrue(events.stream().noneMatch(e -> e instanceof java.util.Map<?, ?> m && "turn".equals(m.get("event"))), "nothing said while it waits: " + events);
@@ -639,7 +639,7 @@ public class GolemFlightGameTest {
 		golem.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_AXE));
 		List<Object> events = events(helper, golem);
 		helper.startSequence()
-			.thenExecuteAfter(3, () -> same(helper, golem.robotics().swing(args("front")).first(), true, "it starts breaking"))
+			.thenExecuteAfter(3, () -> helper.assertTrue(Queued.started(golem.robotics().swing(args("front"))), "it starts breaking"))
 			.thenExecuteAfter(5, () -> helper.setBlock(FRONT, Blocks.OAK_PLANKS)) // (another block in its spot)
 			.thenWaitUntil(() -> helper.assertTrue(swingEnded(events, m -> Boolean.TRUE.equals(m.get("ok"))
 				&& m.get("result") instanceof java.util.Map<?, ?> r && "minecraft:oak_planks".equals(r.get("name"))), "the planks broken: " + events))
@@ -655,7 +655,7 @@ public class GolemFlightGameTest {
 		golem.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_AXE));
 		List<Object> events = events(helper, golem);
 		helper.startSequence()
-			.thenExecuteAfter(3, () -> same(helper, golem.robotics().swing(args("front")).first(), true, "it starts breaking"))
+			.thenExecuteAfter(3, () -> helper.assertTrue(Queued.started(golem.robotics().swing(args("front"))), "it starts breaking"))
 			.thenExecuteAfter(5, () -> helper.setBlock(FRONT, Blocks.AIR)) // (gone from its spot)
 			.thenWaitUntil(() -> helper.assertTrue(swingEnded(events, m -> java.util.Objects.equals(GameTests.withoutCall(m),
 				java.util.Map.of("event", "swing", "ok", false, "why", "lost", "name", "minecraft:oak_log", "id", "",
@@ -672,7 +672,7 @@ public class GolemFlightGameTest {
 		golem.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WOODEN_AXE));
 		List<Object> events = events(helper, golem);
 		helper.startSequence()
-			.thenExecuteAfter(3, () -> same(helper, golem.robotics().swing(args("front")).first(), true, "it starts breaking"))
+			.thenExecuteAfter(3, () -> helper.assertTrue(Queued.started(golem.robotics().swing(args("front"))), "it starts breaking"))
 			.thenExecuteAfter(3, () -> helper.assertTrue(!field(golem).capture(args(FieldCard.SELF)).failed(), "held mid-swing"))
 			.thenExecuteAfter(40, () -> {
 				helper.assertBlockPresent(Blocks.OAK_LOG, FRONT); // (paused: not broken while held)
@@ -713,7 +713,7 @@ public class GolemFlightGameTest {
 			.thenExecuteAfter(3, () -> helper.assertTrue(!field(golem).move(args(2.0)).failed(), "carried 2 forward"))
 			.thenExecuteAfter(15, () -> {
 				helper.assertTrue(golem.position().subtract(was[0]).horizontalDistance() > 1.9, "carried: from " + was[0] + " to " + golem.position()
-					+ ", held " + com.payonel.modularcomputers.entity.EnergyField.held(golem) + ", the field's " + field(golem).pull(args()).first());
+					+ ", held " + com.payonel.modularcomputers.entity.EnergyField.held(golem) + ", the field's " + Queued.next(field(golem)));
 				var output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING,
 					helper.getLevel().registryAccess());
 				golem.saveWithoutId(output);
@@ -760,7 +760,7 @@ public class GolemFlightGameTest {
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
 				golem.robotics().setPathfinding(args(true));
-				same(helper, golem.robotics().fly(args(0.0, 0.0, 3.0)).first(), true, "a command");
+				helper.assertTrue(Queued.started(golem.robotics().fly(args(0.0, 0.0, 3.0))), "a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().map(GameTests::withoutCall)
 				.anyMatch(java.util.Map.of("event", "fly", "ok", false, "why", "blocked", "name", "", "face", "up")::equals), "blocked, no way there: " + events))
@@ -811,7 +811,7 @@ public class GolemFlightGameTest {
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
 				golem.robotics().setPathfinding(args(true));
-				same(helper, golem.robotics().fly(args(4.0)).first(), true, "a command");
+				helper.assertTrue(Queued.started(golem.robotics().fly(args(4.0))), "a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(!events.isEmpty(), "its flight ended"))
 			.thenExecute(() -> {
@@ -841,7 +841,7 @@ public class GolemFlightGameTest {
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
 				was[0] = golem.position();
-				same(helper, golem.robotics().walk(args(FAR + 36)).first(), true, "a command");
+				helper.assertTrue(Queued.started(golem.robotics().walk(args(FAR + 36))), "a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(golem.position().distanceTo(was[0]) > 0.5, "it walks: " + events))
 			.thenExecute(() -> {
@@ -867,7 +867,7 @@ public class GolemFlightGameTest {
 				legs(helper).forEach(GolemLegs::discard); // (out of its way: its own legs under it are solid)
 				from[0] = golem.getY();
 				helper.assertTrue(from[0] - bottom > down + 1, "the pit's deep enough: " + (from[0] - bottom));
-				same(helper, golem.robotics().fly(args(0.0, 0.0, -down)).first(), true, "a command");
+				helper.assertTrue(Queued.started(golem.robotics().fly(args(0.0, 0.0, -down))), "a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("fly")), "it flew all the way: " + events))
 			.thenExecute(() -> helper.assertTrue(Math.abs(from[0] - golem.getY() - down) < 1e-3, "down " + down + ": " + (from[0] - golem.getY())))
@@ -976,7 +976,7 @@ public class GolemFlightGameTest {
 			.thenExecuteAfter(1, () -> {
 				events.clear();
 				was[0] = ((net.minecraft.world.entity.Entity) pig[0]).position();
-				helper.assertTrue(Boolean.TRUE.equals(golem.robotics().land(args(true)).first()), "land(true): a command");
+				helper.assertTrue(Queued.started(golem.robotics().land(args(true))), "land(true): a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(!events.isEmpty(), "its landing ended"))
 			.thenExecute(() -> {
@@ -1012,7 +1012,7 @@ public class GolemFlightGameTest {
 				legs.setPos(legs.getX(), bottom, legs.getZ()); // (its legs at the bottom, far below)
 				height[0] = golem.getY() - bottom; // (its torso comes down to where its legs stand)
 				helper.assertTrue(height[0] > 4 * BotGolem.LANDING_SLOWING, "far above them: " + height[0]);
-				helper.assertTrue(Boolean.TRUE.equals(golem.robotics().land(args()).first()), "land(): its legs found");
+				helper.assertTrue(Queued.started(golem.robotics().land(args())), "land(): its legs found");
 				began[0] = helper.getTick();
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("land")), "down onto its legs: " + events))

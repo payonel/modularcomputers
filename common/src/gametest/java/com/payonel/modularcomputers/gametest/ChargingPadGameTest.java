@@ -125,8 +125,7 @@ public class ChargingPadGameTest {
 		TestPrograms.flash(computer, board -> {
 			while (true) {
 				board.waitForInterrupt(WAIT, padAddress);
-				Object event;
-				while ((event = board.invoke(padAddress, "pull").first()) != null) {
+				for (Object event : Queued.all(board, padAddress, "events")) {
 					synchronized (heard) {
 						heard.add((Map<?, ?>) event);
 					}
@@ -158,12 +157,12 @@ public class ChargingPadGameTest {
 		ChargingPadBlockEntity pad = pad(helper, false);
 		pad.device().accepting(true); // (a running computer has it: its events are kept for its program)
 		pad.device().docked("a robot");
-		helper.assertTrue(pad.device().interruptPending(), "its event waits");
+		helper.assertTrue(Queued.waiting(pad.device()), "its event waits");
 		var registries = helper.getLevel().registryAccess();
 		var loaded = (ChargingPadBlockEntity) net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pad.getBlockPos(),
 			pad.getBlockState(), pad.saveWithFullMetadata(registries), registries);
-		helper.assertTrue(loaded.device().interruptPending(), "its event still waits after a reload (a save isn't a power cut)");
-		Object event = loaded.device().pull(new com.payonel.modularcomputers.runtime.Arguments(java.util.List.of())).first();
+		helper.assertTrue(Queued.waiting(loaded.device()), "its event still waits after a reload (a save isn't a power cut)");
+		Object event = Queued.next(loaded.device());
 		helper.assertTrue(event instanceof java.util.Map<?, ?> map && "docked".equals(map.get("event")) && "a robot".equals(map.get("id")),
 			"the event it was, got " + event);
 		helper.succeed();

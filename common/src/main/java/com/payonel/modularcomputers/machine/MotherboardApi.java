@@ -3,6 +3,7 @@ package com.payonel.modularcomputers.machine;
 import com.payonel.modularcomputers.bus.Bus;
 import com.payonel.modularcomputers.bus.BusStatus;
 import com.payonel.modularcomputers.bus.Device;
+import com.payonel.modularcomputers.bus.DeviceQueue;
 import com.payonel.modularcomputers.bus.VirtualBus;
 import com.payonel.modularcomputers.console.ConsoleSplitter;
 import com.payonel.modularcomputers.device.Terminal;
@@ -32,8 +33,6 @@ final class MotherboardApi implements Board {
 	private final LongSupplier memoryUsed;
 	/** The program's memory, which devices charge what they hold for it to. */
 	private final java.util.function.Supplier<com.payonel.modularcomputers.runtime.MemoryAccount> account;
-	/** The bus's changes when the program last listed it: newer ones raise the bus's interrupt. */
-	private int listedChanges;
 
 	MotherboardApi(Motherboard board, LongSupplier uptime, LongSupplier memoryUsed,
 		java.util.function.Supplier<com.payonel.modularcomputers.runtime.MemoryAccount> account,
@@ -43,7 +42,6 @@ final class MotherboardApi implements Board {
 		this.uptime = uptime;
 		this.memoryUsed = memoryUsed;
 		this.account = account;
-		this.listedChanges = board.bus().changes();
 	}
 
 	/** A device by address: on the physical bus, or a virtual one by name. */
@@ -55,7 +53,6 @@ final class MotherboardApi implements Board {
 
 	@Override
 	public List<DeviceInfo> list() {
-		listedChanges = board.bus().changes();
 		Bus bus = board.bus();
 		return bus.addresses().stream()
 			.map(address -> new DeviceInfo(address, bus.id(address), type(address).orElseThrow()))
@@ -139,14 +136,17 @@ final class MotherboardApi implements Board {
 		}
 		if (device.get() instanceof com.payonel.modularcomputers.device.Buffered buffered && !buffered.isFree(method)
 			&& DeviceMethods.of(device.get()).containsKey(method)) {
-			if (buffered.endsFull()) { // (its program's unread ends fill it: none is ever dropped, so it takes no more till they're read)
-				return Result.fail(com.payonel.modularcomputers.runtime.Failure.limit("events", buffered.endsMax())); // (its own limit: the setting, as its queue reads it)
+			if (buffered.actions().contains(method)) {
+				DeviceQueue results = queue(device.get(), DeviceQueue.ACTIONS);
+				if (results.full()) { // (its results are never thrown away: with no room for another's it takes no action till they're read)
+					return Result.fail(com.payonel.modularcomputers.runtime.Failure.limit(DeviceQueue.ACTIONS, results.capacity())); // (its own limit: the setting, as its queue reads it)
+				}
 			}
 			String refused = buffered.refusal(method);
 			if (refused != null) {
 				// A command while another runs: nothing done (mcos waits, its thread only), and always the
-				// device whose news ends the wait, by its id: its own, or another's (a card's robot). One
-				// shape (the user's): false, why, the id to wait on.
+				// device whose news ends the wait, by its id (its own, or another's: a card's robot), and the
+				// queue that has it. One shape (the user's): false, why, the id and the queue to wait on.
 				if (refused.equals(com.payonel.modularcomputers.runtime.Failure.DRIFTED)) {
 					return Result.fail(com.payonel.modularcomputers.runtime.Failure.drifted(buffered.drift())); // (not a wait: no device to wait on)
 				}
@@ -154,8 +154,8 @@ final class MotherboardApi implements Board {
 				String waitOn = board.bus().addressOf(blocker != null ? blocker : device.get())
 					.map(at -> java.util.Objects.requireNonNullElse(board.bus().id(at), at)).orElse(address);
 				return Result.fail(switch (refused) {
-					case com.payonel.modularcomputers.runtime.Failure.BUSY -> com.payonel.modularcomputers.runtime.Failure.busy(waitOn);
-					case com.payonel.modularcomputers.runtime.Failure.HELD -> com.payonel.modularcomputers.runtime.Failure.held(waitOn);
+					case com.payonel.modularcomputers.runtime.Failure.BUSY -> com.payonel.modularcomputers.runtime.Failure.busy(waitOn, buffered.waitsFor());
+					case com.payonel.modularcomputers.runtime.Failure.HELD -> com.payonel.modularcomputers.runtime.Failure.held(waitOn, buffered.waitsFor());
 					default -> throw new IllegalStateException("a refusal with no shape: " + refused);
 				});
 			}
@@ -180,15 +180,75 @@ final class MotherboardApi implements Board {
 		}
 	}
 
-	@Override
-	public List<String> waitForInterrupt(double seconds, String... sources) {
-		// The runner does the waiting; called directly, it doesn't wait.
-		return com.payonel.modularcomputers.runtime.DeviceNames.ready(this, interrupts(), List.of(sources));
+	/** The queues of what {@code id} names (a device, the bus, the console, an open handle); null: it isn't there. */
+	private List<DeviceQueue> queuesOf(Object id) {
+		if (id instanceof com.payonel.modularcomputers.runtime.Handle handle) {
+			return handle.isOpen() ? handle.queues() : null;
+		}
+		String name = String.valueOf(id);
+		if (name.equals(BUS)) {
+			return board.bus().queues();
+		}
+		return device(name).map(MotherboardApi::queuesOn).orElse(null);
+	}
+
+	private static List<DeviceQueue> queuesOn(Object device) {
+		return device instanceof Device real ? real.queues() : device instanceof ConsoleSplitter console ? console.queues() : List.of();
+	}
+
+	private static DeviceQueue queue(Object device, String name) {
+		return queuesOn(device).stream().filter(queue -> queue.name().equals(name)).findFirst().orElseThrow();
 	}
 
 	@Override
-	public String addressOf(String name) {
-		return board.bus().address(name).orElse(name);
+	public Optional<Map<String, QueueInfo>> queues(Object id) {
+		return Optional.ofNullable(queuesOf(id)).map(queues -> {
+			Map<String, QueueInfo> said = new LinkedHashMap<>();
+			queues.forEach(queue -> said.put(queue.name(), new QueueInfo(queue.lossless(), queue.capacity(), queue.used(), queue.doc())));
+			return said;
+		});
+	}
+
+	@Override
+	public Result read(Object id, String name, long max) {
+		List<DeviceQueue> queues = queuesOf(id);
+		if (queues == null) {
+			return Result.fail(id instanceof com.payonel.modularcomputers.runtime.Handle ? com.payonel.modularcomputers.device.Disk.CLOSED
+				: com.payonel.modularcomputers.runtime.Failure.notFound("device", id));
+		}
+		for (DeviceQueue queue : queues) {
+			if (queue.name().equals(name)) {
+				try {
+					return queue.read(Math.max(1, max));
+				} catch (RuntimeException e) {
+					return Result.fail(com.payonel.modularcomputers.runtime.Failure.internalError(name, e)); // (a device never stops the machine)
+				}
+			}
+		}
+		return Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("queue", name));
+	}
+
+	@Override
+	public Map<Object, com.payonel.modularcomputers.runtime.WaitSource.Ready> waitForInterrupt(double seconds, Object... sources) {
+		throw new UnsupportedOperationException("waitForInterrupt() is handled by the program runner");
+	}
+
+	@Override
+	public Optional<List<String>> ready(Object id) {
+		List<DeviceQueue> queues = queuesOf(id);
+		if (queues == null) {
+			return Optional.empty();
+		}
+		List<String> ready = new ArrayList<>(queues.size() + 1);
+		for (DeviceQueue queue : queues) {
+			if (queue.ready()) {
+				ready.add(queue.name());
+			}
+		}
+		if (id instanceof String name && device(name).orElse(null) instanceof Device device && device.interruptPending()) {
+			ready.add(com.payonel.modularcomputers.runtime.WaitSource.ITS_OWN);
+		}
+		return Optional.of(ready);
 	}
 
 	@Override
@@ -226,47 +286,11 @@ final class MotherboardApi implements Board {
 	}
 
 	@Override
-	public Optional<String> streamMethod(String address) {
-		if (address.equals(VirtualBus.CONSOLE)) {
-			return Optional.of("read");
-		}
-		return board.bus().device(address).map(Device::streamMethod);
-	}
-
-	@Override
 	public int inboxSize() {
 		int size = 0;
 		for (MemoryInfo stick : board.chassis().memory()) {
 			size += MemoryTier.values()[stick.tier() - 1].inbox();
 		}
 		return size;
-	}
-
-	/**
-	 * The interrupts pending now: the bus's (it changed since last listed), the console's (keys
-	 * wait at a terminal in its group), then each device's, in bus order. A terminal in the
-	 * console's group with keys waiting raises the console's as well as its own (both read them).
-	 */
-	List<String> interrupts() {
-		List<String> pending = new ArrayList<>();
-		Bus bus = board.bus();
-		ConsoleSplitter console = board.virtualBus().console();
-		if (bus.changes() != listedChanges) {
-			pending.add(BUS);
-		}
-		int consoleAt = pending.size();
-		boolean[] keys = {false}; // keys wait at a terminal in the console's group: the console's interrupt too
-		bus.forEach((address, device) -> {
-			if (device.interruptPending()) {
-				pending.add(address);
-				if (device instanceof Terminal && console.isBound(address)) {
-					keys[0] = true;
-				}
-			}
-		});
-		if (keys[0]) {
-			pending.add(consoleAt, VirtualBus.CONSOLE);
-		}
-		return pending;
 	}
 }

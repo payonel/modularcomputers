@@ -2,7 +2,7 @@
 -- conveyor does: lua piston-pusher.lua [face] &
 --
 -- push is a pulse: the arm goes out and comes back by itself. When nothing will move (the line
--- of blocks is too long, or something immovable is in the way) its end says so (blocked, the block
+-- of blocks is too long, or something immovable is in the way) its result says so (blocked, the block
 -- that won't move, or - when no one block is to blame, and the face: "blocked - east"):
 -- the program says so once, waits longer, and tries again, so it costs little while blocked.
 -- Every push costs power, moved or not.
@@ -21,17 +21,14 @@ local function log(text)
   file:close()
 end
 
--- The end of the piston's last 'method' command (its event): ok, or not, why, and for blocked the
--- block that won't move ("": no one block) and the face.
-local function ended(fd, method)
-  while true do
-    local got = sys.ioctl(fd, "pull")
-    if got and got.event == method then
-      return got
-    elseif not got then
-      sys.poll({[fd] = {PRI = true}})
-    end
-  end
+-- Waits for the result of the piston's action numbered 'action' (what its call answered): ok, or not,
+-- why, and for blocked the block that won't move ("": no one block) and the face.
+local function ended(fd, action)
+  local got
+  repeat
+    got = assert(sys.ioctl(fd, "read", "actions"))
+  until got.action >= action
+  return got
 end
 
 -- What a failed end says: its why, and a blocked one's block's name (- for none: its name is "") and face.
@@ -44,9 +41,9 @@ end
 
 local blocked = false
 while true do
-  local done, why = sys.ioctl(piston, "push", face)
-  local got = done and ended(piston, "push")
-  if done and got.ok then
+  local action, why = sys.ioctl(piston, "push", face)
+  local got = action and ended(piston, action)
+  if got and got.ok then
     if blocked then
       log("moving again")
     end

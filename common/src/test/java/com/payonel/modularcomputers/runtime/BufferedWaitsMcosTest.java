@@ -252,7 +252,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			  local fd = assert(sys.open("/dev/crafting0", "r"))
 			  answer = table.pack(sys.ioctl(fd, "store", "front")) -- waits: its robot's walking
 			end)
-			sys.sleep(0.3)
+			while storer:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its store)
 			robot.stop()
 			storer:join()
 			local out = io.open("/out", "w")
@@ -276,7 +276,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			local feeder = thread.create(function()
 			  answer = table.pack(sys.write(fd, "walk 60\\nturn right\\nwalk 2\\n")) -- the turn waits for the walk
 			end)
-			sys.sleep(0.3)
+			while feeder:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its write)
 			local stop = assert(sys.open("/dev/robotics0", "w"))
 			assert(sys.write(stop, "stop\\n"))
 			feeder:join()
@@ -348,7 +348,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			local feeder = thread.create(function()
 			  sys.write(fd, "walk 3\\nturn right\\n") -- the turn waits for the walk
 			end)
-			sys.sleep(0.1)
+			while feeder:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its write)
 			feeder:kill()
 			assert(sys.write(fd, "walk 1\\n")) -- waits for the walk 3, then goes: only it
 			local out = io.open("/out", "w")
@@ -542,7 +542,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 		assertThat(holding[0]).as("then let go").isFalse();
 	}
 
-	/** A redstone file read anew from its start (seek, the GPIO way) keeps a command's end for its pull: only the faces' changes are in the state. */
+	/** A redstone file read anew from its start (seek, the GPIO way) keeps an action's result for its read (a lossless queue): only the faces' changes are in the state. */
 	@Test
 	void aRedstoneFileReadAnewKeepsASetsEnd() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
@@ -555,7 +555,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			sys.poll({[fd] = {PRI = true}}, 1) -- (a poll takes what's come into the file)
 			assert(sys.lseek(fd, 0))
 			sys.read(fd, 1000)
-			local ended = sys.ioctl(fd, "pull")
+			local ended = sys.ioctl(fd, "read")
 			local out = io.open("/out", "w")
 			out:write(tostring(ended and ended.event), " ", tostring(ended and ended.ok), "\\n")
 			out:close()

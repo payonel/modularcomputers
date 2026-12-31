@@ -1,6 +1,6 @@
--- The robotic piston's driver, for its /dev file: its events as lines, a move's end each: the
--- method, then ok or failed and why ("push ok", "retract failed stopped"), as the piston's command
--- ended (each move a command, done once its arm has moved); a blocked one's block and face follow,
+-- The robotic piston's driver, for its /dev file: its results as lines, one a move: the
+-- method, then ok or failed and why ("push ok", "retract failed stopped"), as the move
+-- ended (once its arm has moved); a blocked one's block and face follow,
 -- the block's name - when none is named (its name "") ("push failed blocked minecraft:obsidian east", "push failed
 -- blocked - up").
 return {

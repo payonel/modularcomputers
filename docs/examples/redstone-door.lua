@@ -4,7 +4,7 @@
 -- The door (an iron door, a piston) is on the north face. It uses the card's methods, through its
 -- file's ioctls: get to read the button, set to power the door. sys.poll waits for the card to
 -- change (PRI), and with a time limit for the door to stay open. A redstone file's PRI stays on
--- until the file is sought back to its start, so the program seeks after each wake.
+-- until its events are read or the file is sought back to its start, so the program seeks after each wake.
 local sys = require("sys")
 
 local BUTTON = "west"
@@ -12,6 +12,7 @@ local DOOR = "north"
 local HOLD = 3 -- seconds the door stays open after the last change
 
 local card = assert(sys.open("/dev/redstone0"))
+assert(sys.ioctl(card, "listen", "events")) -- (what the world changes; not the results of sets, which it doesn't read)
 local watch = {[card] = {PRI = true}}
 
 -- Waits until the card changes, or 'seconds' pass: whether it changed.

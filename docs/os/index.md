@@ -17,10 +17,10 @@ and you'll see exactly how a program talks to the computer's hardware.
 1. [Booting your own code](/os/boot/). The smallest OS there is: it says hello and turns the computer
    off. You learn how a computer finds and starts an OS, and how to put your files on a disk.
 2. [Reading the keyboard](/os/keyboard/). An OS that reads a line you type and says it back. You
-   learn the two calls everything else is built on: waiting for a device, and calling one.
+   learn the two calls everything else is built on: waiting for a device, and reading it.
 3. [A command shell](/os/shell/). A prompt that runs commands: list the devices, call their methods,
    read and write files, run programs. About 270 lines, all of it on the page.
-4. [Talking to devices](/os/devices/). Using your shell to drive a redstone card, take its events,
+4. [Talking to devices](/os/devices/). Using your shell to drive a redstone card, read its queues,
    and run programs you write for your OS.
 
 Do them in order: each page's OS is the last one with more added.
@@ -49,7 +49,8 @@ are listed in [Devices](/devices/#from-the-eeprom-the-board-api). The ones this 
 |---|---|
 | `board.list()` | the devices on the bus: a table each with `address`, `type` and `id` |
 | `board.invoke(address, method, ...)` | calls a device's method: `true` and its answers, or `false` and its failure, `{why, ...}` |
-| `board.waitForInterrupt(seconds, sources...)` | sleeps until one of the devices named has news (any device, when none are named), or the time is up; gives the ones that do |
+| `board.read(address, queue)` | takes the next item of one of a device's [queues](/concepts/queues/), `nil` when there's none; `board.queues(address)` lists them |
+| `board.waitForInterrupt(seconds, ...)` | sleeps until one of the devices named has something to read, or the time is up (with none named, it's a sleep); gives those that do, and which of their queues |
 | `board.methods(address)`, `board.doc(address, method)` | what a device can do, and what one method does |
 | `board.uptime()` | how long the computer has been running, in game ticks (20 a second) |
 | `board.poweroff()`, `board.reboot()` | turns the computer off, or restarts it |

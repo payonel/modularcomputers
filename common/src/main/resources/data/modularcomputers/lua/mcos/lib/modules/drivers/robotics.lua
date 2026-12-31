@@ -22,8 +22,8 @@
 --                                then catches it there)
 --   setPosition [forward [right [up [heading]]]]  (says where it is, its origin moved to make it so; none: its origin here)
 --   setPathfinding true|false
--- How an action that runs over time went comes as an event named after it (poll's PRI; the pull
--- ioctl: {event = "walk", ok, why}), and notices of what no program asked for ({event = "notice",
+-- How an action that runs over time went is a result named after it (poll's PRI; the read
+-- ioctl, queue actions: {event = "walk", ok, why}), and what no program asked for a notice (queue events: {event = "notice",
 -- why = "shove", drift}, {event = "notice", why = "fall", drift, below}; {event = "notice",
 -- why = "held", id} as a field takes hold, id "" once let go; {event = "notice", why = "blocked",
 -- name, face, position} as a pathfinding walk's way meets what it didn't expect). Its scans, hands

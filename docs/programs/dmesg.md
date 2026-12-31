@@ -15,7 +15,7 @@ hidden: true
 
 ## Description
 
-<strong>dmesg</strong> prints the kernel's log, oldest first: devices joining and leaving the bus, each event the kernel takes from a device (a motion, a key, a frame), mounts, a process that crashed (past its own error handler: a program's error is reported by the program, as an exit), and the kernel's own messages. It keeps the last 200.
+<strong>dmesg</strong> prints the kernel's log, oldest first: devices joining and leaving the bus, each event the kernel takes from a device (a motion, a result, a frame), mounts, a process that crashed (past its own error handler: a program's error is reported by the program, as an exit), and the kernel's own messages. It keeps the last 200.
 
 Each line is an entry, as OpenOS's <strong>dmesg</strong> showed events: the time by the world's clock, in brackets; where it came from (a device's name as <strong>lsdev</strong>(1) gives it, or <strong>mount</strong>, <strong>kernel</strong>, a process as its path and pid); the device's id; and what happened. On a terminal they're in color, OpenOS's: the time red, where green, the id yellow.
 

@@ -31,7 +31,7 @@ class DeviceExamplesTest extends McosHarness {
 	 * read yet and the next one would be read as one (the level after both).
 	 */
 	private void heard(RedstoneCard card) {
-		settle(() -> server.isEmpty() && !card.interruptPending());
+		settle(() -> server.isEmpty() && !com.payonel.modularcomputers.machine.Reads.waiting(card));
 		untilIdle();
 	}
 

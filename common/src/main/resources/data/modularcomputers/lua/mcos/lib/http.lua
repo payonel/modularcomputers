@@ -1,6 +1,6 @@
--- http: requests through the internet card, for wget and curl: its /dev file and its methods, as
--- any device is used (ioctls by the method's name: request, response, read, close), and poll's PRI
--- to wait for its news. request(url, options) makes one, following redirects when options.follow
+-- http: requests through the internet card, for wget and curl: its /dev file's request ioctl gives a
+-- file for each request, whose queues are read as any device's (read's "head", its status and headers,
+-- and "body", its bytes; each waits for what's to come), and closing it stops it. request(url, options) makes one, following redirects when options.follow
 -- (each hop a new request, judged by the card again: a redirect can't lead it where a URL couldn't),
 -- up to MAX_REDIRECTS; it gives the response ({status, message, headers, url: where it came from})
 -- and its body ({read = function(n), close = function()}: read gives what's come, at most n bytes, "" at the end, or nil
@@ -58,16 +58,14 @@ local function said(why, failure)
   return table.concat(words, " ")
 end
 
--- Asks a method again, waiting for the card's news, until it answers (false: not yet) or fails: its
--- answer, or nil, its failure as words and the failure.
-local function await(fd, method, handle, ...)
-  while true do
-    local answer, why, _, failure = sys.ioctl(fd, method, handle, ...)
-    if answer ~= false then
-      return answer, answer == nil and said(why, failure) or why, failure
-    end
-    sys.poll({[fd] = {PRI = true}})
+-- A request's next item of a queue (of its body, at most n bytes; "" at its end), or nil, its failure
+-- as words and the failure.
+local function take(page, queue, n)
+  local answer, why, _, failure = sys.ioctl(page, "read", queue, n)
+  if answer == nil then
+    return nil, said(why, failure), failure
   end
+  return answer
 end
 
 function http.request(url, options)
@@ -83,14 +81,14 @@ function http.request(url, options)
   local hops = 0
   local method, body = options.method, options.body
   while true do
-    local handle, err, _, failure = sys.ioctl(fd, "request", url, method, options.headers, body)
-    if not handle then
+    local page, err, _, failure = sys.ioctl(fd, "request", url, method, options.headers, body)
+    if not page then
       sys.close(fd)
       return nil, said(err, failure), failure
     end
-    local response, failed, why = await(fd, "response", handle)
+    local response, failed, why = take(page, "head")
     if not response then
-      sys.ioctl(fd, "close", handle)
+      sys.close(page)
       sys.close(fd)
       return nil, failed, why
     end
@@ -99,15 +97,15 @@ function http.request(url, options)
     if not (options.follow and REDIRECTS[response.status] and location) then
       local reader = {}
       function reader.read(_, n)
-        return await(fd, "read", handle, n)
+        return take(page, "body", n)
       end
       function reader.close()
-        sys.ioctl(fd, "close", handle)
+        sys.close(page)
         sys.close(fd)
       end
       return response, reader
     end
-    sys.ioctl(fd, "close", handle)
+    sys.close(page)
     hops = hops + 1
     if hops > http.MAX_REDIRECTS then
       sys.close(fd)

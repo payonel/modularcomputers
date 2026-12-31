@@ -101,7 +101,7 @@ class LuaRunnerTest {
 			collectgarbage() -- (as stock Lua: growing a stack never collects, so the next call may fail until something does)
 			board.invoke("console", "write", tostring(total == stick) .. " " .. tostring(fits) .. " "
 			  .. tostring(used > 0 and used < 64 * 1024) .. " " .. tostring(ok) .. " " .. tostring(err))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""".formatted(stick));
 		untilParked();
 		assertThat(row(0)).as("the RAM is the program's; used is counted above the baseline; past it, Lua's own error")
@@ -126,7 +126,7 @@ class LuaRunnerTest {
 				return java.util.List.of();
 			}
 		});
-		boot("while true do board.waitForInterrupt(nil, 'park') end");
+		boot("while true do board.waitForInterrupt() end");
 		assertThat(machine.isAborted()).as("off, its light blinking").isTrue();
 		assertThat(machine.lastShutdown().cause()).isEqualTo(com.payonel.modularcomputers.machine.Shutdown.Cause.NO_PROGRAM);
 		assertThat(machine.lastShutdown().message()).isEqualTo(Cpu.NO_RAM);
@@ -136,7 +136,7 @@ class LuaRunnerTest {
 	void helloWorldOnTheConsoleThenHalt() {
 		boot("""
 			board.invoke("console", "write", "hello world\\n")
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			error("halt returned")
 			""");
 		untilParked();
@@ -193,7 +193,7 @@ class LuaRunnerTest {
 			local ok, w, h = board.invoke("id:screen", "getSize")
 			local bad, why = board.invoke("id:nothing", "write", "x")
 			board.invoke("console", "write", tostring(ok) .. " " .. w .. "x" .. h .. " " .. tostring(bad) .. " " .. type(why) .. " " .. why.why)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).as("a failure: false and a table, its why").startsWith("true 50x16 false table not_found");
@@ -205,7 +205,7 @@ class LuaRunnerTest {
 			local devices = board.list()
 			local hw = board.hardware()
 			board.invoke("console", "write", #devices .. " " .. devices[1].type .. " " .. hw.cpu.tier .. " " .. math.type(board.uptime()))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("1 terminal 3 integer");
@@ -217,7 +217,7 @@ class LuaRunnerTest {
 			local n = 0
 			for i = 1, 1000000 do n = n + 1 end
 			board.invoke("console", "write", "counted " .. n)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("counted 1000000");
@@ -228,7 +228,7 @@ class LuaRunnerTest {
 		boot("""
 			for i = 1, 300 do board.invoke("id:screen", "getSize") end
 			board.invoke("console", "write", "done")
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("done");
@@ -238,26 +238,26 @@ class LuaRunnerTest {
 	void waitingForAnInterruptSleepsUntilItsTimeIsUp() {
 		boot("""
 			local pending = board.waitForInterrupt(1, "id:screen")
-			board.invoke("console", "write", "woke " .. #pending)
-			while true do board.waitForInterrupt(nil, 'park') end
+			board.invoke("console", "write", "woke " .. tostring(next(pending)))
+			while true do board.waitForInterrupt() end
 			""");
 		settle(() -> machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
 		untilParked();
-		assertThat(row(0)).isEqualTo("woke 0");
+		assertThat(row(0)).isEqualTo("woke nil");
 	}
 
 	@Test
 	void anInterruptWakesItWithTheSourcesPending() {
 		boot("""
 			local pending = board.waitForInterrupt(nil, "console") -- a bound terminal's keys come through the console
-			local ok, key = board.invoke("console", "read")
-			board.invoke("console", "write", "woke " .. pending[1] .. " " .. key)
-			while true do board.waitForInterrupt(nil, 'park') end
+			local ok, key = board.read("console", "data")
+			board.invoke("console", "write", "woke " .. table.concat(pending.console, ",") .. " " .. key)
+			while true do board.waitForInterrupt() end
 			""");
 		settle(() -> machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
 		screen.press("x");
 		untilParked();
-		assertThat(row(0)).isEqualTo("woke console x");
+		assertThat(row(0)).isEqualTo("woke data x");
 	}
 
 	/**
@@ -268,27 +268,25 @@ class LuaRunnerTest {
 	@Test
 	void aWaitAfterTheConsolesKeysAreReadReportsNothingRaised() {
 		boot("""
-			board.list() -- (the bus's news taken: only the keys are news)
 			local line = ""
 			repeat
 			  board.waitForInterrupt(nil, "console")
-			  local ok, keys = board.invoke("console", "read")
+			  local ok, keys = board.read("console", "data")
 			  line = line .. (keys or "")
 			until line:find("\\r")
-			local after = board.waitForInterrupt(0.1) -- every source: nothing's left to read
-			local again = board.waitForInterrupt(0.1)
-			board.invoke("console", "write", "read " .. line:gsub("\\r", "|") .. " then " .. #after .. "," .. #again
-			  .. " " .. table.concat(after, "+") .. " " .. tostring(select(2, board.invoke("console", "read")))
-			  .. " " .. tostring(select(2, board.invoke("id:screen", "read"))))
-			while true do board.waitForInterrupt(nil, 'park') end
+			local after = board.waitForInterrupt(0.1, "console", "id:screen", "bus") -- nothing's left to read
+			local again = board.waitForInterrupt(0.1, "console", "id:screen", "bus")
+			board.invoke("console", "write", "read " .. line:gsub("\\r", "|") .. " then " .. tostring(next(after)) .. "," .. tostring(next(again)) .. " " .. tostring(select(2, board.read("console", "data")))
+			  .. " " .. tostring(select(2, board.read("id:screen", "data"))))
+			while true do board.waitForInterrupt() end
 			""");
 		for (String key : java.util.List.of("l", "s", " ", "/", "\r")) {
 			settle(() -> machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
 			screen.type(key);
-			settle(() -> !screen.interruptPending()); // (taken before the next)
+			settle(() -> !com.payonel.modularcomputers.machine.Reads.waiting(screen)); // (taken before the next)
 		}
 		untilParked();
-		assertThat(row(0)).isEqualTo("read ls /| then 0,0  nil nil");
+		assertThat(row(0)).isEqualTo("read ls /| then nil,nil nil nil");
 	}
 
 	@Test
@@ -303,7 +301,7 @@ class LuaRunnerTest {
 			local first = inner()
 			local sorted = inner()
 			board.invoke("console", "write", first .. " " .. sorted)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("plain yield 123");
@@ -334,7 +332,7 @@ class LuaRunnerTest {
 			local _, image = board.invoke("eeprom", "get")
 			if string.match(image, "%-%- rebooted$") then
 			  board.invoke("console", "write", "again")
-			  while true do board.waitForInterrupt(nil, 'park') end
+			  while true do board.waitForInterrupt() end
 			end
 			board.invoke("eeprom", "set", image .. string.char(10) .. "-- rebooted")
 			board.reboot()
@@ -358,7 +356,7 @@ class LuaRunnerTest {
 			table.sort(names)
 			board.invoke("console", "write", table.concat(names, ",") .. "\\r\\n" .. tostring(host) .. " "
 			  .. tostring(load("return debug")() == debug) .. " " .. tostring(debug.getregistry))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).as("the sandbox's debug has only what a program needs for its own coroutines: frozen ones, hooks, and a traceback")
@@ -384,9 +382,9 @@ class LuaRunnerTest {
 	@Test
 	void aReflashedImageKeepsItsBytesAcrossAReboot() {
 		Eeprom eeprom = new Eeprom("""
-			local next = 'board.invoke("console", "write", "length " .. #"' .. string.char(233) .. '") while true do board.waitForInterrupt(nil, "park") end'
+			local next = 'board.invoke("console", "write", "length " .. #"' .. string.char(233) .. '") while true do board.waitForInterrupt() end'
 			board.invoke("eeprom", "set", next)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		Map<String, Device> devices = new LinkedHashMap<>();
 		devices.put("id:screen", screen);
@@ -423,7 +421,7 @@ class LuaRunnerTest {
 			  board.waitForInterrupt(0.25, "id:screen")
 			end
 			board.invoke("console", "write", " total " .. total)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		settle(() -> row(0).startsWith("12"));
 		byte[] saved = machine.persistProgram().orElseThrow();
@@ -488,7 +486,7 @@ class LuaRunnerTest {
 			end
 			collectgarbage()
 			board.invoke("console", "write", "bad " .. bad .. (finalized > 0 and " finalized" or " none finalized"))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).as("every reply its own call's, and no call left spinning").isEqualTo("bad 0 finalized");
@@ -523,7 +521,7 @@ class LuaRunnerTest {
 			end
 			board.invoke("console", "write", (ran > 100 and "ran" or "few ran: " .. ran) .. " firmware " .. firmware
 			  .. " elsewhere " .. elsewhere .. " fits " .. fits .. " " .. tostring(user))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("ran firmware 0 elsewhere 0 fits 0 false");
@@ -539,7 +537,7 @@ class LuaRunnerTest {
 		boot("""
 			local _, n = board.invoke("id:counter", "hit")
 			board.invoke("console", "write", "hits " .. n)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		long end = System.nanoTime() + 5_000_000_000L;
@@ -578,7 +576,7 @@ class LuaRunnerTest {
 			local _, n = board.invoke("id:counter", "hit")
 			for i = 1, 3000000 do x = x + 1 end
 			board.invoke("console", "write", "hits " .. n)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		settle(runner::alive);
@@ -600,7 +598,7 @@ class LuaRunnerTest {
 
 	@Test
 	void aWaitSavedPartwayEndsOnItsDeadlineOnTheSavedClock() {
-		boot("board.waitForInterrupt(4, \"nothing\") while true do board.waitForInterrupt(nil, 'park') end"); // 80 ticks
+		boot("board.waitForInterrupt(4) while true do board.waitForInterrupt() end"); // 80 ticks
 		settle(() -> machine.uptime() >= 40 && machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
 		byte[] saved = machine.persistProgram().orElseThrow();
 		long at = machine.uptime();
@@ -621,7 +619,7 @@ class LuaRunnerTest {
 			local n = 0
 			for i = 1, 3000000 do n = n + 1 end
 			board.invoke("console", "write", "counted " .. n)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		settle(runner::alive);
@@ -648,10 +646,10 @@ class LuaRunnerTest {
 		boot("""
 			local _, file = board.invoke("sata:0", "open", "/log.txt", "w")
 			board.invoke(file, "write", "before ")
-			board.waitForInterrupt(0.5, "nothing")
+			board.waitForInterrupt(0.5)
 			board.invoke(file, "write", "after")
 			board.invoke(file, "close")
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		settle(() -> machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
 		byte[] saved = machine.persistProgram().orElseThrow();
@@ -670,7 +668,7 @@ class LuaRunnerTest {
 	void theBootloaderRunsTheFirstDisksInit(@org.junit.jupiter.api.io.TempDir java.nio.file.Path world) throws Exception {
 		java.nio.file.Path folder = world.resolve("boot-disk");
 		java.nio.file.Files.createDirectories(folder);
-		java.nio.file.Files.writeString(folder.resolve("init.lua"), "board.invoke('console', 'write', 'booted from ' .. ...) while true do board.waitForInterrupt(nil, 'park') end");
+		java.nio.file.Files.writeString(folder.resolve("init.lua"), "board.invoke('console', 'write', 'booted from ' .. ...) while true do board.waitForInterrupt() end");
 		Map<String, Device> devices = new LinkedHashMap<>();
 		devices.put("id:screen", screen);
 		devices.put("sata:0", new com.payonel.modularcomputers.device.Disk(com.payonel.modularcomputers.device.DiskTier.TIER_1, world.resolve("empty-disk")));
@@ -718,11 +716,11 @@ class LuaRunnerTest {
 		local keys = ""
 		while #keys < 3 do
 		  board.waitForInterrupt(nil, "console")
-		  local _, bytes = board.invoke("console", "read") -- every byte waiting
+		  local _, bytes = board.read("console", "data") -- every byte waiting
 		  keys = keys .. (bytes or "")
 		end
 		board.invoke("console", "write", keys)
-		while true do board.waitForInterrupt(nil, 'park') end
+		while true do board.waitForInterrupt() end
 		""";
 
 	/** Until its program waits on {@code source} at the server thread. */
@@ -735,11 +733,11 @@ class LuaRunnerTest {
 		local keys = ""
 		while #keys < 3 do
 		  board.waitForInterrupt(nil, "console")
-		  local _, bytes = board.invoke("console", "read") -- every byte waiting
+		  local _, bytes = board.read("console", "data") -- every byte waiting
 		  keys = keys .. (bytes or "")
 		end
 		board.invoke("console", "write", keys)
-		while true do board.waitForInterrupt(nil, 'park') end
+		while true do board.waitForInterrupt() end
 		""";
 
 	@Test
@@ -765,11 +763,11 @@ class LuaRunnerTest {
 		boot("""
 			local busy = board.uptime() while board.uptime() < busy + 2 do end -- (both events come meanwhile)
 			board.waitForInterrupt(nil, "id:redstone") -- cold: the server thread answers, and fills the inbox
-			board.invoke("id:redstone", "pull")
+			board.read("id:redstone", "events")
 			board.waitForInterrupt(nil, "id:redstone") -- warm: answered on the computer's thread
-			board.invoke("id:redstone", "pull")
+			board.read("id:redstone", "events")
 			board.invoke("console", "write", "done")
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		card.sense(0, 1);
@@ -788,15 +786,13 @@ class LuaRunnerTest {
 		devices.put("id:redstone", card);
 		TestBus.of(machine, devices);
 		boot("""
-			board.list() -- (so the bus has no interrupt raised: the key alone is news)
 			board.waitForInterrupt(nil, "console", "id:redstone") -- cold: the card's events into the inbox
 			board.invoke("console", "write", "busy")
 			local n = 0
 			for i = 1, 5000000 do n = n + 1 end -- a key is typed meanwhile
 			local ready = board.waitForInterrupt(nil, "console", "id:redstone") -- the inbox has the card's events, but the key is news
-			table.sort(ready)
-			board.invoke("console", "write", " " .. table.concat(ready, ","))
-			while true do board.waitForInterrupt(nil, 'park') end
+			board.invoke("console", "write", " " .. table.concat(ready.console, ",") .. " " .. table.concat(ready["id:redstone"], ","))
+			while true do board.waitForInterrupt() end
 			""");
 		for (int i = 1; i <= 3; i++) {
 			card.sense(0, i);
@@ -811,7 +807,7 @@ class LuaRunnerTest {
 		}
 		assertThat(runner.state()).as("its wait went to the server thread, not answered from the inbox without the key").isEqualTo(Runner.State.WAITING);
 		untilParked();
-		assertThat(row(0)).isEqualTo("busy console,id:redstone");
+		assertThat(row(0)).isEqualTo("busy data events");
 	}
 
 	/** Reads a ring's packets (between head and tail) as the program would, moving head on. */
@@ -831,13 +827,13 @@ class LuaRunnerTest {
 	@Test
 	void aRingFillsAsTheDeviceSendsWithNoCall() {
 		boot(READ_RING + """
-			local ring = board.ring("console", 4)
+			local ring = board.ring("console", "data", 4)
 			local typed = ""
 			while #typed < 3 do -- busy: no call, no wait; the firmware fills the ring as it resumes
 			  typed = typed .. table.concat(take(ring))
 			end
 			board.invoke("console", "write", typed)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		settle(() -> runner.state() == Runner.State.RUNNING && runner.queuedCalls() == 0);
@@ -846,7 +842,7 @@ class LuaRunnerTest {
 		screen.press("c");
 		untilParked();
 		assertThat(row(0)).isEqualTo("abc");
-		assertThat(runner.answered()).as("the bytes came with no call: only the write reached the server").isEqualTo(1);
+		assertThat(runner.answered()).as("the bytes came with no call: only the ring's making and the write reached the server").isEqualTo(2);
 	}
 
 	@Test
@@ -857,7 +853,7 @@ class LuaRunnerTest {
 		devices.put("id:redstone", card);
 		TestBus.of(machine, devices);
 		boot(READ_RING + """
-			local ring = board.ring("id:redstone", 2)
+			local ring = board.ring("id:redstone", "events", 2)
 			local n = 0
 			local busy = board.uptime() while board.uptime() < busy + 2 do end -- the events come meanwhile
 			local first = ring.tail - ring.head -- full: no more than its room
@@ -867,7 +863,7 @@ class LuaRunnerTest {
 			  got = got + #take(ring)
 			end
 			board.invoke("console", "write", first .. " " .. got)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		settle(() -> machine.runner().map(runner -> runner.state() == Runner.State.RUNNING).orElse(false));
 		for (int i = 1; i <= 5; i++) {
@@ -875,7 +871,7 @@ class LuaRunnerTest {
 		}
 		untilParked();
 		assertThat(row(0)).as("2 at first (its room), then all 5").isEqualTo("2 5");
-		assertThat(card.pull(new Arguments(java.util.List.of())).first()).as("none left in the card, none lost").isNull();
+		assertThat(com.payonel.modularcomputers.machine.Reads.event(card)).as("none left in the card, none lost").isNull();
 	}
 
 	/**
@@ -888,8 +884,8 @@ class LuaRunnerTest {
 	@Test
 	void aKeyLeftInTheDeviceAtASaveReachesTheRingAfterTheRestore() {
 		boot(READ_RING + """
-			local ring = board.ring("console", 8)
-			board.waitForInterrupt(0.5, "nothing") -- parked: saved here
+			local ring = board.ring("console", "data", 8)
+			board.waitForInterrupt(0.5) -- parked: saved here
 			local typed = ""
 			while #typed < 2 do
 			  local n = 0
@@ -897,7 +893,7 @@ class LuaRunnerTest {
 			  typed = typed .. table.concat(take(ring))
 			end
 			board.invoke("console", "write", typed)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		long end = System.nanoTime() + 10_000_000_000L;
@@ -936,8 +932,8 @@ class LuaRunnerTest {
 	/** "ab" on its way to a ring at a save, "cd" typed once it's loaded: before its first tick, or once its wait is over. */
 	private void typedAcrossASave(boolean atOnce) {
 		boot(READ_RING + """
-			local ring = board.ring("console", 8)
-			board.waitForInterrupt(0.5, "nothing") -- parked: what's typed meanwhile waits in the mailbox, not in the ring
+			local ring = board.ring("console", "data", 8)
+			board.waitForInterrupt(0.5) -- parked: what's typed meanwhile waits in the mailbox, not in the ring
 			local typed = ""
 			while #typed < 4 do
 			  local n = 0
@@ -945,7 +941,7 @@ class LuaRunnerTest {
 			  typed = typed .. table.concat(take(ring))
 			end
 			board.invoke("console", "write", typed)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
 		long end = System.nanoTime() + 10_000_000_000L;
@@ -1002,7 +998,7 @@ class LuaRunnerTest {
 	@Test
 	void newInputStopsABusyChildAndItsSchedulerHearsAtOnce() {
 		boot(READ_RING + """
-			local ring = board.ring("console", 4)
+			local ring = board.ring("console", "data", 4)
 			local child = coroutine.create(function() local n = 0 while true do n = n + 1 end end)
 			board.addstop(child)
 			coroutine.resume(child) -- busy forever: only a stop brings the scheduler back
@@ -1011,7 +1007,7 @@ class LuaRunnerTest {
 			end
 			local typed = table.concat(take(ring))
 			board.invoke("console", "write", tostring(debug.isfrozen(child)) .. " " .. typed)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		typeAt(200, Map.of(10, "k"));
 		untilParked();
@@ -1034,7 +1030,7 @@ class LuaRunnerTest {
 			local again, result = debug.thaw(child)
 			board.trap() -- no stop in the chain: returns at once
 			board.invoke("console", "write", first .. " | " .. tostring(again) .. " " .. tostring(result))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).as("the resume returned as if frozen; the thaw ran on to the end").isEqualTo("true nil true | true back");
@@ -1056,7 +1052,7 @@ class LuaRunnerTest {
 			  ok, n = debug.thaw(child)
 			end
 			board.invoke("console", "write", (stops > 1 and "stopped" or "ran through") .. " " .. tostring(n))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).as("the timer: its scheduler got control back each slice").isEqualTo("stopped 3000000");
@@ -1068,7 +1064,7 @@ class LuaRunnerTest {
 		boot("""
 			local said = {}
 			local function ask() said[#said + 1] = tostring(board.expired()) end
-			board.waitForInterrupt(0, "nothing") -- (a new slice)
+			board.waitForInterrupt(0) -- (a new slice)
 			board.expired()
 			ask()
 			for i = 1, 1000000 do end -- many slices, in no stop's coroutine
@@ -1078,7 +1074,7 @@ class LuaRunnerTest {
 			repeat board.trap() n = n + 1 until board.expired() -- (nothing but traps: it still comes)
 			ask()
 			board.invoke("console", "write", table.concat(said, " "))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("false true false false");
@@ -1087,7 +1083,7 @@ class LuaRunnerTest {
 	@Test
 	void aStopIsntRepeatedUntilTheProgramHasTakenTheData() {
 		boot(READ_RING + """
-			local ring = board.ring("console", 4)
+			local ring = board.ring("console", "data", 4)
 			local child = coroutine.create(function()
 			  local start = board.uptime()
 			  while board.uptime() < start + 40 do board.time() end -- busy for 40 ticks (each call a new slice: the timer never stops it)
@@ -1100,7 +1096,7 @@ class LuaRunnerTest {
 			  debug.thaw(child)
 			end
 			board.invoke("console", "write", stops .. " " .. (ring.tail - ring.head))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		typeAt(400, Map.of(5, "a", 20, "b"));
 		untilParked();
@@ -1132,7 +1128,7 @@ class LuaRunnerTest {
 			local busy = board.uptime() while board.uptime() < busy + 2 do end -- (the keys and events come meanwhile)
 			board.waitForInterrupt(nil, "console", "id:redstone") -- cold: every key in one read, and 2 events
 			board.invoke("console", "write", "waited")
-			board.waitForInterrupt(1000, "nothing")
+			board.waitForInterrupt(1000)
 			""");
 		for (int i = 1; i <= 5; i++) {
 			screen.press("k" + i);
@@ -1140,11 +1136,11 @@ class LuaRunnerTest {
 		}
 		settle(() -> row(0).equals("waited"));
 		int events = 0;
-		while (card.pull(new Arguments(java.util.List.of())).first() != null) {
+		while (com.payonel.modularcomputers.machine.Reads.event(card) != null) {
 			events++;
 		}
 		assertThat(events).as("the card keeps what its full queue had no room for").isEqualTo(3);
-		assertThat(screen.interruptPending()).as("the keys went in one read: a packet of the console's room").isFalse();
+		assertThat(com.payonel.modularcomputers.machine.Reads.waiting(screen)).as("the keys went in one read: a packet of the console's room").isFalse();
 	}
 
 	@Test
@@ -1158,11 +1154,11 @@ class LuaRunnerTest {
 			local keys = ""
 			while #keys < 4 do
 			  board.waitForInterrupt(nil, "console")
-			  local _, bytes = board.invoke("console", "read")
+			  local _, bytes = board.read("console", "data")
 			  keys = keys .. (bytes or "")
 			end
 			board.invoke("console", "write", keys)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		for (String key : new String[] {"a", "b", "c", "d"}) {
 			screen.press(key);
@@ -1172,7 +1168,7 @@ class LuaRunnerTest {
 		byte[] saved = machine.persistProgram().orElseThrow();
 		Map<String, Object> terminalSaved = screen.saved();
 		machine.unload();
-		assertThat(screen.interruptPending()).as("no program runs now: the live terminal drops what it held").isFalse();
+		assertThat(screen.saved()).as("its program is saved, not gone: the live terminal keeps what it held for it").isEqualTo(terminalSaved);
 		Terminal loaded = new Terminal(Resolution.DEFAULT);
 		loaded.restore(terminalSaved); // its block loads
 		Machine again = reloaded(loaded);
@@ -1210,7 +1206,7 @@ class LuaRunnerTest {
 		boot("""
 			local last = board.lastShutdown()
 			board.invoke("console", "write", last.cause .. "|" .. last.message:sub(1, 22))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("crashed|" + (Cpu.CRASHED + "eeprom:2:").substring(0, 22));
@@ -1220,7 +1216,7 @@ class LuaRunnerTest {
 	void noFilesOrProcessesOfTheServer() {
 		boot("""
 			board.invoke("console", "write", tostring(io) .. tostring(os) .. tostring(require) .. tostring(dofile) .. tostring(print))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("nilnilnilnilnil");
@@ -1266,7 +1262,7 @@ class LuaRunnerTest {
 			  if answered and answered ~= now - 1 then wrong = wrong + 1 end
 			end
 			board.invoke("console", "write", "firmware " .. firmware .. " wrong " .. wrong .. " some made " .. tostring(made > 0))
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).as("no event in the firmware's code").isEqualTo("firmware 0 wrong 0 some made true");
@@ -1302,7 +1298,7 @@ class LuaRunnerTest {
 			hold = nil
 			collectgarbage()
 			board.invoke("console", "write", "events " .. tostring(events > 0) .. " fits " .. fits .. " after " .. after)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("events true fits 0 after 0");
@@ -1349,7 +1345,7 @@ class LuaRunnerTest {
 		local hook, mask, count = debug.gethook(co)
 		board.invoke("console", "write", "\\r\\n" .. s .. " " .. events .. " " .. calls .. " " .. sum)
 		board.invoke("console", "write", "\\r\\n" .. type(hook) .. " " .. mask .. " " .. count)
-		while true do board.waitForInterrupt(nil, 'park') end
+		while true do board.waitForInterrupt() end
 		""";
 
 	@Test
@@ -1382,18 +1378,18 @@ class LuaRunnerTest {
 			local function why(...) local _, e = pcall(...) return tostring(e) end
 			local out = {
 			  why(function() board.addstop(1) end),
-			  why(function() board.ring("x", 0) end),
+			  why(function() board.ring("x", "data", 0) end),
 			  why(function() board.waitForInterrupt("x") end),
 			  why(function() board.removestop() end),
 			  why(function() board.invoke("x", "y", table.unpack({}, 1, 100000)) end),
 			}
 			for i = 1, #out do board.invoke("console", "write", out[i]:gsub("bad argument", "bad") .. "\\r\\n") end
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("eeprom:3: bad #1 to 'addstop' (coroutine expected,");
 		assertThat(row(1)).startsWith("got number)");
-		assertThat(row(2)).startsWith("eeprom:4: bad #2 to 'ring' (an integer");
+		assertThat(row(2)).startsWith("eeprom:4: bad #3 to 'ring' (an integer");
 		assertThat(machine.isPowered()).as("a call with too many arguments is an error, not the firmware's end").isTrue();
 		assertThat(screenText()).contains("eeprom:5: bad #1 to 'waitForInterrupt'").contains("eeprom:6: bad #1 to 'removestop'").contains("eeprom:7: too many arguments");
 	}
@@ -1414,11 +1410,11 @@ class LuaRunnerTest {
 			while pcall(function() n = n + 1 hold[n] = string.rep("x", 4096) end) do end
 			for i = 1, 2 do hold[#hold] = nil end -- 8K: less than the ring's 16K, which the firmware's reserve would hold
 			collectgarbage()
-			local ok, err = pcall(board.ring, "console", 1024)
+			local ok, err = pcall(board.ring, "console", "data", 1024)
 			hold = nil
 			collectgarbage()
-			board.invoke("console", "write", tostring(ok) .. " " .. tostring(err) .. " " .. tostring((pcall(board.ring, "console", 1024))))
-			while true do board.waitForInterrupt(nil, 'park') end
+			board.invoke("console", "write", tostring(ok) .. " " .. tostring(err) .. " " .. tostring((pcall(board.ring, "console", "data", 1024))))
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("false not enough memory true");
@@ -1445,7 +1441,7 @@ class LuaRunnerTest {
 			end
 			pcall(board.waitForInterrupt, 0, evil(), evil())
 			board.invoke("console", "write", "ran " .. ran)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		untilParked();
 		assertThat(row(0)).isEqualTo("ran 0");

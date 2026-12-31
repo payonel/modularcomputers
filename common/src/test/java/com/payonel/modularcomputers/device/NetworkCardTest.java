@@ -10,6 +10,7 @@ import com.payonel.modularcomputers.machine.Machine;
 import com.payonel.modularcomputers.machine.Motherboard;
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Result;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -39,13 +40,13 @@ class NetworkCardTest {
 
 	@SuppressWarnings("unchecked")
 	private static Map<String, Object> received(NetworkCard card) {
-		return (Map<String, Object>) card.receive(args()).first();
+		return (Map<String, Object>) Reads.raw(card, "data");
 	}
 
 	/** A card's traffic log's newest entry (the rest taken and dropped). */
 	private static Object newest(NetworkCard card) {
 		Object last = null;
-		for (Object entry; (entry = card.pull(args()).first()) != null; ) {
+		for (Object entry; (entry = Reads.event(card)) != null; ) {
 			last = entry;
 		}
 		return last;
@@ -73,7 +74,7 @@ class NetworkCardTest {
 		assertThat(newest(b)).isEqualTo(Map.of("event", "arrived", "address", a.address(), "broadcast", true, "distance", 5.0, "bytes", 3L, "ok", true));
 		while (a.send(args(b.address(), "more")).first() != null) { // (till its ring is full)
 		}
-		Map<String, Object> full = Map.of("why", "limit", "of", "frames", "max", (long) RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK));
+		Map<String, Object> full = Map.of("why", "limit", "of", "data", "max", (long) RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK));
 		Map<String, Object> sent = new java.util.HashMap<>(Map.of("event", "send", "address", b.address(), "distance", 5.0, "bytes", 4L, "took", 0L, "ok", false));
 		sent.putAll(full);
 		assertThat(newest(a)).isEqualTo(sent);
@@ -96,8 +97,8 @@ class NetworkCardTest {
 		}
 		int left = 0;
 		long lost = 0;
-		for (Object entry; (entry = a.pull(args()).first()) != null; left++) {
-			lost += ((Map<?, ?>) entry).get("lost") instanceof Long n ? n : 0; // (each entry that pushed one out says so)
+		for (Object entry; (entry = Reads.event(a)) != null; left++) {
+			lost += ((Map<?, ?>) entry).get("lost") instanceof Long n ? n : 0; // (the entry after a gap says so)
 		}
 		assertThat(left).as("a window of the newest").isEqualTo(RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK));
 		assertThat(lost).as("every one that went, said").isEqualTo(over);
@@ -112,14 +113,14 @@ class NetworkCardTest {
 		assertThat(a.send(args(b.address(), "hello")).first()).as("acknowledged").isEqualTo(true);
 		assertThat(received(b)).containsEntry("from", a.address()).containsEntry("data", "hello").containsEntry("distance", 5.0)
 			.doesNotContainKey("broadcast");
-		assertThat(c.interruptPending()).as("not for it").isFalse();
+		assertThat(Reads.waiting(c)).as("not for it").isFalse();
 		assertThat(a.send(args("id:" + far.address(), "x")).failure().table()).as("out of range").isEqualTo(Map.of("why", "network", "reason", "unreachable", "message", "no card in reach"));
 		assertThat(a.send(args(UUID.randomUUID().toString(), "x")).failure().table()).as("nobody there").isEqualTo(Map.of("why", "network", "reason", "unreachable", "message", "no card in reach"));
 		assertThat(a.broadcast(args("all")).first()).as("how many took it").isEqualTo(2L);
 		assertThat(received(b)).containsEntry("data", "all").containsEntry("broadcast", true);
 		assertThat(received(c)).containsEntry("data", "all");
-		assertThat(far.interruptPending()).isFalse();
-		assertThat(a.interruptPending()).as("not its own").isFalse();
+		assertThat(Reads.waiting(far)).isFalse();
+		assertThat(received(a)).as("not its own").isNull();
 	}
 
 	@Test
@@ -133,8 +134,8 @@ class NetworkCardTest {
 		a.broadcast(args("on the wire"));
 		assertThat(received(b)).containsEntry("data", "on the wire").containsEntry("distance", 120.0);
 		assertThat(received(sibling)).as("in the same block: on the same wire").containsEntry("distance", 0.0);
-		assertThat(near.interruptPending()).as("near, but no cable").isFalse();
-		assertThat(wireless.interruptPending()).as("Wi-Fi isn't Ethernet").isFalse();
+		assertThat(Reads.waiting(near)).as("near, but no cable").isFalse();
+		assertThat(Reads.waiting(wireless)).as("Wi-Fi isn't Ethernet").isFalse();
 	}
 
 	@Test
@@ -153,14 +154,14 @@ class NetworkCardTest {
 		NetworkCard a = card(CardKind.TIER2_WLAN, BlockPos.ZERO);
 		NetworkCard b = card(CardKind.TIER2_WLAN, BlockPos.ZERO);
 		Result tooLong = com.payonel.modularcomputers.runtime.DeviceMethods.invoke(a, "send", args(b.address(), "x".repeat(NetworkCard.MTU + 1)));
-		assertThat(tooLong.failed()).isTrue();
+		assertThat(tooLong.failure().table()).as("not a full queue's (data), which is worth trying again").isEqualTo(Map.of("why", "limit", "of", "frame", "max", (long) NetworkCard.MTU));
 		a.send(args(b.address(), "1"));
 		a.send(args(b.address(), "2"));
 		assertThat(received(b)).containsEntry("data", "1");
 		assertThat(received(b)).containsEntry("data", "2");
 		assertThat(received(b)).isNull();
 		b.accepting(false); // no program: it takes nothing, and says so
-		assertThat(a.send(args(b.address(), "3")).failure().table()).as("not busy: a limit (no news of the sender's ends it)").isEqualTo(Map.of("why", "limit", "of", "frames", "max", (long) RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK)));
+		assertThat(a.send(args(b.address(), "3")).failure().table()).as("not busy: a limit (no news of the sender's ends it)").isEqualTo(Map.of("why", "limit", "of", "data", "max", (long) RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK)));
 		b.accepting(true);
 		assertThat(received(b)).isNull();
 	}
@@ -199,7 +200,7 @@ class NetworkCardTest {
 		while (!a.send(args(b.address(), "f" + sent)).failed()) {
 			sent++;
 		}
-		assertThat(a.send(args(b.address(), "more")).failure().table()).as("full: refused, not dropped").isEqualTo(Map.of("why", "limit", "of", "frames", "max", (long) RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK)));
+		assertThat(a.send(args(b.address(), "more")).failure().table()).as("full: refused, not dropped").isEqualTo(Map.of("why", "limit", "of", "data", "max", (long) RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK)));
 		assertThat(a.broadcast(args("all")).first()).as("a broadcast it can't take: missed, counted").isEqualTo(0L);
 		assertThat(received(b)).as("the oldest is still there").containsEntry("data", "f0");
 		assertThat(a.send(args(b.address(), "more")).first()).as("room again").isEqualTo(true);

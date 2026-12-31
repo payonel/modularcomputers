@@ -22,7 +22,11 @@ public final class DeviceSave {
 	}
 
 	public static void save(ValueOutput output, String name, Device device) {
-		Map<String, Object> saved = device.saved();
+		save(output, name, device.saved());
+	}
+
+	/** Saves values kept under a name (what isn't a device's: the bus's news). */
+	public static void save(ValueOutput output, String name, Map<String, Object> saved) {
 		if (!saved.isEmpty()) {
 			output.store(name, CompoundTag.CODEC, tag(saved));
 		}
@@ -39,11 +43,18 @@ public final class DeviceSave {
 
 	/** Gives a device what {@link #read} found. */
 	public static void restore(CompoundTag tag, Device device) {
-		if (value(tag) instanceof Map<?, ?> map) {
-			Map<String, Object> saved = new LinkedHashMap<>();
-			map.forEach((key, value) -> saved.put(String.valueOf(key), value));
-			device.restore(saved);
+		if (value(tag) instanceof Map<?, ?>) {
+			device.restore(values(tag));
 		}
+	}
+
+	/** The values {@link #save} kept, by name (none: empty). */
+	public static Map<String, Object> values(CompoundTag tag) {
+		Map<String, Object> saved = new LinkedHashMap<>();
+		if (value(tag) instanceof Map<?, ?> map) {
+			map.forEach((key, value) -> saved.put(String.valueOf(key), value));
+		}
+		return saved;
 	}
 
 	static CompoundTag tag(Object value) {

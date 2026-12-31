@@ -27,9 +27,8 @@ the method's (`true` for a method that answers nothing); a method's failure is `
 word: `busy`, `fault`, `denied`...), `EINVAL`, and then the failure itself, a table of its
 why and its fields (`{why = "fault", condition = "missing", part = "legs", message = "legs required"}`: each why always
 has the same fields; a `message` is for a person to read, never to parse); a device gone is `ENODEV`.
-A command refused because its device's unread ends fill it (`{why = "limit", of = "events", max}`)
-is `EAGAIN` instead: read its events, then give it again (see
-[Interrupts](/concepts/interrupts/#no-end-is-ever-lost)).
+A device with its results unread takes no more actions: one given then waits, as for a busy device,
+until they're read (see [Queues](/concepts/queues/)).
 
 ```lua
 local sys = require("sys")
@@ -39,21 +38,42 @@ print(sys.ioctl(card, "getStrength"))
 sys.close(card)
 ```
 
-A device's file is ready for `sys.poll`'s `PRI` while the device has news: its interrupt came
-since the file was last read, or an event waits in the file. Each file open on a device gets every
-event the device has, from the file's open on (a program and a `cat` each see them all; at most
-32 wait in a file, and with one full mcos takes no more of the device's till it's read or closed:
-they wait in the device, nothing dropped), and the file's `pull` ioctl takes from its own. The methods each device has are on its page.
+Two ioctls are the kernel's own, on the file of every device with [queues](/concepts/queues/):
 
-A device that does [one command at a time](/concepts/interrupts/#one-command-at-a-time) (a robot,
+- **`read([queue[, n]])`** gives the next item of a queue, or, with none named, of any the file listens to,
+  in the order they came (`seq`). It waits for one. A queue of bytes must be named, and gives at most `n`.
+- **`listen([queue, ...])`** says which queues the file is given, and polled for, from now on; with none
+  named, all of them.
+
+The file is ready for `sys.poll`'s `PRI` while there's something for it to read. Each file open to read is
+given everything that comes after its open, so a program and a `cat` each see it all, and at most 32
+items of each queue wait in a file. With that full, a lossless queue is held up till the file is read or
+closed, everyone's next action with it, and of a lossy one the file's oldest goes, counted in `lost`:
+[Queues](/concepts/queues/#in-mcos) explains it, with examples. A file open only to write is given
+nothing and holds nobody up; `read` and `listen` on it are `EBADF`. The methods and queues each device has
+are on its page.
+
+```lua
+local sys = require("sys")
+local robot = assert(sys.open("/dev/robotics0"))
+local action = assert(sys.ioctl(robot, "walk", 3))
+local done = sys.ioctl(robot, "read", "actions")  -- waits for its result
+print(done.action == action, done.ok)
+```
+
+A method whose answer is a handle (an internet card's `request`) gives a new file descriptor, the
+program's own: its queues are read with the same `read` and `listen`, the queue always named, and
+`sys.close` ends it, as does the program's end.
+
+A device that does [one action at a time](/concepts/interrupts/#one-action-at-a-time) (a robot,
 a crafting card, a field card, a redstone card, a robotic piston) makes an ioctl or a write given while it's busy
-wait, the calling thread only, until the device takes it: so commands given in a row happen in
+wait, the calling thread only, until the device takes it: so actions given in a row happen in
 order. A `stop` of the device (a line `stop` too) ends those waits, `ECANCELED`, and a device gone
 ends them, `ENODEV`. A last line written with no end goes as the file closes: its close waits for a
 busy device as a write would, and so does a process ending with the file still open: it ends once
-the line has gone, as Linux's exit closes its files (a `kill -9` drops it). Its `sync` ioctl waits until its queue is
-empty, nothing pending, as OSS's `SNDCTL_DSP_SYNC` waits for a sound card's: `true`, taking none of
-its events (they say how its commands went).
+the line has gone, as Linux's exit closes its files (a `kill -9` drops it). Its `sync` ioctl waits until it's
+idle, no action of its own under way, as OSS's `SNDCTL_DSP_SYNC` waits for a sound card's: `true`,
+reading nothing (its results say how its actions went).
 
 ## /sys: what a device is and can do
 
@@ -62,7 +82,9 @@ kind of device on the bus, and in it a directory for each device, by its `/dev` 
 `/sys/class` has (`/sys/class/net/eth0`). In a device's directory, its attributes are small
 read-only files (`type`, `id`, `path`: its slot, or `-` when it's cabled; `label`), and `methods`
 has a file for each of its methods (its file's ioctls): the method's arguments and what it does,
-from the device's own descriptions. A method only the kernel can use (a disk's `open`, whose handle
+from the device's own descriptions. `queues` has a directory for each of its [queues](/concepts/queues/),
+with a file each for `lossless` (`true` or `false`), `capacity`, `used` (items, or bytes, waiting in the
+device now) and `doc`. A method only the kernel can use (a disk's `open`, whose handle
 stays in the kernel) is neither listed there nor an ioctl: asked for, it's a method the device doesn't have. Linux has a `/sys/devices` tree too, by where each device is
 attached; mcos's bus is flat, so there's only the class tree.
 
@@ -72,6 +94,7 @@ ls /sys/class/robotics
 cat /sys/class/robotics/robotics0/id
 ls /sys/class/robotics/robotics0/methods
 cat /sys/class/robotics/robotics0/methods/walk
+cat /sys/class/robotics/robotics0/queues/actions/capacity
 ```
 
 ```
@@ -170,12 +193,13 @@ call: `capture self`, `move 0 0 3`, `release`, `stop`. See the
 **Charging pad.** Read-only: `charging` or `idle`, the id of what's docked (`-` for nothing), and its buffer
 out of its capacity. See the [charging pad](/devices/charger/).
 
-**Robotic piston.** Its events, a line as each move ends: `push ok`, `retract failed stopped`. See the
+**Robotic piston.** Its results, a line as each move ends: `push ok`, `retract failed stopped`. See the
 [robotic piston](/devices/robotic-piston/).
 
 **Network card, WLAN card.** Read-only: its traffic, a line a frame, in or out: the other card's
 address (or `broadcast`), how far it is, the frame's size and how it went (`taken`; a refusal's
-why and its fields, `limit frames` and the depth; a broadcast's: how many took it). The card keeps as many as its [ring depth](/concepts/interrupts/) (each that pushed an older one out saying `lost`). Its data is read
+why and its fields, `limit data` and its capacity; a broadcast's: how many took it). The card keeps the newest, as many as its `events` queue holds; if some went before they were read, the
+next says how many, `lost`. The frames themselves are read
 through [sockets](/mcos/networking/).
 
 ```
@@ -195,8 +219,8 @@ on, and a read with none waiting waits for one, as a keyboard does.
 - weather: the weather now: `clear`, `rain`, `snow` or `thunder`
 
 Positions are in blocks from the computer's middle, in its own frame: forward the way its front faces,
-right to its own right. If the sensor's buffer filled and events were
-dropped, a line `lost n` comes before the next event, as an input device's `SYN_DROPPED` does.
+right to its own right. If events were dropped before this file read them (the sensor's queue full, or
+the file's own buffer), a line `lost n` comes before the next one, as an input device's `SYN_DROPPED` does.
 
 See the device pages for the details of each: [redstone card](/devices/redstone-card/),
 [Bluetooth card](/devices/bluetooth-card/), [Disk Station](/devices/disk-station/),
@@ -230,13 +254,26 @@ file. The card is not opened for reading. Its `ioctl`s are OSS's names:
 An ADPCM block's size (WAV's block align), which OSS never had, is the card's own method:
 `sys.ioctl(fd, "setFormat", {block = 1024})`. [`aplay`](/programs/aplay/) plays WAV files.
 
-## Events and polling
+## Polling and waiting
 
-A device file can be polled with `sys.poll` (see [The sys library](/mcos/sys-api/)). A redstone file
-is always readable and reports a change as `PRI`, as a GPIO's sysfs value does; any other device's
-file reports its device's news as `PRI`. An event file is
-readable while an event waits. **A file gets its device's events from the moment it's opened, never
-ones from before** (as Linux's event devices do): every file open on a device gets each event that
-comes after its open, and an event that came while no file was open is gone by the next open. So a
-`cat` or a `tail -f` left running shows what happens, as it happens. When a program blocks on a device and nothing else has work, the
+A device file can be polled with `sys.poll` (see [The sys library](/mcos/sys-api/)). A file that reads as a
+device's state (a redstone card's) is always readable, and reports what comes in its queues as `PRI`, as
+a GPIO's sysfs value does. Seeking it back to its start reads the state anew, so what the world changed
+until then is in it: those items of its lossy queues go, and `PRI` with them. A result never does, so
+**a program that polls such a file and doesn't read results listens only to `events`**:
+
+```lua
+local sys = require("sys")
+local card = assert(sys.open("/dev/redstone0"))
+sys.ioctl(card, "listen", "events")
+while true do
+  sys.poll({[card] = {PRI = true}})
+  sys.lseek(card, 0, "set")
+  print(sys.read(card, 4096))
+end
+```
+
+A file that reads as what comes in its device's queues (a sensor's, a piston's, a card's log) is readable while an
+item waits. **It reads what comes from the moment it's opened, never what came before** (as Linux's
+event devices do), so a `cat` or a `tail -f` left running shows what happens, as it happens. When a program blocks on a device and nothing else has work, the
 kernel sleeps the computer until the device's [interrupt](/concepts/interrupts/).

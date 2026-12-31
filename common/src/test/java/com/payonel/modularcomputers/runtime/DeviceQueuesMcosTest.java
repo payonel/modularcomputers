@@ -1,0 +1,974 @@
+package com.payonel.modularcomputers.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.payonel.modularcomputers.device.CardKind;
+import com.payonel.modularcomputers.device.NetworkCard;
+import com.payonel.modularcomputers.device.RedstoneCard;
+import com.payonel.modularcomputers.device.RoboticPiston;
+import com.payonel.modularcomputers.machine.Motherboard;
+import com.payonel.modularcomputers.machine.SlowDevice;
+import java.nio.file.Files;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A device's queues through its /dev file (the user's design, 2026-12-30: .agents/QUEUES.md): every
+ * file open to read has a pipe a queue and is given everything; mcos goes only by a queue's lossless:
+ * a full pipe holds a lossless queue up, and drops the oldest of a lossy one, saying so (lost).
+ */
+class DeviceQueuesMcosTest extends McosHarness {
+	/** What devfs holds a file, of each queue (its FILE_ITEMS). */
+	private static final int PIPE = 32;
+	/** What the device holds of each queue (a queue's default capacity). */
+	private static final int DEVICE = 512;
+	/** Ticks a test watches something that must not happen. */
+	private static final int WATCHED_TICKS = 60;
+
+	private final SlowDevice slow = new SlowDevice();
+
+	DeviceQueuesMcosTest() {
+		devices.put(Motherboard.exp(0), slow);
+		ticks.add(slow::tick);
+		ticks.add(this::brim);
+	}
+
+	/** What a program of these starts with: out(...) writes /out whole; say(name) and heard(name) are files between it and the test. */
+	private static final String START = """
+		local sys = require("sys")
+		local DEV = "/dev/fabricator0"
+		local function mark(name) io.open("/" .. name, "w"):close() end
+		local function out(...)
+		  local f = io.open("/out", "w")
+		  f:write(table.concat({...}, " "), "\\n")
+		  f:close()
+		end
+		local function more(fd) return next(sys.poll({[fd] = {PRI = true}}, 0)) ~= nil end
+		""";
+
+	private void run(String name, String program) {
+		file(name + ".lua", START + program);
+		type("lua /" + name + ".lua 2> /" + name + ".err\r");
+	}
+
+	private void background(String name, String program) {
+		file(name + ".lua", START + program);
+		type("lua /" + name + ".lua 2> /" + name + ".err &\r");
+	}
+
+	private void marked(String name) {
+		settle(() -> Files.isRegularFile(root().resolve(name)));
+	}
+
+	private void says(String text) {
+		settle(() -> Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n") || errors().length() > 0);
+		assertThat(errors()).isEmpty();
+		assertThat(read(root().resolve("out"))).isEqualTo(text + "\n");
+	}
+
+	private String errors() {
+		try (var files = Files.list(root())) {
+			StringBuilder all = new StringBuilder();
+			files.filter(file -> file.toString().endsWith(".err")).forEach(file -> all.append(read(file)));
+			return all.toString();
+		} catch (java.io.IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
+	}
+
+	/**
+	 * Runs for a while, then the computer must come to rest: what's held up waits, it doesn't spin. (On a
+	 * loaded host what it was at can take a while yet: it has settle's time, which a spin never ends in.)
+	 */
+	private void watchedAndIdle() {
+		int[] count = {0};
+		settle(() -> ++count[0] > WATCHED_TICKS);
+		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
+		var waited = new java.util.ArrayDeque<Boolean>();
+		settle(() -> {
+			waited.add(runner.state() == Runner.State.WAITING);
+			if (waited.size() > WATCHED_TICKS) {
+				waited.remove();
+			}
+			return waited.size() == WATCHED_TICKS && waited.stream().filter(is -> is).count() > WATCHED_TICKS / 2;
+		});
+	}
+
+	private void at(Runnable what) {
+		server.add(what);
+	}
+
+	/** While set, the device's results are kept at its queue's capacity (what the firmware takes ahead of its reads is put back). */
+	private boolean brimming;
+
+	private void brim() {
+		if (brimming) {
+			var actions = slow.queues().stream().filter(queue -> queue.name().equals("actions")).findFirst().orElseThrow();
+			slow.resultsUnread((int) (actions.capacity() - actions.used()));
+		}
+	}
+
+	// Actions and their results.
+
+	@Test
+	void anActionAnswersItsNumberAndItsResultNamesIt() {
+		boot();
+		run("a", """
+			local fd = assert(sys.open(DEV))
+			local first = assert(sys.ioctl(fd, "work", 2))
+			local second = assert(sys.ioctl(fd, "work", 1))
+			local a, b = sys.ioctl(fd, "read", "actions"), sys.ioctl(fd, "read", "actions")
+			out(tostring(a.action == first), tostring(b.action == second), tostring(first < a.seq and a.seq < second and second < b.seq),
+			  a.event, tostring(a.ok), math.type(first))
+			""");
+		says("true true true work true integer");
+	}
+
+	/** The user's worry, 2026-12-30: with one queue for both, a burst of the world's events lost a walk's result. */
+	@Test
+	void aBurstOfTheWorldsEventsNeverCostsAResult() {
+		boot();
+		run("burst", """
+			local fd = assert(sys.open(DEV))
+			local action = assert(sys.ioctl(fd, "work", 3))
+			mark("working")
+			sys.sleep(1) -- (a storm of events meanwhile)
+			local done = sys.ioctl(fd, "read", "actions")
+			out(tostring(done.action == action), tostring(done.ok), tostring(sys.ioctl(fd, "read", "events").lost))
+			""");
+		marked("working");
+		at(() -> slow.newsBurst(DEVICE + 100));
+		says("true true 100");
+	}
+
+	/**
+	 * The bug this design began with: a program that only writes to a device's file never read its
+	 * results, so its writes failed after some 545 (the manual's blink example, after 4 minutes). A file
+	 * open only to write has no pipes, and with no readers a lossless queue's items are dropped.
+	 */
+	@Test
+	void aFileOpenOnlyToWriteNeverFillsAndNeverHoldsAnyoneUp() {
+		RedstoneCard card = new RedstoneCard();
+		devices.put(Motherboard.exp(1), card);
+		boot();
+		run("blink", """
+			local fd = assert(sys.open("/dev/redstone0", "w"))
+			local writes = 0
+			for i = 1, %d do
+			  assert(sys.write(fd, "set north " .. i %% 16 .. "\\n"))
+			  writes = writes + 1
+			end
+			assert(sys.ioctl(fd, "sync"))
+			local late = assert(sys.open("/dev/redstone0")) -- (from its open on: none of them)
+			out(writes, tostring(more(late)))
+			""".formatted(DEVICE + PIPE + 60));
+		says((DEVICE + PIPE + 60) + " false");
+	}
+
+	/** The user's rule: a lossless queue with a reader that doesn't read holds the next action, whoever gives it, till that reader reads or closes. */
+	@Test
+	void aReaderThatNeverReadsHoldsTheNextActionTillItCloses() {
+		boot();
+		background("holder", """
+			local fd = assert(sys.open(DEV))
+			mark("held")
+			while not sys.stat("/letgo") do sys.sleep(0.2) end
+			sys.close(fd)
+			mark("closed")
+			sys.sleep(1000)
+			""");
+		marked("held");
+		at(() -> slow.resultsUnread(DEVICE)); // (its pipe takes some, the rest wait in the device)
+		run("giver", """
+			local fd = assert(sys.open(DEV, "w"))
+			assert(sys.ioctl(fd, "work", 1)) -- (the holder's pipe takes its fill: room for this)
+			assert(sys.ioctl(fd, "sync"))
+			mark("first")
+			sys.sleep(0.5) -- (the device is filled again)
+			mark("second")
+			assert(sys.ioctl(fd, "work", 1)) -- waits: no room for its result
+			assert(sys.ioctl(fd, "sync"))
+			out(sys.ioctl(fd, "peek"))
+			""");
+		marked("first");
+		at(() -> brimming = true);
+		marked("second");
+		watchedAndIdle();
+		assertThat(Files.exists(root().resolve("out"))).as("held up: its result would have nowhere to go").isFalse();
+		assertThat(slow.working()).isFalse();
+		at(() -> brimming = false);
+		file("letgo", "");
+		says("2");
+	}
+
+	@Test
+	void aProgramThatNeverReadsItsOwnResultsWaitsOnItselfTillAnotherThreadReadsOne() {
+		boot();
+		run("self", """
+			local thread = require("thread")
+			local fd = assert(sys.open(DEV))
+			mark("open")
+			while not more(fd) do sys.sleep(0.1) end
+			assert(sys.ioctl(fd, "work", 1)) -- (no room, till its own pipe takes its fill)
+			assert(sys.ioctl(fd, "work", 1))
+			assert(sys.ioctl(fd, "sync"))
+			mark("full")
+			while not sys.stat("/brimming") do sys.sleep(0.1) end
+			local given = false
+			local giver = thread.create(function()
+			  assert(sys.ioctl(fd, "work", 1))
+			  given = true
+			end)
+			sys.sleep(1)
+			local held = not given
+			mark("reading")
+			while not given do sys.ioctl(fd, "read", "actions") end -- (room in its pipe, so in the device)
+			giver:join()
+			out(tostring(held), tostring(given))
+			""");
+		marked("open");
+		at(() -> slow.resultsUnread(DEVICE));
+		marked("full");
+		at(() -> {
+			brimming = true;
+			file("brimming", "");
+		});
+		marked("reading");
+		at(() -> brimming = false);
+		says("true true");
+	}
+
+	/** With listen("events") a file isn't given results, so it needn't read them. */
+	@Test
+	void aFileListeningOnlyToEventsHoldsNoActionUp() {
+		boot();
+		run("events", """
+			local fd = assert(sys.open(DEV))
+			assert(sys.ioctl(fd, "listen", "events"))
+			for i = 1, %d do assert(sys.ioctl(fd, "work", 1)) end
+			assert(sys.ioctl(fd, "sync"))
+			out(sys.ioctl(fd, "peek"), tostring(more(fd)))
+			""".formatted(DEVICE + PIPE + 10));
+		says((DEVICE + PIPE + 10) + " false");
+	}
+
+	@Test
+	void aResultGoesToWhoeverElseReadsOnceItsGiversFileIsClosed() {
+		boot();
+		run("gone", """
+			local other = assert(sys.open(DEV))
+			local fd = assert(sys.open(DEV, "w"))
+			local action = assert(sys.ioctl(fd, "work", 5))
+			sys.close(fd) -- (the action goes on)
+			local done = sys.ioctl(other, "read", "actions")
+			out(tostring(done.action == action), tostring(done.ok))
+			""");
+		says("true true");
+	}
+
+	// Lossy queues.
+
+	/**
+	 * A reader that's late loses its own oldest, never another's, and is told how many: lost covers what
+	 * the device lost and what its file did, one number, on the item right after the gap.
+	 */
+	@Test
+	void aLateReaderIsToldAllItLostAndAnotherLosesNothing() {
+		boot();
+		background("late", """
+			local late, quick = assert(sys.open(DEV)), assert(sys.open(DEV))
+			local function take(fd, seen)
+			  local item = sys.ioctl(fd, "read", "events")
+			  seen.n, seen.lost = seen.n + 1, seen.lost + (item.lost or 0)
+			  if seen.last and item.seq ~= seen.last + 1 + (item.lost or 0) then seen.wrong = seen.wrong + 1 end
+			  seen.last = item.seq
+			end
+			local q, l = {n = 0, lost = 0, wrong = 0}, {n = 0, lost = 0, wrong = 0}
+			mark("open")
+			while q.n < 100 do take(quick, q) end -- (as they come: 'late' reads none of them)
+			mark("taken")
+			while not sys.stat("/filled") do sys.sleep(0.1) end
+			while more(quick) do take(quick, q) end
+			while more(late) do take(late, l) end
+			out(q.n + q.lost, tostring(q.lost > 0), q.wrong, l.n, l.lost, l.wrong)
+			""");
+		marked("open");
+		at(() -> slow.newsBurst(100));
+		marked("taken");
+		at(() -> {
+			slow.newsBurst(DEVICE + 50); // (more than the device holds: it loses about 50, less what the kernel, woken by the first, took meanwhile)
+			file("filled", "");
+		});
+		settle(() -> Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n"));
+		assertThat(errors()).isEmpty();
+		int total = 100 + DEVICE + 50;
+		assertThat(read(root().resolve("out"))).as("each item read or counted, once: the quick one's, told of the device's; the late one's pipe holds " + PIPE)
+			.isEqualTo(total + " true 0 " + PIPE + " " + (total - PIPE) + " 0\n");
+	}
+
+	/** Evdev's way: a file reads from its open on, never a backlog; nor is it told of what was lost before. */
+	@Test
+	void aFileReadsFromItsOpenOnWhateverWaitedBeforeEvenInAFullDevice() {
+		boot();
+		at(() -> slow.newsBurst(5));
+		run("open", """
+			local seen = {}
+			for i, name in ipairs({"few", "full"}) do
+			  local fd = assert(sys.open(DEV))
+			  mark(name)
+			  local a, b = sys.ioctl(fd, "read", "events"), sys.ioctl(fd, "read", "events")
+			  seen[#seen + 1] = tostring(b.seq == a.seq + 1) .. " " .. tostring(a.lost) .. " " .. tostring(b.lost) .. " " .. tostring(more(fd))
+			  sys.close(fd)
+			  mark("closed" .. i)
+			  if i == 1 then while not sys.stat("/filled") do sys.sleep(0.1) end end
+			end
+			out(table.unpack(seen))
+			""");
+		marked("few");
+		at(() -> slow.newsBurst(2));
+		marked("closed1");
+		at(() -> {
+			slow.newsBurst(DEVICE + 40); // (full, and it has lost some: none of that is the next file's)
+			file("filled", "");
+		});
+		marked("full");
+		at(() -> slow.newsBurst(2));
+		says("true nil nil false true nil nil false");
+	}
+
+	/** The same for a lossless queue another reader holds up: what waits in the device was there before. */
+	@Test
+	void aFileOpenedWhileAnotherHoldsAQueueUpReadsNoneOfWhatWaited() {
+		boot();
+		run("held", """
+			local holder = assert(sys.open(DEV))
+			mark("open")
+			while not sys.stat("/filled") do sys.sleep(0.1) end
+			local new = assert(sys.open(DEV))
+			more(holder) -- (its pipe has what it holds; the rest wait in the device)
+			local before = more(new)
+			sys.close(holder)
+			local action = assert(sys.ioctl(new, "work", 1))
+			local done = sys.ioctl(new, "read", "actions")
+			out(tostring(before), tostring(done.action == action), tostring(more(new)))
+			""");
+		marked("open");
+		at(() -> {
+			slow.resultsUnread(100);
+			file("filled", "");
+		});
+		says("false true false");
+	}
+
+	// Reading them.
+
+	@Test
+	void aReadNamingNoQueueGivesEveryQueuesItemsInTheOrderTheyCame() {
+		boot();
+		background("order", """
+			local fd = assert(sys.open(DEV))
+			mark("open")
+			local seen, last, ordered = {}, 0, true
+			for i = 1, 6 do
+			  local item = sys.ioctl(fd, "read")
+			  ordered, last = ordered and item.seq > last, item.seq
+			  seen[i] = item.event
+			end
+			out(tostring(ordered), table.unpack(seen))
+			""");
+		marked("open");
+		at(() -> {
+			slow.newsBurst(1);
+			slow.resultsUnread(2);
+			slow.newsBurst(2);
+			slow.resultsUnread(1);
+		});
+		says("true news work work news news work");
+	}
+
+	@Test
+	void listenPicksWhatAFileReadsAndPollsFromNowOn() {
+		boot();
+		run("listen", """
+			local fd = assert(sys.open(DEV))
+			assert(sys.ioctl(fd, "listen", "actions"))
+			mark("actions")
+			while not sys.stat("/news") do sys.sleep(0.1) end
+			local quiet = more(fd) -- (news came, which it doesn't listen to)
+			local none, why, errno, failure = sys.ioctl(fd, "read", "events")
+			assert(sys.ioctl(fd, "work", 1))
+			local done = sys.ioctl(fd, "read") -- (named or not, it's all it listens to)
+			assert(sys.ioctl(fd, "listen")) -- all of them again, from now on
+			mark("all")
+			local item = sys.ioctl(fd, "read")
+			out(tostring(quiet), tostring(none), why, errno, failure.kind, failure.value, done.event, item.event, tostring(item.lost), tostring(more(fd)))
+			""");
+		marked("actions");
+		at(() -> {
+			slow.newsBurst(3);
+			file("news", "");
+		});
+		marked("all");
+		at(() -> slow.newsBurst(1));
+		says("false nil not_found EINVAL queue events work news nil false");
+	}
+
+	@Test
+	void whatAFileCantReadOrListenToSaysWhy() {
+		RoboticPiston piston = new RoboticPiston();
+		devices.put("id:piston", piston);
+		boot();
+		run("errors", """
+			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
+			local w, r = assert(sys.open(DEV, "w")), assert(sys.open(DEV))
+			local arm = assert(sys.open("/dev/actuator0", "w")) -- (takes no text, but its actions are ioctls)
+			out(errno(sys.ioctl(w, "read")), errno(sys.ioctl(w, "read", "actions")), errno(sys.ioctl(w, "listen", "events")),
+			  errno(sys.ioctl(r, "read", "nosuch")), errno(sys.ioctl(r, "read", 5)), errno(sys.ioctl(r, "listen", "nosuch")),
+			  errno(sys.ioctl(r, "listen", "events", "nosuch")), errno(sys.ioctl(r, "read", "actions", 0)), errno(sys.write(arm, "push\\n")),
+			  errno(sys.open("/dev/fabricator0/x")))
+			""");
+		settle(() -> Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n") || errors().length() > 0);
+		assertThat(errors()).isEmpty();
+		assertThat(read(root().resolve("out"))).isEqualTo("EBADF EBADF EBADF EINVAL EINVAL EINVAL EINVAL EINVAL EINVAL ENOENT\n");
+	}
+
+	@Test
+	void aPollTakesNothingAndCanWaitForAResultWithATimeLimit() {
+		boot();
+		run("poll", """
+			local fd = assert(sys.open(DEV))
+			assert(sys.ioctl(fd, "listen", "actions"))
+			assert(sys.ioctl(fd, "work", 30))
+			local early = next(sys.poll({[fd] = {PRI = true}}, 0.1)) ~= nil
+			local late = next(sys.poll({[fd] = {PRI = true}}, 60)) ~= nil
+			local again = more(fd)
+			local done = sys.ioctl(fd, "read")
+			out(tostring(early), tostring(late), tostring(again), done.event, tostring(more(fd)))
+			""");
+		says("false true true work false");
+	}
+
+	/** A file sought back to its start reads the state anew, so what the world changed is in it; a result isn't, and stays. */
+	@Test
+	void seekingToTheStartDropsWhatsLossyAndKeepsWhatsLossless() {
+		RedstoneCard card = new RedstoneCard();
+		devices.put(Motherboard.exp(1), card);
+		boot();
+		run("seek", """
+			local fd = assert(sys.open("/dev/redstone0"))
+			assert(sys.ioctl(fd, "set", {north = {powered = 3}}))
+			assert(sys.ioctl(fd, "sync"))
+			mark("open")
+			while not sys.stat("/sensed") do sys.sleep(0.1) end
+			assert(more(fd)) -- (taken into its pipe)
+			assert(sys.lseek(fd, 0, "set"))
+			local left = {}
+			while more(fd) do left[#left + 1] = sys.ioctl(fd, "read").event end
+			out(#left, table.unpack(left))
+			""");
+		marked("open");
+		at(() -> {
+			card.sense(3, 9);
+			file("sensed", "");
+		});
+		says("1 set");
+	}
+
+	// What there is to know of them.
+
+	@Test
+	void sysShowsADevicesQueues() {
+		boot();
+		at(() -> slow.newsBurst(3));
+		run("sysfs", """
+			local fs = require("fs")
+			local base = "/sys/class/fabricator/fabricator0/queues"
+			local names = {}
+			for _, entry in ipairs(fs.list(base)) do names[#names + 1] = entry.name end
+			table.sort(names)
+			local function value(path) local f = assert(io.open(base .. "/" .. path)) local s = f:read("l") f:close() return s end
+			out(table.concat(names, ","), value("actions/lossless"), value("events/lossless"), value("events/capacity"), value("events/used"),
+			  value("actions/used"), tostring(#value("events/doc") > 0))
+			""");
+		says("actions,events true false " + DEVICE + " 3 0 true");
+	}
+
+	/** A network card's frames are its sockets': no program can take them by its file, nor does /sys show the queue. */
+	@Test
+	void aNetworkCardsFramesArentItsFiles() {
+		NetworkCard card = new NetworkCard(CardKind.NETWORK);
+		devices.put(Motherboard.exp(1), card);
+		boot();
+		run("net", """
+			local fs = require("fs")
+			local fd = assert(sys.open("/dev/network0"))
+			local a, why, errno, failure = sys.ioctl(fd, "read", "data")
+			local names = {}
+			for _, entry in ipairs(fs.list("/sys/class/network/network0/queues")) do names[#names + 1] = entry.name end
+			out(tostring(a), why, errno, failure.value, table.unpack(names))
+			""");
+		says("nil not_found EINVAL data events");
+	}
+
+	/** The kernel's own reader of a disk's changes (inotify) and a program's: each has them all. */
+	@Test
+	void inotifyAndAProgramEachSeeADisksChanges() {
+		boot();
+		run("watch", """
+			local disk = assert(sys.open("/dev/storage0"))
+			local watch = sys.inotify()
+			assert(sys.watch(watch, "/home"))
+			mark("home/seen")
+			local notice, change = sys.read(watch, 4096), nil
+			repeat change = sys.ioctl(disk, "read", "events") until tostring(change.path):find("seen")
+			out(tostring(notice:find("seen") ~= nil), change.path)
+			""");
+		says("true /home/seen");
+	}
+
+	@Test
+	void theDevicesLibraryReadsAndListensAsItsMethodsAreCalled() {
+		boot();
+		run("library", """
+			local devices = require("devices")
+			local slow = assert(devices.open("fabricator0"))
+			local action = assert(slow.work(1))
+			local done = slow.read("actions")
+			slow.listen("events")
+			local none, why = devices.event(slow, 0.1)
+			mark("open")
+			local item = devices.event(slow, 60)
+			local eeprom = assert(devices.open("eeprom"))
+			out(tostring(done.action == action), tostring(none), why, item.event, tostring(eeprom.read), tostring(slow.read):match("^read%b()"))
+			""");
+		marked("open");
+		at(() -> slow.newsBurst(1));
+		says("true nil timed out news nil read([queue[, n]])");
+	}
+
+	// A device that goes, and comes back.
+
+	/** Its files say it's gone (HUP, as evdev's), one open to write too: never a poll that spins, nor one that waits for ever. */
+	@Test
+	void aPollOfADeviceThatsGoneHangsUp() {
+		boot();
+		run("gone", """
+			local r, w = assert(sys.open(DEV)), assert(sys.open(DEV, "w"))
+			local function seen(fd)
+			  local state = sys.poll({[fd] = {PRI = true}}, 0)[fd] or {}
+			  return tostring(state.HUP) .. " " .. tostring(state.PRI)
+			end
+			local before = seen(r) .. " " .. seen(w)
+			mark("open")
+			sys.poll({[w] = {PRI = true}}) -- (till it goes)
+			local _, _, errno = sys.ioctl(r, "read", "events")
+			out(before, seen(w), sys.poll({[r] = {PRI = true}}, 0)[r].HUP and "HUP", errno, select(3, sys.ioctl(w, "work", 1)))
+			""");
+		marked("open");
+		watchedAndIdle();
+		at(() -> bus.unplug(Motherboard.exp(0)));
+		says("nil nil nil nil true nil HUP ENODEV ENODEV");
+	}
+
+	/** What waits in a device nobody reads is no news to a file that can't read it: a poll of one open to write waits. */
+	@Test
+	void aPollOfAFileOpenOnlyToWriteWaitsWithoutSpinningWhateverItsDeviceHolds() {
+		boot();
+		run("write", """
+			local w = assert(sys.open(DEV, "w"))
+			mark("open")
+			local ready = next(sys.poll({[w] = {PRI = true}}, 100))
+			out(tostring(ready))
+			""");
+		marked("open");
+		at(() -> slow.newsBurst(5));
+		watchedAndIdle();
+	}
+
+	/** An action held up by another's full pipe: its device gone, it fails; back (another boot's, its queues empty), it's taken. */
+	@Test
+	void anActionHeldUpByAFullQueueEndsAsItsDeviceGoesAndRunsIfItsBack() {
+		boot();
+		background("holder", """
+			local fd = assert(sys.open(DEV))
+			mark("held")
+			sys.sleep(1000)
+			""");
+		marked("held");
+		at(() -> slow.resultsUnread(DEVICE));
+		background("giver", """
+			local fd = assert(sys.open(DEV, "w"))
+			assert(sys.ioctl(fd, "work", 1)) -- (the holder's pipe takes its fill: room for this)
+			assert(sys.ioctl(fd, "sync"))
+			mark("first")
+			while not sys.stat("/brimming") do sys.sleep(0.1) end
+			sys.sleep(0.5)
+			mark("giving")
+			local action = assert(sys.ioctl(fd, "work", 1)) -- held up, till its device has been out and in
+			mark("given")
+			while not sys.stat("/again") do sys.sleep(0.1) end
+			mark("givingagain")
+			local none, _, errno = sys.ioctl(fd, "work", 1) -- held up, till its device goes
+			out(math.type(action), tostring(none), errno)
+			""");
+		marked("first");
+		at(() -> {
+			brimming = true;
+			file("brimming", "");
+		});
+		marked("giving");
+		watchedAndIdle();
+		assertThat(Files.exists(root().resolve("given"))).isFalse();
+		at(() -> {
+			brimming = false;
+			bus.unplug(Motherboard.exp(0));
+			bus.plug(Motherboard.exp(0), slow);
+		});
+		marked("given");
+		at(() -> {
+			brimming = true;
+			file("again", "");
+		});
+		marked("givingagain");
+		watchedAndIdle();
+		assertThat(Files.exists(root().resolve("out"))).isFalse();
+		at(() -> {
+			brimming = false;
+			bus.unplug(Motherboard.exp(0));
+		});
+		says("integer nil ENODEV");
+	}
+
+	/** One reader's full pipe holds another's read up only while there's a device to read. */
+	@Test
+	void aReadHeldUpByAnothersFullPipeEndsAsItsDeviceGoes() {
+		boot();
+		run("two", """
+			local slowpoke, reader = assert(sys.open(DEV)), assert(sys.open(DEV))
+			assert(sys.ioctl(slowpoke, "listen", "actions"))
+			assert(sys.ioctl(reader, "listen", "actions"))
+			mark("open")
+			for i = 1, %d do assert(sys.ioctl(reader, "read")) end
+			mark("waiting")
+			local none, _, errno = sys.ioctl(reader, "read")
+			out(tostring(none), errno, tostring(sys.ioctl(slowpoke, "read").event)) -- (what its pipe holds is still its)
+			""".formatted(PIPE));
+		marked("open");
+		at(() -> slow.resultsUnread(PIPE + 5));
+		marked("waiting");
+		watchedAndIdle();
+		at(() -> bus.unplug(Motherboard.exp(0)));
+		says("nil ENODEV work");
+	}
+
+	/** An open file goes on with its device back in: what it hadn't read comes first, though the device's count began again. */
+	@Test
+	void aFileReadsOnWhenItsDeviceIsBackWhatItHadFirst() {
+		boot();
+		run("back", """
+			local fd = assert(sys.open(DEV))
+			mark("open")
+			while not sys.stat("/filled") do sys.sleep(0.1) end
+			sys.ioctl(fd, "read") -- (to give the first of all it looked at both: a result is in its pipe)
+			mark("taken")
+			while not sys.stat("/replugged") do sys.sleep(0.1) end
+			sys.sleep(0.2)
+			local seen = {}
+			repeat
+			  local item = sys.ioctl(fd, "read")
+			  seen[#seen + 1] = item.event .. item.seq
+			until item.event == "work" and item.seq == 3
+			out(table.unpack(seen))
+			""");
+		marked("open");
+		at(() -> {
+			slow.newsBurst(5);
+			slow.resultsUnread(2);
+			file("filled", "");
+		});
+		marked("taken");
+		at(() -> {
+			bus.unplug(Motherboard.exp(0));
+			bus.plug(Motherboard.exp(0), slow);
+		});
+		int[] count = {0};
+		settle(() -> ++count[0] > 20);
+		at(() -> {
+			slow.newsBurst(1);
+			slow.resultsUnread(1);
+			file("replugged", "");
+		});
+		settle(() -> Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n") || errors().length() > 0);
+		assertThat(errors()).isEmpty();
+		assertThat(read(root().resolve("out"))).as("the old ones, by their count (whatever of them had come out of the device), then the new")
+			.matches("(news[2-5] )*(work[79] )+news1 work3\n");
+	}
+
+	/** What waited in a device as a file was opened isn't its to skip once the device has been out and in. */
+	@Test
+	void aFileOpenedWhileOthersHeldAQueueUpMissesNothingOnceItsDeviceIsBack() {
+		boot();
+		run("skip", """
+			local holder = assert(sys.open(DEV))
+			mark("open")
+			while not sys.stat("/filled") do sys.sleep(0.1) end
+			assert(more(holder))
+			local fd = assert(sys.open(DEV)) -- (some 100 results are there before it)
+			assert(not more(fd))
+			sys.close(holder)
+			mark("waiting")
+			while not sys.stat("/replugged") do sys.sleep(0.1) end
+			sys.sleep(0.2)
+			local action = assert(sys.ioctl(fd, "work", 1))
+			out(tostring(sys.ioctl(fd, "read", "actions").action == action))
+			""");
+		marked("open");
+		at(() -> {
+			slow.resultsUnread(100);
+			file("filled", "");
+		});
+		marked("waiting");
+		at(() -> {
+			bus.unplug(Motherboard.exp(0));
+			bus.plug(Motherboard.exp(0), slow);
+			file("replugged", "");
+		});
+		says("true");
+	}
+
+	/** Devices come and go though a program never waits. */
+	@Test
+	void aDevicePutInIsSeenWhileAProgramNeverWaits() {
+		boot();
+		background("busy", "mark('busy') while true do end");
+		marked("busy");
+		run("look", """
+			mark("looking")
+			while not sys.stat("/dev/redstone0") do sys.sleep(0.1) end
+			mark("came")
+			while sys.stat("/dev/redstone0") do sys.sleep(0.1) end
+			out("gone")
+			""");
+		marked("looking");
+		at(() -> bus.plug(Motherboard.exp(1), new RedstoneCard()));
+		marked("came");
+		at(() -> bus.unplug(Motherboard.exp(1)));
+		says("gone");
+	}
+
+	// What's said to be lost.
+
+	/**
+	 * The firmware takes a few items ahead of a queue its program reads, at any wait's end: the first of
+	 * them, as a file is opened, can say what was lost before it. None of that is the file's.
+	 */
+	@Test
+	void whatWasLostBeforeAFileOpenedIsntToldToItThoughTheFirmwareHoldsItsNews() {
+		boot();
+		run("lost", """
+			local first = assert(sys.open(DEV))
+			mark("reading")
+			sys.ioctl(first, "read", "events") -- (it's a queue the program reads, from now on)
+			sys.close(first)
+			mark("closed")
+			while not sys.stat("/filled") do sys.sleep(0.1) end
+			sys.sleep(0.5) -- (a wait: what's taken ahead comes with its end)
+			local fd = assert(sys.open(DEV))
+			mark("open")
+			local item = sys.ioctl(fd, "read", "events")
+			out(tostring(item.lost), item.seq)
+			""");
+		marked("reading");
+		at(() -> slow.newsBurst(1));
+		marked("closed");
+		at(() -> {
+			slow.newsBurst(DEVICE + 40);
+			file("filled", "");
+		});
+		marked("open");
+		at(() -> slow.newsBurst(1));
+		says("nil " + (1 + DEVICE + 40 + 1));
+	}
+
+	// A file's end.
+
+	/** Writes sets to the card through 'fd' till one is held up, however many that takes: what's here and in the firmware full, the device too. */
+	private static final String FILL = """
+		local fd = assert(sys.open("/dev/redstone0", "r+"))
+		assert(sys.ioctl(fd, "listen", "actions"))
+		local function fill()
+		  local total = 0
+		  repeat -- (the firmware takes a few ahead between, which makes room for as many more)
+		    local n, was = 0, nil
+		    local filler = sys.thread(function()
+		      while true do assert(sys.write(fd, "set north " .. n % 8 .. "\\n")) n = n + 1 end
+		    end)
+		    repeat was = n sys.sleep(2) until n == was
+		    sys.cancel(filler)
+		    total = total + n
+		  until n == 0
+		  assert(total > 500)
+		  return total
+		end
+		""";
+
+	/** A program ends though its last line waits for room its own unread results take: a file closing reads no more. */
+	@Test
+	void aFileClosingIsntHeldUpByItsOwnUnreadResults() {
+		RedstoneCard card = new RedstoneCard();
+		devices.put(Motherboard.exp(1), card);
+		boot();
+		run("ends", FILL + "fill() assert(sys.write(fd, 'set north 9')) mark('ending')");
+		marked("ending");
+		settle(() -> card.output(0) == 9);
+		run("closes", FILL + "fill() assert(sys.write(fd, 'set north 10')) assert(sys.close(fd)) out('closed')");
+		says("closed");
+		settle(() -> card.output(0) == 10);
+	}
+
+	/** A close that a signal ended left its file open (EINTR), and it reads on: nothing given from then on is missed. */
+	@Test
+	void aCloseEndedByASignalLeavesItsFileReading() {
+		RedstoneCard card = new RedstoneCard();
+		devices.put(Motherboard.exp(1), card);
+		boot();
+		run("eintr", FILL + """
+			local me = sys.getpid()
+			local other = assert(sys.open("/dev/redstone0"))
+			assert(sys.ioctl(other, "listen", "actions"))
+			local given = fill()
+			assert(sys.write(fd, "set north 9"))
+			sys.signal("SIGTERM", function() end)
+			sys.thread(function()
+			  while sys.threads()[1].state ~= "suspended" do sys.sleep(0.1) end -- (the main thread, in its close)
+			  sys.kill(me, "SIGTERM")
+			end)
+			local closed, _, errno = sys.close(fd) -- (held up by the other's results)
+			local n, m = 0, 0
+			while more(fd) or more(other) do
+			  if more(fd) then sys.ioctl(fd, "read") n = n + 1 end
+			  if more(other) then sys.ioctl(other, "read") m = m + 1 end
+			end
+			assert(sys.close(fd))
+			out(tostring(closed), errno, tostring(n == given), tostring(m == given))
+			""");
+		says("nil EINTR true true");
+	}
+
+	// The kernel's turns, and what a program gives it.
+
+	/** A syscall the board answers ends its turn whatever it asks (a device's queues, the time, a list), so others have theirs. */
+	@Test
+	void aLoopThatOnlyAsksTheBoardLeavesTheOthersTheirTurns() {
+		boot();
+		background("queues", """
+			mark("asking")
+			while true do local f = io.open("/sys/class/fabricator/fabricator0/queues/events/used") f:read("a") f:close() end
+			""");
+		background("time", "while true do sys.time() end");
+		marked("asking");
+		run("other", "local n = 0 for i = 1, 200 do n = n + #tostring(sys.getpid()) end out('done')");
+		says("done");
+	}
+
+	@Test
+	void aTimeThatIsntOneIsRefusedAndOnePastCountingIsForEver() {
+		boot();
+		run("times", """
+			local nan, huge = 0/0, {math.huge, 1e300, math.maxinteger}
+			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
+			local fd = assert(sys.open(DEV))
+			local m = assert(sys.mutex())
+			assert(sys.lock(m))
+			local ended = 0
+			local first
+			for _, seconds in ipairs(huge) do
+			  first = first or sys.thread(function() sys.sleep(1000) end)
+			  sys.thread(function() sys.sleep(seconds) ended = ended + 1 end)
+			  sys.thread(function() sys.poll({[fd] = {PRI = true}}, seconds) ended = ended + 1 end)
+			  sys.thread(function() sys.join(first, seconds) ended = ended + 1 end)
+			  sys.thread(function() sys.lock(m, seconds) ended = ended + 1 end)
+			end
+			sys.sleep(1)
+			out(errno(sys.sleep(nan)), errno(sys.poll({}, nan)), errno(sys.join(first, nan)), errno(sys.lock(m, nan)), errno(sys.sleep(-1)), ended)
+			""");
+		says("EINVAL EINVAL EINVAL EINVAL EINVAL 0");
+	}
+
+	/** What no device takes is refused by the kernel: the board's error for it would be the kernel's own. */
+	@Test
+	void anIoctlGivenAFunctionIsRefusedAndTheComputerRunsOn() {
+		boot();
+		run("args", """
+			local fd = assert(sys.open(DEV))
+			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
+			out(errno(sys.ioctl(fd, "work", print)), errno(sys.ioctl(fd, "peek", coroutine.create(print))), errno(sys.ioctl(fd, "setLabel", print)),
+			  errno(sys.ioctl(fd, "read", print)), errno(sys.ioctl(fd, "peek", {print, {print}})), sys.ioctl(fd, "peek"))
+			""");
+		says("EINVAL EINVAL EINVAL EINVAL ok 0");
+	}
+
+	/** So is more than the board takes: a refusal with its why, never an error. */
+	@Test
+	void anIoctlGivenTooMuchIsRefusedAndTheComputerRunsOn() {
+		boot();
+		run("much", """
+			local fd = assert(sys.open(DEV))
+			local many = {}
+			local text = ("x"):rep(1 << 16)
+			for i = 1, 2000 do many[i] = text end -- (one string to Lua; 2000 to the board)
+			local none, why, errno, failure = sys.ioctl(fd, "peek", many)
+			out(tostring(none), why, errno, failure.of, sys.ioctl(fd, "peek"))
+			""");
+		says("nil limit EINVAL arguments 0");
+	}
+
+	// Threads and shared descriptors.
+
+	@Test
+	void twoThreadsReadingOneFileEachTakeWhatTheOtherDoesnt() {
+		boot();
+		run("threads", """
+			local fd = assert(sys.open(DEV))
+			local seen, count, twice = {}, 0, 0
+			local function reader()
+			  while count < 200 do
+			    local item = sys.ioctl(fd, "read", "actions")
+			    twice, seen[item.seq], count = twice + (seen[item.seq] and 1 or 0), true, count + 1
+			  end
+			end
+			local a, b = sys.thread(reader), sys.thread(reader)
+			local function waiting(thread)
+			  for _, each in ipairs(sys.threads()) do if each.tid == thread then return each.state == "suspended" end end
+			end
+			while not (waiting(a) and waiting(b)) do sys.sleep(0.05) end
+			mark("reading")
+			while count < 200 do sys.sleep(0.1) end
+			out(count, twice)
+			""");
+		marked("reading");
+		at(() -> slow.resultsUnread(200));
+		says("200 0");
+	}
+
+	/** listen while another thread waits in a read of the same file: the read goes on with what the file listens to now. */
+	@Test
+	void aReadUnderWayFollowsWhatItsFileListensTo() {
+		boot();
+		run("follow", """
+			local fd = assert(sys.open(DEV))
+			local got = {}
+			local any = sys.thread(function() got.any = sys.ioctl(fd, "read").event end)
+			local named = sys.thread(function() got.named = select(3, sys.ioctl(fd, "read", "events")) end)
+			local function waiting(thread)
+			  for _, each in ipairs(sys.threads()) do if each.tid == thread then return each.state == "suspended" end end
+			end
+			while not (waiting(any) and waiting(named)) do sys.sleep(0.05) end
+			assert(sys.ioctl(fd, "listen", "actions"))
+			assert(sys.join(named, 10))
+			assert(sys.ioctl(fd, "work", 1))
+			assert(sys.join(any, 10))
+			out(got.any, got.named)
+			""");
+		says("work EINVAL");
+	}
+}

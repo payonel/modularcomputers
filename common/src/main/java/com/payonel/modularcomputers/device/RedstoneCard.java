@@ -41,17 +41,9 @@ public final class RedstoneCard extends Card implements Buffered {
 	private final InterruptLine line = new InterruptLine();
 	/** It works while a running computer has it on its bus (it draws nothing to speak of at rest). */
 	private final BusPower power = new BusPower(0);
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.REDSTONE, line, this::changed, this::isAccepting);
-
-	@Override
-	public boolean endsFull() {
-		return events.endsFull();
-	}
-
-	@Override
-	public int endsMax() {
-		return events.endsMax();
-	}
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.REDSTONE, line, this::changed, this::isAccepting)
+		.withActions("how each set went: {seq, event = \"set\", action = the number its call answered, ok, result = every face, as get gives it}")
+		.withEvents("each face the world changed: {seq, event = \"change\", face, level, powered}, the face as it is then");
 	private final int[] output = new int[SIDES.size()];
 	/** What it last saw coming in on each face (from outside the block). */
 	private final int[] input = new int[SIDES.size()];
@@ -107,6 +99,9 @@ public final class RedstoneCard extends Card implements Buffered {
 	 * its cards changed what it puts out).
 	 */
 	public void report() {
+		if (queues.kept()) {
+			return; // (its computer isn't loaded: what changed meanwhile is told as it's back)
+		}
 		for (int side = 0; side < SIDES.size(); side++) {
 			int level = level(side);
 			if (reported[side][0] != level || reported[side][1] != output[side]) {
@@ -118,7 +113,7 @@ public final class RedstoneCard extends Card implements Buffered {
 				event.put("level", (long) level);
 				event.put("powered", (long) output[side]);
 				changed();
-				events.add(event);
+				queues.add(event);
 			}
 		}
 	}
@@ -129,7 +124,7 @@ public final class RedstoneCard extends Card implements Buffered {
 		return Result.ok(sides(asked == null ? allSides() : named(asked)));
 	}
 
-	@Method(doc = "set(sides): sets each face named: powered, the signal it puts out (0 to 15); level is what's detected, so it's ignored. A command: true at once; once the world has it, its event: set, every face as get() (result)")
+	@Method(doc = "set(sides): sets each face named: powered, the signal it puts out (0 to 15); level is what's detected, so it's ignored. An action: its number at once; once the world has it, its result: set, every face as get() (result)")
 	public Result set(Arguments args) {
 		Map<Integer, Integer> settings = new LinkedHashMap<>();
 		for (Map.Entry<?, ?> entry : args.checkTable(0).entrySet()) {
@@ -146,13 +141,19 @@ public final class RedstoneCard extends Card implements Buffered {
 			}
 		}
 		pending = settings; // (all checked: it changes at its next tick)
+		long number = queues.begin();
 		changed();
-		return Result.ok(true);
+		return Result.ok(number);
 	}
 
 	@Override
 	public Set<String> free() {
-		return Set.of("pull");
+		return Set.of();
+	}
+
+	@Override
+	public java.util.Set<String> actions() {
+		return java.util.Set.of("set");
 	}
 
 	@Override
@@ -204,12 +205,7 @@ public final class RedstoneCard extends Card implements Buffered {
 			}
 			report();
 		}
-		events.ended("set", sides(allSides()));
-	}
-
-	@Method(doc = "pull(): its oldest event, or nil: a face the world changed, {event = \"change\", face, level, powered} (the face as it is now), or a command's end, {event, ok, why, result}")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
+		queues.ended("set", sides(allSides()));
 	}
 
 	private int side(Object name) {
@@ -249,16 +245,11 @@ public final class RedstoneCard extends Card implements Buffered {
 		return power;
 	}
 
-	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
 	/** Its events waiting, what it puts out, what it saw coming in and last reported (so a load isn't a change). */
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
 		saved.put("input", Arrays.stream(input).mapToObj(v -> (Object) (long) v).toList());
 		saved.put("output", Arrays.stream(output).mapToObj(v -> (Object) (long) v).toList());
 		saved.put("reported", Arrays.stream(reported).flatMapToInt(Arrays::stream).mapToObj(v -> (Object) (long) v).toList());
@@ -272,7 +263,7 @@ public final class RedstoneCard extends Card implements Buffered {
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
 		restoreSides(saved.get("input"), input);
 		restoreSides(saved.get("output"), output);
 		pending = null;
@@ -305,17 +296,36 @@ public final class RedstoneCard extends Card implements Buffered {
 		}
 	}
 
-	/** It stopped taking data: its events go (but those a load brought, at its first reset: they're its program's). */
+	/** It stopped taking data: its events go, and a set waiting (its program's gone). */
 	@Override
 	protected void dropData() {
-		if (events.clear()) {
-			pending = null; // (its program's gone: a set waiting goes with it)
+		queues.clear();
+		pending = null;
+		report(); // (told to nobody: the next program starts from what's there now)
+	}
+
+	@Override
+	public void accepting(boolean accepting) {
+		super.accepting(accepting);
+		if (accepting) {
+			report();
 		}
 	}
 
 	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public void suspend() {
+		super.suspend();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
+	}
+
+	@Override
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -332,7 +342,7 @@ public final class RedstoneCard extends Card implements Buffered {
 			any |= output[i] != 0;
 			output[i] = 0;
 		}
-		events.clear();
+		queues.clear();
 		if (any) {
 			changed();
 			onOutput.run();

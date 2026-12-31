@@ -36,7 +36,7 @@ import java.util.Map;
  * notice as it begins and as it lands. Held in a field (any field) its robotics freezes ({@code
  * held} notices as it's taken and let go): what it was doing pauses, a command over time given then
  * waits till it's let go, one answering at once is refused {@code held}, and the field's carry moves
- * its origin with it. {@code get}, {@code pull}, {@code stop} and {@code sync} are free.
+ * its origin with it. {@code get}, {@code stop} and {@code sync} are free.
  */
 public final class RoboticsDevice implements Device, Buffered {
 	public static final String IDLE = "idle";
@@ -257,17 +257,9 @@ public final class RoboticsDevice implements Device, Buffered {
 
 	private final InterruptLine line = new InterruptLine();
 	private final BusPower power = new BusPower(0);
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.ROBOTICS, line, this::changed, () -> this.accepting);
-
-	@Override
-	public boolean endsFull() {
-		return events.endsFull();
-	}
-
-	@Override
-	public int endsMax() {
-		return events.endsMax();
-	}
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.ROBOTICS, line, this::changed, () -> this.accepting)
+		.withActions("how each walk, walkTo, fly, flyTo, turn, land and swing went: {seq, event = its method, action = the number its call answered, ok, result, or why and its fields, and its call}")
+		.withEvents("what happened to it that no program asked for: {seq, event = \"notice\", why = \"shove\", drift} once a shove's over, {why = \"fall\", drift, below} as a fall begins and as it lands, {why = \"held\", id} as a field takes hold (id: the field's own) and as it lets go (id \"\"), or {why = \"blocked\", name, face, position} as a pathfinding walk's way meets what it didn't expect");
 	private Body body = new Body() {
 		@Override
 		public String walk(double forward, double right, double up) {
@@ -311,7 +303,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		this.body = body;
 	}
 
-	@Method(doc = "walk(forward[, right[, up]]): walks that far from where its last command left it, in its own frame (forward the way it faces, right to its right, up its elevation's change, whole blocks), facing as it was. It must end on a block's middle, whole blocks from its origin (within a 4096th), else it's refused, a bad argument ({why = \"bad_argument\", argument, value, expected = \"squared\"}: the one that wouldn't end squared): from a block's middle whole numbers do, and after a stop the rest of the way. It goes direct, in a straight line there (walk(3, 4) on the diagonal), without turning (it walks backwards, or sideways), its body as wide as it is going into every block on that line. What the game lets be pushed in its way (a creature, a player, a boat, a minecart) it shoves aside (ahead, with no room aside), by the game's collisions, never into a block, and walks on; what can't be pushed (a standing golem, an armor stand, its legs), or has no room to go, stops it as a block does (blocked, name its type's id). Without pathfinding (the default) it keeps to the line, stepping freely within its elevation (onto a slab, over carpet), up a block at a time (a jump) only while up is above, down at most 3 at a time only while up is below, never into fire or a fluid other than water (water it walks through: it sinks, and walks the bottom); with pathfinding it walks the same line, its elevation free on the way, and where something stops it, finds its way back onto the line past it, as far as the server's pathfinding range of walking, in the loaded world (none: blocked, name \"\"); meeting something on that way it didn't expect, it says so (a notice: blocked, name, face, position) and looks again (it looks past no things: one it can't push, still there, stops it again, a notice each time). With none, it goes back to where its last command left it. A command: true at once (its event: walk, ok, or not and why, on the last block's middle it reached: blocked, with name, what stopped it, a block, air too, a drop it can't take or an elevation it couldn't reach, or a thing it couldn't push, its type's, and face, its own that met it), or false and why it can't start")
+	@Method(doc = "walk(forward[, right[, up]]): walks that far from where its last command left it, in its own frame (forward the way it faces, right to its right, up its elevation's change, whole blocks), facing as it was. It must end on a block's middle, whole blocks from its origin (within a 4096th), else it's refused, a bad argument ({why = \"bad_argument\", argument, value, expected = \"squared\"}: the one that wouldn't end squared): from a block's middle whole numbers do, and after a stop the rest of the way. It goes direct, in a straight line there (walk(3, 4) on the diagonal), without turning (it walks backwards, or sideways), its body as wide as it is going into every block on that line. What the game lets be pushed in its way (a creature, a player, a boat, a minecart) it shoves aside (ahead, with no room aside), by the game's collisions, never into a block, and walks on; what can't be pushed (a standing golem, an armor stand, its legs), or has no room to go, stops it as a block does (blocked, name its type's id). Without pathfinding (the default) it keeps to the line, stepping freely within its elevation (onto a slab, over carpet), up a block at a time (a jump) only while up is above, down at most 3 at a time only while up is below, never into fire or a fluid other than water (water it walks through: it sinks, and walks the bottom); with pathfinding it walks the same line, its elevation free on the way, and where something stops it, finds its way back onto the line past it, as far as the server's pathfinding range of walking, in the loaded world (none: blocked, name \"\"); meeting something on that way it didn't expect, it says so (a notice: blocked, name, face, position) and looks again (it looks past no things: one it can't push, still there, stops it again, a notice each time). With none, it goes back to where its last command left it. An action: its number at once (its result: walk, ok, or not and why, on the last block's middle it reached: blocked, with name, what stopped it, a block, air too, a drop it can't take or an elevation it couldn't reach, or a thing it couldn't push, its type's, and face, its own that met it), or false and why it can't start")
 	public Result walk(Arguments args) {
 		double[] by = numbers(args);
 		Move move = args.count() == 0 ? new Move(by, null) : squared(args, by, false); // (none: back to where its last command left it)
@@ -430,24 +422,25 @@ public final class RoboticsDevice implements Device, Buffered {
 	/** A command that runs over time started (null: it did; else why not, refused): true, and it's busy till it ends. */
 	private Result start(String method, String why) {
 		if (ON_LEGS.equals(why)) { // (a landing on its legs already: done as it starts, the user's, an arm out extended)
-			begin(method);
+			long number = begin(method);
 			end(true, null, null);
-			return Result.ok(true);
+			return Result.ok(number);
 		}
 		if (why != null) {
 			return answer(why);
 		}
-		begin(method);
-		return Result.ok(true);
+		return Result.ok(begin(method));
 	}
 
-	/** A command begins: its arguments (as the board gave them) and where it starts from are kept, for its call. */
-	private void begin(String method) {
+	/** An action begins: its arguments (as the board gave them) and where it starts from are kept, for its call. Its number (its own still, given again). */
+	private long begin(String method) {
 		active = method;
 		activeArgs = method.equals(calledMethod) ? calledArgs : java.util.List.of();
 		Result planned = body.planned();
 		startedAt = planned.failed() ? null : (Map<?, ?>) planned.first();
+		long number = queues.begin();
 		changed();
+		return number;
 	}
 
 	/**
@@ -459,11 +452,11 @@ public final class RoboticsDevice implements Device, Buffered {
 		if (!body.held()) {
 			return null;
 		}
-		begin(method);
+		long number = begin(method);
 		resume = method;
-		resumeArgs = EventQueue.given(args.values());
+		resumeArgs = DeviceQueues.given(args.values());
 		waitingHeld = true;
-		return Result.ok(true);
+		return Result.ok(number);
 	}
 
 	/** A command taken while held, waiting to go when it's let go. */
@@ -471,7 +464,7 @@ public final class RoboticsDevice implements Device, Buffered {
 
 	/** The field let it go, and it's down: it says so (held, id ""), and a command taken while held goes now. */
 	public void thawed() {
-		events.heldNotice(""); // (nothing holds it now: the same notice, its id "", the user's)
+		queues.heldNotice(""); // (nothing holds it now: the same notice, its id "", the user's)
 		if (waitingHeld) {
 			waitingHeld = false;
 			active = null;
@@ -482,7 +475,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	@Override
 	public void called(String method, java.util.List<Object> args) {
 		calledMethod = method;
-		calledArgs = EventQueue.given(args);
+		calledArgs = DeviceQueues.given(args);
 	}
 
 	/**
@@ -509,7 +502,7 @@ public final class RoboticsDevice implements Device, Buffered {
 				default -> 0L;
 			};
 		}
-		return EventQueue.call(activeArgs, progress);
+		return DeviceQueues.call(activeArgs, progress);
 	}
 
 	private static double number(Object value) {
@@ -551,23 +544,23 @@ public final class RoboticsDevice implements Device, Buffered {
 		}
 		changed();
 		if (STOPPED.equals(why)) {
-			events.stopped(method, call);
+			queues.stopped(method, call);
 		} else if (INTERRUPTED.equals(why)) {
-			events.interrupted(method, call);
+			queues.interrupted(method, call);
 		} else if (LOST.equals(why)) {
-			events.lost(method, lostName, lostId, lostAt, call);
+			queues.lost(method, lostName, lostId, lostAt, call);
 		} else if (UNBREAKABLE.equals(why)) {
-			events.unbreakable(method, lostName, lostId, lostAt, call);
+			queues.unbreakable(method, lostName, lostId, lostAt, call);
 		} else if (BLOCKED.equals(why)) {
-			events.blocked(method, block, face, call);
+			queues.blocked(method, block, face, call);
 		} else if (ok && why == null) {
-			events.ended(method, result);
+			queues.ended(method, result);
 		} else {
 			throw new IllegalArgumentException(method + "'s end has no shape for " + why); // (each why its own method, the user's)
 		}
 	}
 
-	@Method(doc = "walkTo(forward[, right[, up]]): walks to the block that many whole blocks from its origin (bad_argument, expected integer: when one isn't), in the origin's frame (as position gives them), as walk does. A command: true at once (its event: walkTo, ok, or not and why), or false and why")
+	@Method(doc = "walkTo(forward[, right[, up]]): walks to the block that many whole blocks from its origin (bad_argument, expected integer: when one isn't), in the origin's frame (as position gives them), as walk does. An action: its number at once (its result: walkTo, ok, or not and why), or false and why")
 	public Result walkTo(Arguments args) {
 		Move to = integers(args);
 		if (to.why() != null) {
@@ -577,7 +570,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return waits != null ? waits : start("walkTo", body.walkTo(to.by()[0], to.by()[1], to.by()[2]));
 	}
 
-	@Method(doc = "flyTo(forward[, right[, up]]): (a tier 2 golem's) flies to the point that many whole blocks from its origin (bad_argument, expected integer: when one isn't), in the origin's frame (as position gives them), as fly does. A command: true at once (its event: flyTo, ok, or not and why), or false and why")
+	@Method(doc = "flyTo(forward[, right[, up]]): (a tier 2 golem's) flies to the point that many whole blocks from its origin (bad_argument, expected integer: when one isn't), in the origin's frame (as position gives them), as fly does. An action: its number at once (its result: flyTo, ok, or not and why), or false and why")
 	public Result flyTo(Arguments args) {
 		args.checkNumber(0);
 		Move to = integers(args);
@@ -617,7 +610,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	/** The world's ways a turn can face (the user's, 2026-10-29: a golem may know north). */
 	private static final java.util.Set<String> CARDINALS = java.util.Set.of("north", "south", "east", "west");
 
-	@Method(doc = "turn(way): turns a right angle in place, \"left\" or \"right\", or two, \"around\"; or to face the world's way, \"north\", \"south\", \"east\" or \"west\" (facing it already: no turn, its event all the same). A command: true at once (its event: turn), or false and why")
+	@Method(doc = "turn(way): turns a right angle in place, \"left\" or \"right\", or two, \"around\"; or to face the world's way, \"north\", \"south\", \"east\" or \"west\" (facing it already: no turn, its result all the same). An action: its number at once (its result: turn), or false and why")
 	public Result turn(Arguments args) {
 		double degrees;
 		Object way = args.get(0);
@@ -688,7 +681,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return result;
 	}
 
-	@Method(doc = "swing(face): swings what it holds at a face, as a player's left click: a command, true at once, every swing ending in its event (swing, ok and result {kind, name, id, kept, dropped}: what it met, a scan's thing, and how many of what it broke dropped it caught, its storage first, else its off hand, and how many stayed in the world): a creature there is hit, as hard as a player's swing (full strength once the weapon has recovered), its end at once; air (or a fluid) there, nothing to hit, its end at once; else the block there breaks, as a player breaks it (its tool matters: a pickaxe for stone, an axe for wood), a break of the place as a player's is (another block pushed in, it goes on into it; another item in its hand, it starts again; held in a field, it pauses), its end once it's broken; or not and why: lost, air there now, or unbreakable, the game won't let it be broken (bedrock, a protected place), each with its name, id \"\" and where it is, and its call; or false and why")
+	@Method(doc = "swing(face): swings what it holds at a face, as a player's left click: an action, its number at once, every swing ending in its result (swing, ok and result {kind, name, id, kept, dropped}: what it met, a scan's thing, and how many of what it broke dropped it caught, its storage first, else its off hand, and how many stayed in the world): a creature there is hit, as hard as a player's swing (full strength once the weapon has recovered), its end at once; air (or a fluid) there, nothing to hit, its end at once; else the block there breaks, as a player breaks it (its tool matters: a pickaxe for stone, an axe for wood), a break of the place as a player's is (another block pushed in, it goes on into it; another item in its hand, it starts again; held in a field, it pauses), its end once it's broken; or not and why: lost, air there now, or unbreakable, the game won't let it be broken (bedrock, a protected place), each with its name, id \"\" and where it is, and its call; or false and why")
 	public Result swing(Arguments args) {
 		String face = face(args, 0);
 		if (body.offSpot()) {
@@ -699,11 +692,11 @@ public final class RoboticsDevice implements Device, Buffered {
 			return result;
 		}
 		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().hand());
-		begin("swing");
+		long number = begin("swing");
 		if (!BREAKING.equals(result.first())) {
 			end(true, null, result.first()); // (done as it was given: a creature hit, or air there; its end at once, as every swing has one, the user's)
 		}
-		return Result.ok(true);
+		return Result.ok(number);
 	}
 
 	/** What a swing met, its end's result: the thing, {@code kind}, {@code name}, {@code id}, and how many of its drops it kept and how many stayed in the world. */
@@ -760,7 +753,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return value > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) value;
 	}
 
-	@Method(doc = "fly(forward[, right[, up]]): (a tier 2 golem's) flies on its thrusters that far from where its last command left it, in its own frame, without turning, straight there (never through blocks, fire, or a fluid other than water: blocked by it; with pathfinding, round them), shoving nothing (a flying bot can't: only a walk does), blocked by any thing in its way, a creature too (name its type's id); its legs, if it stands on them, are left standing where it was, and its thrusters fire beams from their sockets. In the air it walks nowhere, uses what it holds as a player off the ground does, and can be shoved (it stays where it was put, saying so in a notice: a program brings it back, fly() with no arguments, or takes where it is, stop()). It must end on a squared point, whole blocks from its origin, its feet's height too (within a 4096th), else it's refused (bad_argument, expected squared). With no arguments, it takes off where it stands and holds there, or goes back to where its last command left it. A command: true at once (its event: fly, ok, or not and why), or false and why")
+	@Method(doc = "fly(forward[, right[, up]]): (a tier 2 golem's) flies on its thrusters that far from where its last command left it, in its own frame, without turning, straight there (never through blocks, fire, or a fluid other than water: blocked by it; with pathfinding, round them), shoving nothing (a flying bot can't: only a walk does), blocked by any thing in its way, a creature too (name its type's id); its legs, if it stands on them, are left standing where it was, and its thrusters fire beams from their sockets. In the air it walks nowhere, uses what it holds as a player off the ground does, and can be shoved (it stays where it was put, saying so in a notice: a program brings it back, fly() with no arguments, or takes where it is, stop()). It must end on a squared point, whole blocks from its origin, its feet's height too (within a 4096th), else it's refused (bad_argument, expected squared). With no arguments, it takes off where it stands and holds there, or goes back to where its last command left it. An action: its number at once (its result: fly, ok, or not and why), or false and why")
 	public Result fly(Arguments args) {
 		double[] by = numbers(args);
 		Move move = args.count() == 0 ? new Move(by, null) : squared(args, by, true); // (none: off where it stands, or back to where its last command left it)
@@ -771,7 +764,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return waits != null ? waits : start("fly", body.fly(move.by()[0], move.by()[1], move.by()[2]));
 	}
 
-	@Method(doc = "land([force]): (a tier 2 golem's) a move, from where its last command left it: comes down onto its legs, standing below there however far down (within three blocks to the side), and onto them; a thing in its way, a creature too, it can't shove (only a walk does): blocked by it (name its type's id); force, with none there, comes straight down onto the ground beneath it without them, still running (its thrusters off; it walks nowhere, and flies again to fetch them), as safely as a crash would, but on. A command: true at once (its event: land, ok, or not and why: blocked, down, at once, without force finding no legs below by what it found there instead; coming down into fire or a fluid other than water, by it; onto a thing, by it; with force finding nothing under it down to the world's bottom by air; it goes on hovering), on its legs already, done: true, its event ok; or false and why")
+	@Method(doc = "land([force]): (a tier 2 golem's) a move, from where its last command left it: comes down onto its legs, standing below there however far down (within three blocks to the side), and onto them; a thing in its way, a creature too, it can't shove (only a walk does): blocked by it (name its type's id); force, with none there, comes straight down onto the ground beneath it without them, still running (its thrusters off; it walks nowhere, and flies again to fetch them), as safely as a crash would, but on. An action: its number at once (its result: land, ok, or not and why: blocked, down, at once, without force finding no legs below by what it found there instead; coming down into fire or a fluid other than water, by it; onto a thing, by it; with force finding nothing under it down to the world's bottom by air; it goes on hovering), on its legs already, done: its number, its result ok; or false and why")
 	public Result land(Arguments args) {
 		boolean force = args.count() > 0 && args.get(0) != null && args.checkBoolean(0);
 		Result waits = waitsHeld("land", args);
@@ -812,11 +805,6 @@ public final class RoboticsDevice implements Device, Buffered {
 		return Result.ok(now);
 	}
 
-	@Method(doc = "pull(): its oldest event, or nil: a command's end, {event = method, ok, why, result} (walk, walkTo, fly, flyTo, turn, land, swing), or a notice of what happened to it that no program asked for: {event = \"notice\", why = \"shove\", drift} once a shove's over, {event = \"notice\", why = \"fall\", drift, below} as a fall begins and as it lands, {event = \"notice\", why = \"held\", id} as a field takes hold (id: the field's own) and as it lets go (id \"\"), or {event = \"notice\", why = \"blocked\", name, face, position} as a pathfinding walk's way meets what it didn't expect")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
-	}
-
 	/** The body walked {@code blocks} more (its cost). */
 	public void walked(double blocks) {
 		power.charge((int) Math.ceil(blocks * com.payonel.modularcomputers.config.ModConfig.costs().walk()));
@@ -842,7 +830,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	 * blocked, its own end).
 	 */
 	public void blockedOnItsWay(String block, String face, Map<String, Object> position) {
-		events.blockedOnItsWay(block, face, position);
+		queues.blockedOnItsWay(block, face, position);
 	}
 
 	/** The body finished turning. */
@@ -903,7 +891,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	 * its break going on once it's let go). Let go, the same notice says {@code id = ""}: nothing holds it.
 	 */
 	public void frozen(String field) {
-		events.heldNotice(field); // (a command under way pauses, a swing too: the user's)
+		queues.heldNotice(field); // (a command under way pauses, a swing too: the user's)
 	}
 
 	/**
@@ -915,18 +903,18 @@ public final class RoboticsDevice implements Device, Buffered {
 		if (active != null) {
 			return;
 		}
-		events.shove(drift);
+		queues.shove(drift);
 	}
 
 	/** A positional command over time given off its spot: it starts and ends at once, drifted, its drift and its call. */
 	private Result drifted(String method) {
 		Map<?, ?> drift = body.drift(); // (before it begins: running, it has none)
-		begin(method);
+		long number = begin(method);
 		Map<String, Object> call = call();
 		active = null;
 		changed();
-		events.drifted(method, drift == null ? Map.of("forward", 0L, "right", 0L, "up", 0L) : drift, call);
-		return Result.ok(true);
+		queues.drifted(method, drift == null ? Map.of("forward", 0L, "right", 0L, "up", 0L) : drift, call);
+		return Result.ok(number);
 	}
 
 	/**
@@ -936,10 +924,16 @@ public final class RoboticsDevice implements Device, Buffered {
 	 * own end says it.
 	 */
 	public void fallBegins(Map<String, Object> drift, String below) {
-		fallSaid = accepting; // (begun with no program to take it, a golem set down settling: its landing isn't said either)
-		if (fallSaid) {
+		if (!fallSaid && accepting) { // (no program to take it, a golem set down settling: one starting meanwhile hears it then, as it's refused busy till its landing)
+			fallSaid = true;
 			sayFall(drift, below);
+			changed();
 		}
+	}
+
+	/** Whether the fall it's in was said: its landing will be. */
+	public boolean fallSaid() {
+		return fallSaid;
 	}
 
 	/** The fall's landing: said only for a fall whose start was said (in pairs). */
@@ -951,10 +945,10 @@ public final class RoboticsDevice implements Device, Buffered {
 	}
 
 	private void sayFall(Map<String, Object> drift, String below) {
-		events.fall(drift, below);
+		queues.fall(drift, below);
 	}
 
-	/** A fall's start was said, its landing to come (a caught fall's never does: the next fall's start clears it). */
+	/** A fall's start was said, its landing to come (a caught fall's never does: {@link #caught}). Saved: a load mid-fall says its landing alone. */
 	private boolean fallSaid;
 
 	/** A fall it caught itself (a flight taken mid-fall): no landing to say, its flight's end says it. */
@@ -985,7 +979,7 @@ public final class RoboticsDevice implements Device, Buffered {
 
 	@Override
 	public java.util.Set<String> free() {
-		return java.util.Set.of("get", "pull", "stop");
+		return java.util.Set.of("get", "stop");
 	}
 
 	/**
@@ -1003,6 +997,11 @@ public final class RoboticsDevice implements Device, Buffered {
 	}
 
 	@Override
+	public java.util.Set<String> actions() {
+		return java.util.Set.of("walk", "walkTo", "fly", "flyTo", "turn", "land", "swing");
+	}
+
+	@Override
 	public String refusal(String method) {
 		if (active != null) {
 			return BUSY; // (one at a time: one running, paused in a field or not)
@@ -1017,6 +1016,12 @@ public final class RoboticsDevice implements Device, Buffered {
 			return DRIFTED; // (positional, always: off its spot it can't act where it should, and never goes back by itself)
 		}
 		return null;
+	}
+
+	/** Its results end a wait for the action running; its notices one for a field's hold, or a fall (it lands: no program's action). */
+	@Override
+	public String waitsFor() {
+		return active != null ? com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS : com.payonel.modularcomputers.bus.DeviceQueue.EVENTS;
 	}
 
 	/** Whether it's running a command now (its body's ticks ask: a stop, a freeze). */
@@ -1040,13 +1045,8 @@ public final class RoboticsDevice implements Device, Buffered {
 	}
 
 	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -1062,14 +1062,27 @@ public final class RoboticsDevice implements Device, Buffered {
 			resume(true); // (the command under way at the save goes on, the user's)
 		}
 		if (!accepting) {
-			events.clear();
+			queues.clear();
 			resume = null; // (a fresh start: an old program's command isn't the next one's)
 			waitingHeld = false;
+			fallSaid = false; // (nor its fall: the next program hears it begin)
 			body.stop();
 			body.release(); // (its thrusters stop with its program: what they held up falls)
 			active = null;
 			changed();
 		}
+	}
+
+	/** Its robot unloads, its program saved: nothing stops, a command under way goes on after the load ({@link #saved}). */
+	@Override
+	public void suspend() {
+		accepting = false;
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
 	}
 
 	@Override
@@ -1085,13 +1098,18 @@ public final class RoboticsDevice implements Device, Buffered {
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
+		saved.put("falling", fallSaid);
 		if (active != null) {
 			saved.put("active", active);
 			saved.put("args", new java.util.ArrayList<>(activeArgs));
 			if ("swing".equals(active)) {
 				saved.put("breaking", body.breaking());
 			}
+		} else if (resume != null) { // (loaded, its program not on yet: still under way)
+			saved.put("active", resume);
+			saved.put("args", new java.util.ArrayList<>(resumeArgs));
+			saved.put("breaking", resumeBreaking);
 		}
 		return saved;
 	}
@@ -1120,16 +1138,16 @@ public final class RoboticsDevice implements Device, Buffered {
 		active = null;
 		changed();
 		if (afterLoad) {
-			events.interrupted(method, call); // (the fallback: it couldn't go on after the load)
+			queues.interrupted(method, call); // (the fallback: it couldn't go on after the load)
 		} else {
-			events.refused(method, again, call); // (let go, it couldn't start: its call's answer, in its end's shape)
+			queues.refused(method, again, call); // (let go, it couldn't start: its call's answer, in its end's shape)
 		}
 	}
 
-
 	@Override
 	public void restore(Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
+		fallSaid = Boolean.TRUE.equals(saved.get("falling"));
 		// (it goes on as the program goes on: it takes data then)
 		resume = saved.get("active") instanceof String was ? was : null;
 		resumeArgs = saved.get("args") instanceof java.util.List<?> args ? java.util.List.copyOf(new java.util.ArrayList<Object>(args)) : java.util.List.of();

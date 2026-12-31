@@ -15,9 +15,8 @@ import java.util.function.Function;
  * it said go to the server's log. A command that ran answers with what Minecraft gave of it, as an
  * HTTP response is a server's (the user's, 2026-11-10: the card dispatched it; the rest is the
  * command's): how many of its runs succeeded (a command block's SuccessCount), its result, what it
- * said, and its last message's translation key. It keeps its last command's answer, as a command
- * block keeps its SuccessCount and LastOutput ({@link #get}), and a log of the commands it runs
- * ({@link #pull}: what's happening on it, a device's events). In mcos it's a file: a line written
+ * said, and its last message's translation key. It keeps a log of the commands it runs in its {@code
+ * events} queue: what's happening on it. In mcos it's a file: a line written
  * is its command's call ({@code command time set day}), and a read gives its log from the file's
  * open on, an entry a line.
  */
@@ -37,7 +36,8 @@ public final class OperatorCard extends Card {
 	public static final String COMMAND = "command";
 	private final com.payonel.modularcomputers.bus.InterruptLine line = new com.payonel.modularcomputers.bus.InterruptLine();
 	/** Its log: the commands it ran, kept as a device's events are (a window; lost said), saved with it. */
-	private final EventQueue log = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.OPERATOR, line, this::changed, this::isAccepting);
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.OPERATOR, line, this::changed, this::isAccepting)
+		.withEvents("its log, each command it ran: {seq, event = \"command\", command (as run), successes, result, message, key}");
 
 	public OperatorCard() {
 		super(CardKind.OPERATOR);
@@ -74,25 +74,15 @@ public final class OperatorCard extends Card {
 		answer.put("key", outcome.key());
 		Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("event", COMMAND);
-		entry.put("command", com.payonel.modularcomputers.runtime.ProgramText.bytes(text));
+		entry.put("command", DeviceQueues.logged(com.payonel.modularcomputers.runtime.ProgramText.bytes(text)));
 		entry.putAll(answer);
-		log.add(entry);
+		queues.add(entry);
 		return Result.ok(answer);
 	}
 
-	@Method(doc = "pull(): its log's oldest entry, a command it ran, {event = \"command\", command (as run), successes, result, message, key}; lost (how many went before it, the log full) when some did; or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(log.pull());
-	}
-
 	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return log.pending();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -104,19 +94,29 @@ public final class OperatorCard extends Card {
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		log.save(saved);
+		queues.save(saved);
 		return saved;
 	}
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		log.restore(saved);
+		queues.restore(saved);
 	}
 
 	/** It stopped taking data: its log goes. */
 	@Override
 	protected void dropData() {
-		log.clear();
+		queues.clear();
 	}
 
+	@Override
+	public void suspend() {
+		super.suspend();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
+	}
 }

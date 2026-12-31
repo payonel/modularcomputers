@@ -62,7 +62,7 @@ public class FieldCardGameTest {
 		computer.parts().setItem(CaseMenu.EXP_SLOTS + 1, new ItemStack(ModItems.ENERGY_FIELD_CARD));
 		TestPrograms.flash(computer, board -> {
 			while (true) {
-				board.waitForInterrupt(1000, "nothing");
+				board.waitForInterrupt(1000);
 			}
 		});
 		computer.pressPower();
@@ -78,7 +78,7 @@ public class FieldCardGameTest {
 		List<Object> events = new ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = card.pull(args()).first()) != null) {
+			while ((event = Queued.next(card)) != null) {
 				events.add(event);
 			}
 		});
@@ -297,8 +297,8 @@ public class FieldCardGameTest {
 				same(helper, card.capture(args(30.0)).failure().table(), java.util.Map.of("why", "limit", "of", "reach", "max", 16L), "a point past its reach: it senses no farther"); // (whatever's there: a neighbour's)
 				card.capture(args(pig.getStringUUID()));
 				Object pigAt = pig.position();
-				same(helper, card.move(args(0.0, 0.0, FieldCard.RANGE + 1)).first(), true, "a move out of its reach: a command, its end says");
-				Object ended = card.pull(args()).first();
+				helper.assertTrue(Queued.started(card.move(args(0.0, 0.0, FieldCard.RANGE + 1))), "a move out of its reach: a command, its end says");
+				Object ended = Queued.next(card);
 				helper.assertTrue(ended instanceof Map<?, ?> m && "move".equals(m.get("event")) && "blocked".equals(m.get("why"))
 					&& "".equals(m.get("name")) && "up".equals(m.get("face")), "blocked at once, no block, its top past the edge: " + ended);
 				same(helper, pig.position(), pigAt, "not moved");
@@ -322,7 +322,7 @@ public class FieldCardGameTest {
 	public void aGolemHoldsItselfAndIsCarriedUp(GameTestHelper helper) {
 		BotGolem golem = BotGolemGameTest.golem(helper, board -> {
 			while (true) {
-				board.waitForInterrupt(1000, "nothing");
+				board.waitForInterrupt(1000);
 			}
 		});
 		golem.board().parts().setItem(CaseMenu.EXP_SLOTS + 1, new ItemStack(ModItems.ENERGY_FIELD_CARD));

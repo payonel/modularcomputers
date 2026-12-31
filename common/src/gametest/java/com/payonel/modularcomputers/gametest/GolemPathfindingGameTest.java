@@ -314,7 +314,7 @@ public class GolemPathfindingGameTest {
 		List<Object> events = new ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = golem.robotics().pull(args()).first()) != null) {
+			while ((event = Queued.next(golem.robotics())) != null) {
 				events.add(event);
 			}
 		});
@@ -631,7 +631,7 @@ public class GolemPathfindingGameTest {
 			})
 			.thenExecuteAfter(20, () -> {
 				helper.assertTrue(heldAt[0].x - golem.getX() > 0.9, "carried: from " + heldAt[0] + " to " + golem.position()
-					+ ", the field's events " + card[0].pull(args()).first());
+					+ ", the field's events " + Queued.next(card[0]));
 				card[0].release(args());
 			})
 			.thenWaitUntil(() -> helper.assertTrue(walks(events).size() == 1, "its walk ended: " + events))
@@ -713,7 +713,7 @@ public class GolemPathfindingGameTest {
 		List<java.util.Map<String, Object>> stoodAt = new ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = golem.robotics().pull(args()).first()) != null) {
+			while ((event = Queued.next(golem.robotics())) != null) {
 				events.add(event);
 				stoodAt.add(real(golem)); // (where it is as it says it: it searches again in the tick it met it, and goes on at its next)
 			}
@@ -861,7 +861,7 @@ public class GolemPathfindingGameTest {
 		List<java.util.Map<String, Object>> stoodAt = new ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = golem.robotics().pull(args()).first()) != null) {
+			while ((event = Queued.next(golem.robotics())) != null) {
 				events.add(event);
 				stoodAt.add(real(golem));
 			}

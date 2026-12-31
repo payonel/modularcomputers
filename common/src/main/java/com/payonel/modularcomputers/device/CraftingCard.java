@@ -78,17 +78,8 @@ public final class CraftingCard extends Card implements Buffered {
 	}
 
 	private final InterruptLine line = new InterruptLine();
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.CRAFTING, line, this::changed, this::isAccepting);
-
-	@Override
-	public boolean endsFull() {
-		return events.endsFull();
-	}
-
-	@Override
-	public int endsMax() {
-		return events.endsMax();
-	}
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.CRAFTING, line, this::changed, this::isAccepting)
+		.withActions("how each craft went: {seq, event = \"craft\", action = the number its call answered, ok, result = {name, count}, or why and its fields, and its call}");
 	private final BusPower power = new BusPower(0);
 	/** In nothing that works it (a case's card, before its holder gives it one): no robotics. */
 	private Bench bench = new Bench() {
@@ -153,8 +144,9 @@ public final class CraftingCard extends Card implements Buffered {
 	@Override
 	public void called(String method, java.util.List<Object> args) {
 		calledMethod = method;
-		calledArgs = EventQueue.given(args);
+		calledArgs = DeviceQueues.given(args);
 	}
+
 	private String craftedName;
 	/** Ticks until the craft under way is done. */
 	private int ticksLeft;
@@ -207,22 +199,22 @@ public final class CraftingCard extends Card implements Buffered {
 			result.put("name", craftedName);
 		}
 		result.put("count", (long) crafted);
-		Map<String, Object> call = EventQueue.call(craftArgs, (long) crafts); // (its call: its count asked, the crafts done)
+		Map<String, Object> call = DeviceQueues.call(craftArgs, (long) crafts); // (its call: its count asked, the crafts done)
 		toCraft = 0;
 		crafts = 0;
 		crafted = 0;
 		craftedName = null;
 		changed();
 		if (STOPPED.equals(why)) {
-			events.stopped("craft", call);
+			queues.stopped("craft", call);
 		} else if (MISSING_INPUTS.equals(why)) {
-			events.missingInputs("craft", String.valueOf(result.getOrDefault("name", "")), call);
+			queues.missingInputs("craft", String.valueOf(result.getOrDefault("name", "")), call);
 		} else if (NO_SPACE.equals(why)) {
-			events.noSpace("craft", String.valueOf(failure.get("name")), call);
+			queues.noSpace("craft", String.valueOf(failure.get("name")), call);
 		} else if (FAULT.equals(why)) {
-			events.fault("craft", failure, call);
+			queues.fault("craft", failure, call);
 		} else if (why == null) {
-			events.ended("craft", result);
+			queues.ended("craft", result);
 		} else {
 			throw new IllegalArgumentException("a craft's end has no shape for " + why); // (each why its own method, the user's)
 		}
@@ -231,7 +223,7 @@ public final class CraftingCard extends Card implements Buffered {
 	/** Its events, what its slots hold and its stop are free (they're the card's own); each other method is a command. */
 	@Override
 	public java.util.Set<String> free() {
-		return java.util.Set.of("pull", "list", "stop");
+		return java.util.Set.of("list", "stop");
 	}
 
 	/**
@@ -249,6 +241,11 @@ public final class CraftingCard extends Card implements Buffered {
 	}
 
 	@Override
+	public java.util.Set<String> actions() {
+		return java.util.Set.of("craft");
+	}
+
+	@Override
 	public String refusal(String method) {
 		RoboticsDevice robot = bench.robot();
 		if (robot == null) {
@@ -258,6 +255,12 @@ public final class CraftingCard extends Card implements Buffered {
 			return BUSY;
 		}
 		return robot.refusal(method);
+	}
+
+	@Override
+	public String waitsFor() {
+		RoboticsDevice robot = bench.robot();
+		return toCraft > 0 || robot == null ? com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS : robot.waitsFor();
 	}
 
 	/** Refused for its robot's sake (its moves), the robot's news ends the wait; refused while it crafts, its own. */
@@ -287,7 +290,7 @@ public final class CraftingCard extends Card implements Buffered {
 		return no != null ? no : bench.list();
 	}
 
-	@Method(doc = "craft([count]): crafts what its grid makes, count times (1), what it makes going to its storage. A command: once its robot's moves end it starts, true at once, its robot free and the card busy until its event (craft, ok, result {name, count}: what it made, or not and why, with its call {args, progress: the crafts done}: missing_inputs, its grid makes nothing (empty, or no recipe matches), name what its crafts made (\"\": none), no_space, no room for what it makes, name that, stopped), or false and why")
+	@Method(doc = "craft([count]): crafts what its grid makes, count times (1), what it makes going to its storage. An action: once its robot's moves end it starts, its number at once, its robot free and the card busy until its result (craft, ok, result {name, count}: what it made, or not and why, with its call {args, progress: the crafts done}: missing_inputs, its grid makes nothing (empty, or no recipe matches), name what its crafts made (\"\": none), no_space, no room for what it makes, name that, stopped), or false and why")
 	public Result craft(Arguments args) {
 		Result no = needsRobotics();
 		if (no != null) {
@@ -304,11 +307,12 @@ public final class CraftingCard extends Card implements Buffered {
 		crafts = 0;
 		crafted = 0;
 		ticksLeft = CRAFT_TICKS;
+		long number = queues.begin();
 		changed();
-		return Result.ok(true);
+		return Result.ok(number);
 	}
 
-	@Method(doc = "stop(): ends a craft under way at once (its event: craft, not ok, stopped, with how many it made); never waits: true")
+	@Method(doc = "stop(): ends a craft under way at once (its result: craft, not ok, stopped, with how many it made); never waits: true")
 	public Result stop(Arguments args) {
 		if (toCraft > 0) {
 			finish(STOPPED, null);
@@ -398,11 +402,6 @@ public final class CraftingCard extends Card implements Buffered {
 		return args.count() > n && args.get(n) != null;
 	}
 
-	@Method(doc = "pull(): its oldest event, a craft's end ({event = \"craft\", ok, why, result = {name, count}}), or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
-	}
-
 	/** One of its slots, argument {@code n}: 1 to {@link #SLOTS}. */
 	private static int slot(Arguments args, int n) {
 		double value = args.checkNumber(n);
@@ -434,13 +433,8 @@ public final class CraftingCard extends Card implements Buffered {
 	}
 
 	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -451,12 +445,22 @@ public final class CraftingCard extends Card implements Buffered {
 	/** It stopped taking data: its events go, and a craft under way stops. */
 	@Override
 	protected void dropData() {
-		if (events.clear()) { // (a fresh start: an old program's craft isn't the next one's; a load's goes on)
-			toCraft = 0;
-			crafts = 0;
-			crafted = 0;
-			craftedName = null;
-		}
+		queues.clear();
+		toCraft = 0; // (a fresh start: an old program's craft isn't the next one's)
+		crafts = 0;
+		crafted = 0;
+		craftedName = null;
+	}
+
+	@Override
+	public void suspend() {
+		super.suspend();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
 	}
 
 	@Override
@@ -468,7 +472,7 @@ public final class CraftingCard extends Card implements Buffered {
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
 		if (toCraft > 0) {
 			saved.put("toCraft", (long) toCraft);
 			saved.put("crafts", (long) crafts);
@@ -483,7 +487,7 @@ public final class CraftingCard extends Card implements Buffered {
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
 		toCraft = saved.get("toCraft") instanceof Number n ? n.intValue() : 0;
 		crafts = saved.get("crafts") instanceof Number n ? n.intValue() : 0;
 		crafted = saved.get("crafted") instanceof Number n ? n.intValue() : 0;

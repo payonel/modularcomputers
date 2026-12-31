@@ -27,17 +27,11 @@ public final class TestPrograms {
 	 */
 	public static final Program ECHO = board -> {
 		board.invoke("console", "write", READABLE + "\u001B[2 q" + GREETING + "\r\n");
-		board.list();
 		while (true) {
-			for (String source : board.waitForInterrupt(3600)) {
-				if (source.equals("bus")) {
-					board.list();
-					continue;
-				}
-				Object key;
-				while ((key = board.invoke(source, "read").first()) != null) {
-					board.invoke("console", "write", key.equals("\r") ? "\r\n" : key);
-				}
+			board.waitForInterrupt(3600, "console");
+			Object keys;
+			while ((keys = board.read("console", "data").first()) != null) {
+				board.invoke("console", "write", keys.toString().replace("\r", "\r\n"));
 			}
 		}
 	};
@@ -54,7 +48,7 @@ public final class TestPrograms {
 
 	/** Whether its program has parked (waiting for good on {@link Program#PARK}, as the tests' programs end), the power on. */
 	public static boolean parked(com.payonel.modularcomputers.machine.Machine machine) {
-		return machine.isPowered() && machine.runner().map(runner -> runner.waitingFor().contains(Program.PARK)).orElse(false);
+		return machine.isPowered() && machine.runner().map(runner -> runner.parked()).orElse(false);
 	}
 
 	/** Puts a tier 3 screen in the computer's gold slot: its terminal, on its front. */

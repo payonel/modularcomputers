@@ -54,7 +54,7 @@ public class GolemWalkGameTest {
 		List<Object> events = new java.util.ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = golem.robotics().pull(args()).first()) != null) {
+			while ((event = Queued.next(golem.robotics())) != null) {
 				events.add(event);
 			}
 		});
@@ -631,7 +631,7 @@ public class GolemWalkGameTest {
 			.thenExecute(() -> {
 				same(helper, position(golem), at(1, 0, 1L), "where its last command left it: still up there");
 				events.clear();
-				helper.assertTrue(Boolean.TRUE.equals(golem.robotics().turn(args("right")).first()), "a turn: a command");
+				helper.assertTrue(Queued.started(golem.robotics().turn(args("right"))), "a turn: a command");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(last(events) instanceof Map<?, ?> m && "turn".equals(m.get("event")) && "drifted".equals(m.get("why")),
 				"off its spot, a block below it: drifted: " + events))

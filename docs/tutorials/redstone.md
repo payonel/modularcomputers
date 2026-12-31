@@ -122,8 +122,10 @@ time at all while the lever stays where it is:
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
 Put a lamp on the east side, a lever on the west, and run it with `lua mirror.lua`. Flip the lever:
-the lamp follows. The call that waits is `sys.poll`; `PRI` is the event for "this device's state
-changed", which is how a redstone file reports that an input moved.
+the lamp follows. The call that waits is `sys.poll`; `PRI` is the event for "this device has something new",
+which is how a redstone file reports that an input moved. The line with `"listen", "events"`, near
+the top, says the program wants only what the world changes: the card also has a result for each `set`,
+which this program doesn't read (see [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)).
 
 ### 8. Relative faces
 

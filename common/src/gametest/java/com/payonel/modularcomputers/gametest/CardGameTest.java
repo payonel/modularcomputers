@@ -43,7 +43,7 @@ public class CardGameTest {
 		computer.parts().setItem(CaseMenu.EXP_SLOTS + 1, new ItemStack(card));
 		TestPrograms.flash(computer, board -> {
 			while (true) {
-				board.waitForInterrupt(WAIT_SECONDS, "nothing");
+				board.waitForInterrupt(WAIT_SECONDS);
 			}
 		});
 		computer.pressPower();
@@ -99,10 +99,10 @@ public class CardGameTest {
 			.thenWaitUntil(() -> helper.assertBlockProperty(POS.east(), RedstoneLampBlock.LIT, true))
 			.thenWaitUntil(() -> helper.assertValueEqual(level(card, "west"), 15L, "west reads 15"))
 			.thenExecute(() -> {
-				helper.assertTrue(card.interruptPending(), "a change is an interrupt");
+				helper.assertTrue(Queued.waiting(card), "a change is an interrupt");
 				List<Map<?, ?>> events = new ArrayList<>();
 				Object event;
-				while ((event = card.pull(args()).first()) != null) {
+				while ((event = Queued.next(card)) != null) {
 					events.add((Map<?, ?>) event);
 				}
 				helper.assertTrue(events.stream().anyMatch(e -> "west".equals(e.get("face")) && Long.valueOf(15).equals(e.get("level"))), "the change, as an event: " + events);
@@ -124,7 +124,7 @@ public class CardGameTest {
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertValueEqual(level(card, "west"), 15L, "the signal came in"))
 			.thenExecute(() -> {
-				helper.assertTrue(card.interruptPending(), "the changes wait for the program");
+				helper.assertTrue(Queued.waiting(card), "the changes wait for the program");
 				// Saved as the world is, then gone, and loaded again: a save isn't a power cut.
 				net.minecraft.nbt.CompoundTag saved = helper.getBlockEntity(POS, CaseBlockEntity.class).saveWithoutMetadata(registries);
 				helper.setBlock(POS, Blocks.AIR);
@@ -137,7 +137,7 @@ public class CardGameTest {
 				helper.assertValueEqual(field(loaded, "east", "powered"), 9L, "what it put out");
 				List<Map<?, ?>> events = new ArrayList<>();
 				Object event;
-				while ((event = loaded.pull(args()).first()) != null) {
+				while ((event = Queued.next(loaded)) != null) {
 					events.add((Map<?, ?>) event);
 				}
 				helper.assertTrue(events.stream().anyMatch(e -> "west".equals(e.get("face")) && Long.valueOf(15).equals(e.get("level"))),
@@ -182,10 +182,10 @@ public class CardGameTest {
 		var hubChunk = helper.getLevel().getChunkAt(helper.absolutePos(hubPos));
 		java.util.Map<Runnable, net.minecraft.world.level.chunk.LevelChunk> changes = new java.util.LinkedHashMap<>();
 		changes.put(() -> screen.terminal().press("a"), screenChunk);
-		changes.put(() -> screen.terminal().read(args()), screenChunk);
+		changes.put(() -> Queued.raw(screen.terminal(), "data"), screenChunk);
 		changes.put(() -> card.set(args(Map.of("up", Map.of("powered", 3L)))), hubChunk);
 		changes.put(() -> card.sense(0, 5), hubChunk);
-		changes.put(() -> card.pull(args()), hubChunk);
+		changes.put(() -> Queued.raw(card, "events"), hubChunk);
 		changes.forEach((change, chunk) -> {
 			screenChunk.tryMarkSaved();
 			hubChunk.tryMarkSaved();
@@ -212,7 +212,7 @@ public class CardGameTest {
 					com.payonel.modularcomputers.block.CardWorld.weather(true, false, snow), com.payonel.modularcomputers.block.CardWorld.weather(true, true, none)),
 					List.of("clear", "rain", "thunder", "snow", "clear"), "the weather by biome");
 				card.sense("rain"); // as the world would, where it rains
-				Map<?, ?> event = (Map<?, ?>) card.pull(args()).first();
+				Map<?, ?> event = (Map<?, ?>) Queued.next(card);
 				helper.assertTrue(event != null && "clear".equals(event.get("old")) && "rain".equals(event.get("new")), "a change is an event: " + event);
 				helper.assertValueEqual(card.getWeather(args()).first(), "rain", "and what it reports");
 			})
@@ -233,7 +233,7 @@ public class CardGameTest {
 		helper.startSequence()
 			.thenWaitUntil(() -> {
 				Object event;
-				while ((event = card.pull(args()).first()) != null) {
+				while ((event = Queued.next(card)) != null) {
 					seen.add((Map<?, ?>) event);
 				}
 				helper.assertTrue(!seen.isEmpty(), "saw something");
@@ -263,7 +263,7 @@ public class CardGameTest {
 			}
 			golem.board().cards().stream().filter(MotionSensorCard.class::isInstance).map(MotionSensorCard.class::cast).findFirst().ifPresent(card -> {
 				Object event;
-				while ((event = card.pull(args()).first()) != null) {
+				while ((event = Queued.next(card)) != null) {
 					seen.add((Map<?, ?>) event);
 				}
 			});
@@ -300,7 +300,7 @@ public class CardGameTest {
 		List<Map<?, ?>> events = new ArrayList<>();
 		helper.onEachTick(() -> {
 			Object event;
-			while ((event = card.pull(args()).first()) != null) {
+			while ((event = Queued.next(card)) != null) {
 				events.add((Map<?, ?>) event);
 			}
 		});
@@ -335,7 +335,7 @@ public class CardGameTest {
 		helper.onEachTick(() -> golem.board().cards().stream().filter(MotionSensorCard.class::isInstance).map(MotionSensorCard.class::cast).findFirst()
 			.ifPresent(card -> {
 				Object event;
-				while ((event = card.pull(args()).first()) != null) {
+				while ((event = Queued.next(card)) != null) {
 					seen.add((Map<?, ?>) event);
 				}
 			}));
@@ -363,7 +363,7 @@ public class CardGameTest {
 			})
 			.thenWaitUntil(() -> {
 				Object event;
-				while ((event = card.pull(args()).first()) != null) {
+				while ((event = Queued.next(card)) != null) {
 					// (only what this test played, north of it: tests run side by side, and it hears its neighbours' too)
 					if (((Map<?, ?>) ((Map<?, ?>) event).get("at")).get("right") instanceof Number right && right.doubleValue() == 0) {
 						heard.add((Map<?, ?>) event);
@@ -395,7 +395,7 @@ public class CardGameTest {
 				var sensor = computer.machine().board().bus().devices().stream()
 					.filter(com.payonel.modularcomputers.device.AudioSensorCard.class::isInstance).findFirst().orElseThrow();
 				Object event;
-				while ((event = ((com.payonel.modularcomputers.device.AudioSensorCard) sensor).pull(args()).first()) != null) {
+				while ((event = Queued.next(sensor)) != null) {
 					heard.add((Map<?, ?>) event);
 				}
 				helper.assertValueEqual(card.getDelay(args()).first(), 0L, "played out, by game time");
@@ -418,7 +418,7 @@ public class CardGameTest {
 			.thenExecute(() -> computer.terminal().write("\u0007"))
 			.thenWaitUntil(() -> {
 				Object event;
-				while ((event = sensor.pull(args()).first()) != null) {
+				while ((event = Queued.next(sensor)) != null) {
 					heard.add((Map<?, ?>) event);
 				}
 				helper.assertValueEqual(heard.stream().filter(sound -> "modularcomputers:bell".equals(sound.get("name"))).count(), 2L,
@@ -470,7 +470,7 @@ public class CardGameTest {
 			.thenExecute(() -> player.teleportTo(player.getX() + 1, player.getY(), player.getZ()))
 			.thenWaitUntil(() -> {
 				Object event;
-				while ((event = card.pull(args()).first()) != null) {
+				while ((event = Queued.next(card)) != null) {
 					seen.add((Map<?, ?>) event);
 				}
 				helper.assertTrue(seen.stream().anyMatch(e -> "minecraft:player".equals(e.get("name"))), "saw the player: " + seen);

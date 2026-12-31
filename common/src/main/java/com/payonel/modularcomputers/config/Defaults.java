@@ -289,7 +289,7 @@ public final class Defaults {
 		}
 
 		/**
-		 * How deep a device's rings are: the events it keeps for its program. {@link #ALL} is every
+		 * How deep a device's rings are: how many items each of its queues holds for its program. {@link #ALL} is every
 		 * device's; a type's own, {@code device.ring_depth.<type>} (its /sys class's name: {@code
 		 * robotics}, {@code motion}, {@code network}...), is opt-in, with no default of its own: unset,
 		 * the type takes {@code device.ring_depth.all}.

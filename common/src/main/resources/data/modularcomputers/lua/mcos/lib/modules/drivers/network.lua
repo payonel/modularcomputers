@@ -3,7 +3,7 @@
 -- broadcast), how far it is, the frame's size, and how it went (taken; refused, its why and its
 -- fields' values; a broadcast's: how many took it; one that came as a broadcast: broadcast), e.g.
 --   out 5f0c2a9e-... 3.0m 42 taken
---   out 5f0c2a9e-... 3.0m 42 limit frames 32
+--   out 5f0c2a9e-... 3.0m 42 limit data 512
 --   out 9a1b2c3d-... - 42 network unreachable no card in reach
 --   out broadcast - 17 2 took it
 --   in 7e3d1f00-... 12.5m 17 broadcast

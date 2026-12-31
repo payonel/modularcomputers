@@ -5,14 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.payonel.modularcomputers.internet.InternetPolicy;
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.sun.net.httpserver.HttpServer;
+import com.payonel.modularcomputers.bus.DeviceQueue;
+import com.payonel.modularcomputers.device.InternetCard.Request;
+import com.payonel.modularcomputers.runtime.Result;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.ResourceLock;
 
-/** The internet card's interrupt: what keeps it pending, and what a program's call answers for. */
+/** The internet card: a request's handle and its queues, and the card's own log of them. */
 class InternetCardTest {
 	/** How long a request on the loopback may take to end, in milliseconds. */
 	private static final long ENDS_WITHIN = 10_000;
@@ -22,7 +26,7 @@ class InternetCardTest {
 	}
 
 	/**
-	 * A log entry is the card's news until it's taken (its pull): a program's call about its own
+	 * A log entry is the card's news until it's taken: a program's call about its own
 	 * request answers for that request's news only. Else one program's read of its body, between the
 	 * entry and the kernel's look, left the entry in the card with nothing pending: a log reader
 	 * never woke for it (the internet log example, now and then, on a loaded host).
@@ -42,24 +46,24 @@ class InternetCardTest {
 		try {
 			InternetCard card = new InternetCard();
 			card.accepting(true); // (as on a running computer's bus: it takes data)
-			long handle = (Long) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
+			Request page = (Request) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
 			long deadline = System.currentTimeMillis() + ENDS_WITHIN;
 			Object piece;
 			do {
-				piece = card.read(args(handle)).first(); // (as curl reads its body: an ask about its own request)
+				piece = read(page, "body").first(); // (as curl reads its body: an ask about its own request)
 				assertThat(System.currentTimeMillis()).as("it ended in time").isLessThan(deadline);
 			} while (!"".equals(piece));
-			while (!card.interruptPending()) { // (its log entry comes as it ends)
+			while (!Reads.waiting(card)) { // (its log entry comes as it ends)
 				card.tick();
 				assertThat(System.currentTimeMillis()).as("its log entry came").isLessThan(deadline);
 				Thread.onSpinWait();
 			}
 			card.tick(); // (its end on its way into the log)
-			card.response(args(handle)); // (asked about its request again: that news is looked at)
-			assertThat(card.interruptPending()).as("its log entry, untaken, is still news").isTrue();
-			assertThat(card.pull(args()).first()).isInstanceOf(Map.class);
-			assertThat(card.interruptPending()).as("taken: nothing left").isFalse();
-			card.close(args(handle));
+			read(page, "head"); // (its request read again: that news is taken)
+			assertThat(Reads.waiting(card)).as("its log entry, untaken, is still news").isTrue();
+			assertThat(Reads.event(card)).isInstanceOf(Map.class);
+			assertThat(Reads.waiting(card)).as("taken: nothing left").isFalse();
+			page.close(args());
 		} finally {
 			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
 			web.stop(0);
@@ -69,20 +73,23 @@ class InternetCardTest {
 	/** A tiny chunk, as a server dripping its body sends. */
 	private static final int TINY_CHUNK = 10;
 
-	/** What a request holds of its body unread, in bytes (its buffer, looked at from outside). */
-	private static long held(InternetCard card, long handle) throws Exception {
-		java.lang.reflect.Field open = InternetCard.class.getDeclaredField("open");
-		open.setAccessible(true);
-		Object request = ((Map<?, ?>) open.get(card)).get(handle);
-		java.lang.reflect.Field field = request.getClass().getDeclaredField("body");
-		field.setAccessible(true);
-		return ((BodyBuffer) field.get(request)).size();
+	/** A request's queue, by name. */
+	private static DeviceQueue queue(Request page, String name) {
+		return page.queues().stream().filter(one -> one.name().equals(name)).findFirst().orElseThrow();
+	}
+
+	private static Result read(Request page, String name) {
+		return read(page, name, Long.MAX_VALUE);
+	}
+
+	private static Result read(Request page, String name, long most) {
+		return queue(page, name).read(most);
 	}
 
 	/** Waits till the request holds {@code bytes} of its body unread. */
-	private static void untilHeld(InternetCard card, long handle, long bytes) throws Exception {
+	private static void untilHeld(Request page, long bytes) throws Exception {
 		long deadline = System.currentTimeMillis() + ENDS_WITHIN;
-		while (held(card, handle) < bytes) {
+		while (queue(page, "body").used() < bytes) {
 			assertThat(System.currentTimeMillis()).as("it holds " + bytes + " bytes in time").isLessThan(deadline);
 			Thread.sleep(1);
 		}
@@ -107,11 +114,11 @@ class InternetCardTest {
 		try {
 			InternetCard card = new InternetCard();
 			card.accepting(true);
-			long handle = (Long) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
-			untilHeld(card, handle, size);
-			assertThat(((String) card.read(args(handle, 100L)).first()).length()).as("at most what it asks").isEqualTo(100);
-			assertThat(((String) card.read(args(handle)).first()).length()).as("the rest, at once").isEqualTo(size - 100);
-			card.close(args(handle));
+			Request page = (Request) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
+			untilHeld(page, size);
+			assertThat(((String) read(page, "body", 100).first()).length()).as("at most what it asks").isEqualTo(100);
+			assertThat(((String) read(page, "body").first()).length()).as("the rest, at once").isEqualTo(size - 100);
+			page.close(args());
 		} finally {
 			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
 			web.stop(0);
@@ -144,10 +151,10 @@ class InternetCardTest {
 		try {
 			InternetCard card = new InternetCard();
 			card.accepting(true);
-			long handle = (Long) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
-			untilHeld(card, handle, buffer);
-			assertThat(((String) card.read(args(handle)).first()).length()).as("its whole buffer, in one read").isEqualTo(buffer);
-			card.close(args(handle));
+			Request page = (Request) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
+			untilHeld(page, buffer);
+			assertThat(((String) read(page, "body").first()).length()).as("its whole buffer, in one read").isEqualTo(buffer);
+			page.close(args());
 		} finally {
 			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
 			web.stop(0);
@@ -159,7 +166,7 @@ class InternetCardTest {
 	private static Map<Object, Object> entry(InternetCard card) {
 		long deadline = System.currentTimeMillis() + ENDS_WITHIN;
 		Object entry;
-		while ((entry = card.pull(args()).first()) == null) {
+		while ((entry = Reads.event(card)) == null) {
 			card.tick(); // (its block's tick: what ended on a request's thread goes into its log)
 			assertThat(System.currentTimeMillis()).as("its entry came").isLessThan(deadline);
 			Thread.onSpinWait();
@@ -199,17 +206,17 @@ class InternetCardTest {
 			String base = "http://127.0.0.1:" + web.getAddress().getPort();
 			InternetCard card = new InternetCard();
 			card.accepting(true); // (as on a running computer's bus: it takes data)
-			long done = (Long) card.request(args(base + "/")).first();
+			Request done = (Request) card.request(args(base + "/")).first();
 			Map<Object, Object> ended = entry(card);
 			assertThat(ended).containsEntry("event", "request").containsEntry("ok", true).containsEntry("method", "GET")
 				.containsEntry("url", base + "/").doesNotContainKey("call");
 			assertThat(ended.get("result")).isEqualTo(Map.of("status", 200L, "bytes", 2L, "millis", ((Map<?, ?>) ended.get("result")).get("millis")));
-			card.close(args(done));
+			done.close(args());
 
 			String body = "0123456789abcdef-and-the-rest";
-			long slow = (Long) card.request(args(base + "/slow", "POST", Map.of(), body)).first();
+			Request slow = (Request) card.request(args(base + "/slow", "POST", Map.of(), body)).first();
 			Thread.sleep(200); // (under way: sent, waiting for its answer)
-			card.close(args(slow));
+			slow.close(args());
 			Map<Object, Object> stopped = entry(card);
 			assertThat(stopped).containsEntry("event", "request").containsEntry("ok", false).containsEntry("method", "POST")
 				.containsEntry("url", base + "/slow").containsEntry("why", "stopped");
@@ -217,7 +224,7 @@ class InternetCardTest {
 			assertThat(call.get("args")).as("as given, its body's start").isEqualTo(List.of(base + "/slow", "POST", Map.of(), "0123456789abcdef"));
 			Map<?, ?> progress = (Map<?, ?>) call.get("progress");
 			assertThat(progress).isEqualTo(Map.of("status", 0L, "bytes", 0L, "sent", (long) body.length(), "millis", progress.get("millis")));
-			assertThat(card.pull(args()).first()).as("logged once").isNull();
+			assertThat(Reads.any(card)).as("logged once").isNull();
 		} finally {
 			hold.countDown();
 			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
@@ -241,14 +248,14 @@ class InternetCardTest {
 			assertThat(com.payonel.modularcomputers.config.ModConfig.apply(set)).isEmpty();
 			InternetCard card = new InternetCard();
 			card.accepting(true); // (as on a running computer's bus: it takes data)
-			List<Long> handles = new java.util.ArrayList<>();
+			List<Request> handles = new java.util.ArrayList<>();
 			for (int i = 0; i < 2; i++) {
-				handles.add((Long) card.request(args("http://127.0.0.1:1/")).first()); // (refused as it runs: open till closed)
+				handles.add((Request) card.request(args("http://127.0.0.1:1/")).first()); // (refused as it runs: open till closed)
 			}
 			var full = card.request(args("http://127.0.0.1:1/"));
 			assertThat(full.failed()).isTrue();
 			assertThat(full.failure().table()).isEqualTo(Map.of("why", "limit", "of", "open_requests", "max", 2L));
-			handles.forEach(handle -> card.close(args(handle)));
+			handles.forEach(page -> page.close(args()));
 
 			set.setProperty("internet.requests_per_server", "1");
 			assertThat(com.payonel.modularcomputers.config.ModConfig.apply(set)).isEmpty();
@@ -259,11 +266,242 @@ class InternetCardTest {
 			assertThat(next.failed()).isTrue();
 			assertThat(next.failure().table()).isEqualTo(Map.of("why", "limit", "of", "server_requests", "max", 1L));
 			if (!first.failed()) {
-				card.close(args(first.first()));
+				((Request) first.first()).close(args());
 			}
 		} finally {
 			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
 			com.payonel.modularcomputers.config.ModConfig.apply(new java.util.Properties());
 		}
+	}
+
+	/** Runs {@code test} with a card and a server on the loopback answering {@code answers} (its requests by path). */
+	private interface With {
+		void run(InternetCard card, String base) throws Exception;
+	}
+
+	private static void web(com.sun.net.httpserver.HttpHandler answers, With test) throws Exception {
+		HttpServer web = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+		web.createContext("/", answers);
+		web.setExecutor(run -> {
+			Thread thread = new Thread(run);
+			thread.setDaemon(true);
+			thread.start();
+		});
+		web.start();
+		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		try {
+			InternetCard card = new InternetCard();
+			card.accepting(true);
+			test.run(card, "http://127.0.0.1:" + web.getAddress().getPort());
+			card.accepting(false);
+			card.powerOff();
+		} finally {
+			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			web.stop(0);
+		}
+	}
+
+	private static void says(com.sun.net.httpserver.HttpExchange exchange, String body) throws java.io.IOException {
+		exchange.sendResponseHeaders(200, body.length());
+		exchange.getResponseBody().write(body.getBytes());
+		exchange.close();
+	}
+
+	private static void until(java.util.function.BooleanSupplier done, String what) throws InterruptedException {
+		long deadline = System.currentTimeMillis() + ENDS_WITHIN;
+		while (!done.getAsBoolean()) {
+			assertThat(System.currentTimeMillis()).as(what).isLessThan(deadline);
+			Thread.sleep(1);
+		}
+	}
+
+	/** Its head is one item, of its card's counter; read, nothing more ever comes of it, and a read says so rather than nothing. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aRequestsHeadIsOneItemAndASecondReadOfItSaysItsBeenRead() throws Exception {
+		web(exchange -> says(exchange, "hi"), (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			until(() -> queue(page, "head").ready(), "its head came");
+			assertThat(queue(page, "head").used()).isEqualTo(1);
+			Map<?, ?> head = (Map<?, ?>) read(page, "head").first();
+			assertThat(head.get("status")).isEqualTo(200L);
+			assertThat(head.get("seq")).as("a number of its card's").isEqualTo(1L);
+			assertThat(((Map<?, ?>) head.get("headers")).get("content-length")).isEqualTo("2");
+			assertThat(queue(page, "head").ready()).as("read: no more to wait for").isFalse();
+			assertThat(read(page, "head").failure().table()).isEqualTo(Map.of("why", "bad_state", "of", "head", "value", "read", "expected", "unread"));
+		});
+	}
+
+	/** At its end its body says so, and goes on being ready, as a file at its end is always readable. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aBodyAtItsEndIsReadyAndGivesTheEmptyString() throws Exception {
+		web(exchange -> says(exchange, "hi"), (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			untilHeld(page, 2);
+			assertThat(read(page, "body").first()).isEqualTo("hi");
+			until(() -> queue(page, "body").ready(), "its end came");
+			assertThat(read(page, "body").first()).isEqualTo("");
+			assertThat(queue(page, "body").ready()).isTrue();
+			assertThat(queue(page, "body").used()).isZero();
+		});
+	}
+
+	/** A request that never gets an answer: both its queues are ready, and reading either says why, as often as it's asked. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aFailedRequestMakesBothQueuesReadyAndReadingEitherSaysWhy() throws Exception {
+		web(com.sun.net.httpserver.HttpExchange::close, (card, base) -> {
+			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT); // (the loopback refused)
+			Request page = (Request) card.request(args("http://127.0.0.1:1/")).first();
+			until(() -> queue(page, "head").ready() && queue(page, "body").ready(), "it failed");
+			assertThat(read(page, "head").error()).isEqualTo("denied");
+			assertThat(read(page, "body").error()).isEqualTo("denied");
+			assertThat(read(page, "head").error()).as("again").isEqualTo("denied");
+			assertThat(queue(page, "head").used()).as("no item: a failure").isZero();
+		});
+	}
+
+	/** A download cut short gives what came first, then why it failed; its head, already read, isn't news again. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aDownloadCutShortGivesWhatCameThenWhy() throws Exception {
+		web(exchange -> {
+			exchange.sendResponseHeaders(200, 100);
+			exchange.getResponseBody().write("part".getBytes());
+			exchange.getResponseBody().flush();
+			throw new java.io.IOException("the server dies"); // (its connection closes, 96 bytes short)
+		}, (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			until(() -> queue(page, "head").ready(), "its head came");
+			read(page, "head");
+			until(() -> page.error != null, "it failed");
+			assertThat(queue(page, "head").ready()).isFalse();
+			assertThat(read(page, "body", 2).first()).isEqualTo("pa");
+			assertThat(read(page, "body").first()).isEqualTo("rt");
+			assertThat(read(page, "body").error()).isEqualTo("network");
+		});
+	}
+
+	/** A connection doesn't outlast a load: the saved world's request is dead, and its card's log says so; the running one goes on. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aRequestUnderWayAtASaveIsLostInTheSavedWorldAndGoesOnInThisOne() throws Exception {
+		java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
+		web(exchange -> {
+			try {
+				hold.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			says(exchange, "hi");
+		}, (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			InternetCard loaded = new InternetCard();
+			loaded.restore(card.saved());
+			loaded.accepting(true);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> lost = (Map<String, Object>) Reads.event(loaded);
+			assertThat(lost).containsEntry("event", "request").containsEntry("ok", false).containsEntry("url", base + "/")
+				.containsEntry("why", "network").containsEntry("reason", "connection_lost");
+			assertThat(Reads.event(loaded)).as("said once").isNull();
+
+			Request dead = InternetCard.lostRequest();
+			for (String queue : List.of("head", "body")) {
+				assertThat(queue(dead, queue).ready()).isTrue();
+				assertThat(read(dead, queue).failure().get("reason")).isEqualTo("connection_lost");
+			}
+			dead.close(args()); // (as any)
+			assertThat(dead.isOpen()).isFalse();
+
+			hold.countDown();
+			assertThat(entry(card)).as("this world's went on").containsEntry("ok", true);
+			page.close(args());
+		});
+	}
+
+	/** A program that lets a request go without closing it doesn't keep one of its card's few. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aRequestItsProgramLetGoOfStopsAndIsLogged() throws Exception {
+		java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
+		web(exchange -> {
+			try {
+				hold.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			exchange.close();
+		}, (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			page.abandon();
+			assertThat(page.isOpen()).isFalse();
+			assertThat(entry(card)).containsEntry("why", "stopped");
+			hold.countDown();
+		});
+	}
+
+	/**
+	 * Its computer unloads: a request doesn't outlast that, so it closes, lost, as the saved world says
+	 * it, once, and the log stays for the program's return.
+	 */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aRequestUnderWayAsItsComputerUnloadsIsLostAndTheLogStays() throws Exception {
+		java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
+		web(exchange -> {
+			try {
+				hold.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			exchange.close();
+		}, (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			card.suspend();
+			assertThat(page.isOpen()).isFalse();
+			hold.countDown();
+			assertThat(card.kept()).isTrue();
+			card.accepting(true);
+			assertThat(entry(card)).containsEntry("why", "network").containsEntry("reason", "connection_lost");
+			card.tick();
+			assertThat(Reads.event(card)).as("said once").isNull();
+		});
+	}
+
+	/** A request that ended as its program did, its entry on its way to the log, isn't in the next program's. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aRequestEndedWithItsProgramIsntInTheNextOnesLog() throws Exception {
+		web(exchange -> says(exchange, "hi"), (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			until(() -> page.logged.get(), "it ended");
+			card.accepting(false);
+			card.accepting(true);
+			card.tick();
+			assertThat(Reads.event(card)).isNull();
+		});
+	}
+
+	/** A log's entry holds a long URL's start only: 512 entries are the server's memory, not the program's. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aLongUrlIsLoggedByItsStart() throws Exception {
+		web(exchange -> says(exchange, "hi"), (card, base) -> {
+			card.request(args(base + "/" + "x".repeat(5000))).first();
+			String url = (String) entry(card).get("url");
+			assertThat(url).startsWith(base + "/xxx").hasSize(DeviceQueues.LOGGED_BYTES);
+		});
+	}
+
+	/** Its card off its bus, or its computer off: its requests close with it. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aCardOffItsBusClosesItsRequests() throws Exception {
+		web(exchange -> says(exchange, "hi"), (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			card.accepting(false);
+			assertThat(page.isOpen()).isFalse();
+		});
 	}
 }

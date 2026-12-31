@@ -14,7 +14,7 @@ An operator card runs server commands, as a command block does. It exists in cre
 | Type | `operator` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
 | Availability | Creative only |
-| Interrupt | Raised while a log entry waits (`pull`) |
+| Queues | `events` (its log; lossy) |
 | Info | `kind` (`operator`) |
 
 </div>
@@ -39,10 +39,10 @@ any player.
 - **Read:** its log, a line for each command it runs (any program's), from the moment the file was
   opened: the command, how many of its runs succeeded, its result and what it said. A read waits for
   the next one, so a `cat` or `tail -f` left running shows commands as they run. The card keeps as many
-  as its [ring depth](/concepts/interrupts/); a `lost n` line says some went before a reader took them.
-- **Poll:** `IN` once a line is there to read.
+  as its `events` [queue](/concepts/queues/) holds; a `lost n` line says some went before a reader took them.
+- **Poll:** `IN` and `PRI` once a line is there to read.
 - **ioctls:** its methods below, by name, in any open mode:
-  `sys.ioctl(fd, "command", "time set day")`. A failure is `nil`, its why, `EINVAL` and the
+  `sys.ioctl(fd, "command", "time set day")`; and `read`, its log's next entry as a table. A failure is `nil`, its why, `EINVAL` and the
   failure.
   `setLabel` sets its label, as on every device file.
 
@@ -77,15 +77,11 @@ A command that didn't work still answers, with `successes = 0`: only an empty co
 call, with `bad_argument` (`expected = "command"`), or one that isn't UTF-8 (`expected =
 "printable"`). A command is text, as a program writes it, in UTF-8, and so is what the game says.
 
-### pull() → entry or nil
+## The log
 
-Its log's oldest entry, a command it ran: `{event = "command", command, successes, result, message,
-key}` (`command` as it ran, its `/` dropped), and `lost` when entries went before it. Entries nobody
-has pulled yet are saved with the world.
-
-## Events
-
-Each command it runs is an entry in its log (`pull`), and raises its interrupt.
+Each command it runs, any program's, is an entry in its `events` queue: `{event = "command", command,
+successes, result, message, key}` (`command` as it ran, its `/` dropped, the first 2 KiB of a longer one), and `lost` when entries went
+before it. Entries nobody has read yet are saved with the world.
 
 ## Examples
 

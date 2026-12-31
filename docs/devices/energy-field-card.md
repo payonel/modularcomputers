@@ -48,13 +48,18 @@ loads too. Meanwhile its card still holds; a move it's given then ends `blocked`
 no one block to name, and the face it was to move toward). Its card's `release` always works, its
 field loaded or not: loaded later, the field lets go. While its card's chunk isn't loaded, the field
 holds what it holds where it is, a move waiting, till its card's back.
-A move that meets a block stops there: its event says what was in the way.
+A move that meets a block stops there: its result says what was in the way.
 
-The card is a [buffered device](/mcos/devices-library/#buffered-devices): it does one command at a
-time. A `capture`, `move` or `release` given while a move runs waits (in mcos, its thread only) until
-the move ends, and so does a line written doing one. `scan`, `get`, `pull` and `stop` never wait:
+The card does [one action at a time](/concepts/interrupts/#one-action-at-a-time): its `move`. A
+`capture`, `move` or `release` given while a move runs waits (in mcos, its thread only) until
+the move ends, and so does a line written doing one. `scan`, `get` and `stop` never wait:
 a `stop` ends a move under way where it is, and the field holds on. To let go at once, `stop`, then
 `release`.
+
+It has two [queues](/concepts/queues/): `actions`, lossless, how each move went; and `events`, lossy,
+the notices of what no program asked for (what it held gone, out of reach, or no power). A move given
+with `actions` full is refused, `{why = "limit", of = "actions", max}`, until some are read (mcos waits
+then).
 
 ## In mcos
 
@@ -83,17 +88,15 @@ echo stop > /dev/field0
 echo release > /dev/field0
 ```
 
-Its ioctls are its methods, by name. Its events come as `sys.poll`'s `PRI`, and `pull` takes them.
+Its ioctls are its methods, by name, and `read`, which gives the next result or notice, waiting for one;
+`sys.poll`'s `PRI` says there's one to read.
 `ls /sys/class/field/field0/methods` lists its methods.
 
 ## Methods
 
 `scan`, `capture` and `move` need something to project its field from: a card with none (not in a
 computer or a robot) fails them with a fault, `{why = "fault", condition = "missing", part =
-"projector", message}`. Its commands (`capture`, `move`, `release`) are refused,
-`{why = "limit", of = "events", max}`, while as many of its ends wait unread as its
-[ring depth](/concepts/interrupts/#no-end-is-ever-lost), until its program reads some with `pull`:
-in mcos, `nil`, `"limit"`, `EAGAIN` and the failure.
+"projector", message}`.
 
 ### scan([range]) → list
 
@@ -113,16 +116,16 @@ already, `value` its id), `{why = "not_found", kind = "entity", value}`
 (`expected = "id"`: not an id), `{why = "limit", of = "reach", max = 16}` (out of its reach: 16 blocks), `{why = "bad_state", of = "entity",
 value, expected = "free"}` (another field holds it, `value` its id), or in a block, `{why = "denied", reason = "not_a_robot", value = "self"}`.
 
-### move(forward[, right[, up]]) → true, or nil and why
+### move(forward[, right[, up]]) → action, or nil and why
 
-Moves the field by that much, never through blocks. It answers at once; its
-event, `move`, says how it went: `ok`, or not and why (`blocked`; `stopped`; or why it let go, as
+Moves the field by that much, never through blocks. It answers at once, with its number; its
+result, `move`, says how it went: `ok`, or not and why (`blocked`; `stopped`; or why it let go, as
 its notice says: `lost`, `blocked`, `fault`). Blocked, two fields say by what: `name`, the block
 in its way, its registry id (`""` when no one block can be named: past its reach, or what it holds
 not loaded), and `face`, the side of what it holds that met it, in its
 computer's frame (`front`, `back`, `left`, `right`, `up` or `down`; a case's front, or a robot's
 heading), the side that was hit, not the way the move was mostly going:
-`{event = "move", ok = false, why = "blocked", name = "minecraft:stone", face = "up", call = {args = {0, 0, 5}, progress = {0, 0, 2}}}`:
+`{event = "move", action = 5, ok = false, why = "blocked", name = "minecraft:stone", face = "up", call = {args = {0, 0, 5}, progress = {0, 0, 2}}}`:
 its `call` the move's arguments as given and `{forward, right, up}` it moved, as a stopped move's
 has. A move that would take what it holds past its reach (16 blocks from its computer, unless it
 holds its own robot) is blocked at once, nothing moved, `name = ""` and `face` the side of what it
@@ -131,12 +134,12 @@ expected = "holding"}`.
 
 ### release() → true
 
-Lets what it holds go: it falls from where it is. It's a command: given during a move, it waits
+Lets what it holds go: it falls from where it is. Given during a move, it waits
 for the move to end. To let go at once, `stop` first.
 
 ### stop() → true
 
-Ends a move under way at once, where the field is: its event, `move`, ends `ok = false`,
+Ends a move under way at once, where the field is: its result, `move`, is `ok = false`,
 `why = "stopped"`, with its `call` (`{args, progress}`: the move's arguments as given, and how far
 it moved). The field holds on to what it holds. It never waits.
 
@@ -147,25 +150,21 @@ What it's doing (`idle`, `holding` or `moving`), and what it holds and where. Id
 
 ### sync() → boolean
 
-Whether its queue is empty: `true` when no command of its own is under way, else `false`, its
-interrupt saying when. It never waits; in mcos its ioctl (and `devices.sync`) waits until the queue
-is empty, and answers `true`. How its commands went is in its events.
+Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
+mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
+in its results.
 
-### pull() → event or nil
+## Results and notices
 
-Its oldest event, or nil.
+| Queue | `event` | Other fields | When |
+|---|---|---|---|
+| `actions` | `move` | `action`, `ok`, `why` (and `name`, `face` when it's `blocked`; `name`, `id`, `at` when it's `lost`; `call` unless it's `ok`) | a move ended: `ok` true when it got there; else why (`blocked`, `stopped`, or why it let go of what it moved, as its notice says: `lost`, `blocked`, `fault`) |
+| `events` | `notice` | `why = "lost"`, `name`, `id`, `at` | what it held is gone (it died, it was picked up, it went through a portal): what it was, its own id, where it last was in its computer's frame; a move under way ends `lost` first |
+| `events` | `notice` | `why = "blocked"`, `name = ""`, `face` | what it held went past its reach, and it let go: the side of it past the edge; a move under way ends `blocked` first |
+| `events` | `notice` | `why = "fault"`, `condition = "missing"`, `part = "power"`, `message` | its power ran out, and it let go; a move under way ends the same `fault` first, with its `call` |
 
-## Events
-
-| `event` | Other fields | When |
-|---|---|---|
-| `move` | `ok`, `why` (and `name`, `face` when it's `blocked`; `name`, `id`, `at` when it's `lost`; `call` unless it's `ok`) | a move ended: `ok` true when it got there; else why (`blocked`, `stopped`, or why it let go of what it moved, as its notice says: `lost`, `blocked`, `fault`) |
-| `notice` | `why = "lost"`, `name`, `id`, `at` | what it held is gone (it died, it was picked up, it went through a portal): what it was, its own id, where it last was in its computer's frame; a move under way ends `lost` first |
-| `notice` | `why = "blocked"`, `name = ""`, `face` | what it held went past its reach, and it let go: the side of it past the edge; a move under way ends `blocked` first |
-| `notice` | `why = "fault"`, `condition = "missing"`, `part = "power"`, `message` | its power ran out, and it let go; a move under way ends the same `fault` first, with its `call` |
-
-At most its [ring depth](/concepts/interrupts/) of notices wait: when more come the oldest goes, and
-the next event carries `lost`, how many went. A command's end is never dropped.
+`events` full, the oldest goes, and the next one read says how many did, `lost`. A result is never
+dropped.
 
 ## Example
 

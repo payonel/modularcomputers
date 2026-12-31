@@ -10,7 +10,7 @@ local ROOF = "up"
 local WET = {rain = true, snow = true, thunder = true}
 
 local sensor = assert(io.open("/dev/weather0"))
-local card = assert(sys.open("/dev/redstone0"))
+local card = assert(sys.open("/dev/redstone0", "w"))
 
 local function roof(weather)
   sys.ioctl(card, "set", {[ROOF] = {powered = WET[weather] and 15 or 0}})

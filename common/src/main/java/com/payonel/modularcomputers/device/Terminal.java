@@ -55,11 +55,11 @@ public final class Terminal implements Device {
 	private final TextBuffer buffer;
 	private final Deque<String> input = new ArrayDeque<>();
 	/**
-	 * How many keys (and report answers) wait, at most (user, 2026-10-13: devices keep their own
-	 * rings). Past it a key is dropped and the bell rings, as a PC's keyboard buffer beeps for what it
+	 * How many bytes of keys (and report answers) wait, at most (user, 2026-10-13: devices keep their own
+	 * rings): a key is one, or a few. Past it a key is dropped and the bell rings, as a PC's keyboard buffer beeps for what it
 	 * has no room for (and Linux's tty, with IMAXBEL); what waits isn't overwritten.
 	 */
-	public static final int INPUT_CAPACITY = 256;
+	public static final int INPUT_CAPACITY = 1024;
 	private final VtDecoder decoder;
 
 	/**
@@ -105,6 +105,7 @@ public final class Terminal implements Device {
 	/** A line of the scrollback: its characters and colors. */
 	private record Line(String text, int[] foregrounds, int[] backgrounds) {
 	}
+
 	private final Deque<Line> history = new ArrayDeque<>();
 	/** How many lines back the glass shows (0: the screen as it is). */
 	private int viewOffset;
@@ -484,23 +485,30 @@ public final class Terminal implements Device {
 		}
 	}
 
+	/** Keys typed stay, its program's ({@link Device#suspend}). */
+	@Override
+	public void suspend() {
+		accepting = false;
+	}
+
+	/** Keys it holds while it takes none are a saved program's: any other's are dropped as it stops. */
+	@Override
+	public boolean kept() {
+		return !accepting && !input.isEmpty();
+	}
+
 	/** Puts a key (or a report's answer) in the queue, if it takes keys and there's room (none: its bell rings): whether it went in. */
 	private boolean queue(String key) {
 		if (!accepting) {
 			return false; // its computer's off: a key goes nowhere, and nothing's there to beep
 		}
-		if (input.size() >= INPUT_CAPACITY) {
+		if (inputWaiting() + key.length() > INPUT_CAPACITY) {
 			bell.run();
 			return false;
 		}
 		input.addLast(key);
 		changed.run();
 		return true;
-	}
-
-	@Override
-	public String streamMethod() {
-		return "read";
 	}
 
 	@Override
@@ -530,16 +538,21 @@ public final class Terminal implements Device {
 	/**
 	 * Takes what's waiting, as one string of bytes, as a read of a serial line's FIFO does: keys
 	 * aren't kept apart (an arrow is just its escape sequence's bytes among the others). At most
-	 * {@code max} bytes, in whole keys (a key is never split); with {@code atLeastOne}, one key even
-	 * if it's longer (a key is at most a few bytes; a read must make progress).
+	 * {@code max} bytes, in whole keys; with {@code atLeastOne}, the start of one that's longer
+	 * than that (the rest stays first: a read never gives more than it was asked for, and makes progress).
 	 */
 	public Optional<String> takeInput(long max, boolean atLeastOne) {
 		StringBuilder bytes = new StringBuilder();
-		while (!input.isEmpty() && (bytes.length() + input.peekFirst().length() <= max || (atLeastOne && bytes.isEmpty()))) {
+		while (!input.isEmpty() && bytes.length() + input.peekFirst().length() <= max) {
 			bytes.append(input.pollFirst());
 		}
 		if (bytes.isEmpty()) {
-			return Optional.empty();
+			if (input.isEmpty() || !atLeastOne || max < 1) {
+				return Optional.empty();
+			}
+			String key = input.pollFirst(); // (longer than was asked: its start, the rest still first, as read(2) reads)
+			input.addFirst(key.substring((int) max));
+			bytes.append(key, 0, (int) max);
 		}
 		changed.run();
 		return Optional.of(bytes.toString());
@@ -555,11 +568,6 @@ public final class Terminal implements Device {
 	public Result write(Arguments args) {
 		write(args.checkString(0));
 		return Result.ok();
-	}
-
-	@Method(doc = "read([max]): the bytes waiting (at most max), as a serial line sends them: what was typed at this terminal (and the reports it answered), or nil")
-	public Result read(Arguments args) {
-		return Result.ok(takeInput(args.optInteger(0, Long.MAX_VALUE), true).orElse(null));
 	}
 
 	@Method(doc = "getSize(): columns, rows; then the largest it can be made, columns and rows (xterm's resize sequence makes it another size)")
@@ -594,9 +602,51 @@ public final class Terminal implements Device {
 			"height", (long) buffer.resolution().rows(), "colors", tier.depth().colors());
 	}
 
+	/** Its keys' queue: lossy, as a key with no room is dropped (with a beep); a terminal's, and the console's ({@code ConIn}). */
+	public record Keys(java.util.function.LongSupplier waiting, java.util.function.LongSupplier room, java.util.function.LongFunction<Optional<String>> take)
+		implements com.payonel.modularcomputers.bus.DeviceQueue {
+		@Override
+		public String name() {
+			return DATA;
+		}
+
+		@Override
+		public boolean lossless() {
+			return false;
+		}
+
+		@Override
+		public long capacity() {
+			return room.getAsLong();
+		}
+
+		@Override
+		public long used() {
+			return waiting.getAsLong();
+		}
+
+		@Override
+		public String doc() {
+			return "the bytes typed, as a serial line sends them, and the reports the terminal answered; a key with no room is dropped, with a beep";
+		}
+
+		@Override
+		public Result read(long max) {
+			return Result.ok(take.apply(max).orElse(null));
+		}
+	}
+
+	private final java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues = java.util.List.of(
+		new Keys(this::inputWaiting, () -> INPUT_CAPACITY, max -> takeInput(max, true)));
+
 	@Override
-	public boolean interruptPending() {
-		return hasKeys();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues;
+	}
+
+	/** How many bytes of input wait: a key is one, or a few. */
+	public long inputWaiting() {
+		return input.stream().mapToLong(String::length).sum();
 	}
 
 	/** Keys (and answers to reports) waiting to be read outlast a save. */
@@ -609,7 +659,7 @@ public final class Terminal implements Device {
 	public void restore(java.util.Map<String, Object> saved) {
 		input.clear();
 		if (saved.get("input") instanceof java.util.List<?> keys) {
-			keys.stream().limit(INPUT_CAPACITY).forEach(key -> input.addLast(String.valueOf(key)));
+			keys.forEach(key -> input.addLast(String.valueOf(key)));
 			changed.run();
 		}
 	}

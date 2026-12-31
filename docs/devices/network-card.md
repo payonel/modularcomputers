@@ -14,7 +14,8 @@ It has the shape of a real NIC.
 |---|---|
 | Type | `network` |
 | Address | An expansion slot path such as `exp:0` |
-| Interrupt | Raised while frames wait; also a wake line |
+| Queues | `data` (frames that came; lossless), `events` (its traffic, a log; lossy) |
+| Wake | A frame can turn its computer on ([Wake-on-LAN](#frames-that-come)) |
 | Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each send costs power (a server setting: see [Settings](/settings/#power-cost)) |
 | Frame size | At most 8192 bytes |
 | Info | `kind` (`network`), `wireless` (false) |
@@ -40,9 +41,8 @@ cable are two hosts on it. Two cards in one block are on the same wire, 0 meters
 A frame sent to one card is taken, or the sender hears why not at once. The card never tries again;
 that is software's job (mcos's TCP does).
 
-- `{why = "limit", of = "frames", max}`: the other card's queue is full (`max` its
-  [ring depth](/concepts/interrupts/#no-end-is-ever-lost)), or no program on its
-  computer is taking data.
+- `{why = "limit", of = "data", max}`: the other card's `data` [queue](/concepts/queues/) is full (`max`
+  its capacity), or no program on its computer is taking data. Worth trying again.
 - `{why = "network", reason = "unreachable", message = "no card in reach"}`: no card at that address in reach, or it
   is off.
 
@@ -67,18 +67,18 @@ in 5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 0.0m 9 broadcast
 out broadcast - 4 2 took it
 ```
 
-How it went is `taken`; a refusal's why and its fields' values (`limit frames` and its max, `network
+How it went is `taken`; a refusal's why and its fields' values (`limit data` and its max, `network
 unreachable no card in reach`); `broadcast` for a broadcast that came in and was taken; and `N took
-it` for one sent. The card keeps as many as its ring depth, as a device keeps its events: when more come,
-the oldest go, and the entry that pushed one out says so (`lost`, a `lost n` line before it).
+it` for one sent. The card keeps as many as its `events` queue holds: when more come,
+the oldest go, and the next one read says how many did (a `lost n` line before it).
 
 - **Reading** gives the next line; with none waiting, a read waits for one, as a keyboard's does.
   `cat /dev/network0` shows the traffic as it goes (Ctrl+C stops it).
 - **Writing** is refused: opening it for writing fails with `EACCES`. Frames are sent through
   sockets, or the `send` and `broadcast` methods.
-- **poll:** `IN` while a line waits to be read; `PRI` while the card has news (a frame came since the
-  file was last read or asked).
-- **ioctls** are the card's methods, by name, with their arguments, in any open mode:
+- **poll:** `IN` and `PRI` while a line waits to be read.
+- **ioctls** are the card's methods, by name, with their arguments, in any open mode, and `read`, the next
+  entry of its traffic as a table:
 
 ```lua
 local sys = require("sys")
@@ -91,9 +91,8 @@ A method's failure is `nil`, its why, `EINVAL` and the failure itself (`{why = "
 card that has gone is `ENODEV`. The
 kernel's own ioctl `setLabel` sets the card's label (see [/dev](/mcos/dev/)).
 
-Once a program has used a socket, the kernel takes every frame the card gets, for its sockets, so
-the `receive` method finds nothing: receive through sockets. Sending by `send` and `broadcast` works
-alongside them.
+The frames themselves are the kernel's, for its sockets: the card's `data` queue isn't offered through
+its file. Receive through sockets; sending by `send` and `broadcast` works alongside them.
 
 ## Methods
 
@@ -106,50 +105,12 @@ The card's address: its id, which other cards send to.
 Sends a frame of at most 8192 bytes to the card with that address (with or without `id:`). Gives
 `true` when it was taken, else it fails with one of the two above (through its file, `nil`, the
 why, `EINVAL` and the failure). A longer frame fails with
-`{why = "limit", of = "data", max = 8192}`. Sending costs power. The card never tries again itself.
+`{why = "limit", of = "frame", max = 8192}`. Sending costs power. The card never tries again itself.
 
 ### broadcast(data) → count
 
 Sends a frame to every card in reach and gives how many took it. A longer frame than 8192 bytes
-fails with `{why = "limit", of = "data", max = 8192}`.
-
-### receive() → frame or nil
-
-The oldest frame that came, or nil. A frame is a table:
-
-| Field | Value |
-|---|---|
-| `from` | the sender's address |
-| `data` | the bytes |
-| `distance` | meters; a wired frame's is the length of cable it went along |
-| `broadcast` | `true`, only when it was a broadcast |
-
-### pull() → entry or nil
-
-The traffic log's oldest entry, or nil: what the card's file reads as a line. Entries nobody has
-pulled yet are saved with the world. A frame it sent is
-named after the method that sent it; a frame that came is the card's own news, `arrived`:
-
-<!-- lua-fragment -->
-```lua
-{event = "send", address = "5f0c2a9e-...", distance = 3.0, bytes = 42, took = 1, ok = true}
-{event = "send", address = "5f0c2a9e-...", distance = 3.0, bytes = 42, took = 0, ok = false,
- why = "limit", of = "frames", max = depth} -- (the other card's ring depth, a server setting)
-{event = "send", address = "9a1b2c3d-...", distance = -1, bytes = 42, took = 0, ok = false,
- why = "network", reason = "unreachable", message = "no card in reach"}
-{event = "broadcast", bytes = 17, took = 2, ok = true}
-{event = "arrived", address = "7e3d1f00-...", broadcast = true, distance = 12.5, bytes = 17, ok = true}
-```
-
-| Field | Value |
-|---|---|
-| `event` | `"send"`, `"broadcast"` (the method that sent it) or `"arrived"` (a frame that came) |
-| `address` | the other card's (a send's and an arrived frame's) |
-| `distance` | meters between the cards; `-1` for a send that reached no card |
-| `broadcast` | an arrived frame's: whether it was a broadcast |
-| `bytes` | the frame's size |
-| `took` | a send's and a broadcast's: how many cards took it (a send's 1 or 0) |
-| `ok` | how it went: `false` with the refusal's `why` and its fields beside it, as `send` answered (`limit`, `network`); a broadcast is always `ok` (best effort) |
+fails with `{why = "limit", of = "frame", max = 8192}`.
 
 ### getWake() → string or nil
 
@@ -165,13 +126,19 @@ most 256 bytes (`{why = "limit", of = "wake_message", max = 256}`). Returns the 
 A WLAN card's signal strength (see [WLAN Cards](/devices/wlan-card/)). On a wired card both fail with
 `{why = "denied", reason = "wired", value = ""}`.
 
-## Events
+## Frames that come
 
-Each frame that arrives is an event, taken with `receive`, and raises the card's interrupt; it stays
-raised while frames wait. At most its [ring depth](/concepts/interrupts/#no-end-is-ever-lost) wait; a frame that finds it full is
-refused as a `limit`, not dropped. Frames wait only while the card has power and a program runs on
-its computer; they are dropped when it stops. Each frame in or out also adds a line to the traffic
-log (`pull`).
+At the board, the oldest frame that came is `board.read(card, "data")`:
+
+| Field | Value |
+|---|---|
+| `from` | the sender's address |
+| `data` | the bytes |
+| `distance` | meters; a wired frame's is the length of cable it went along |
+| `broadcast` | `true`, only when it was a broadcast |
+
+The queue is lossless: a frame that finds it full is refused to its sender as a `limit`, not dropped.
+Frames wait only while the card has power and a program runs on its computer; they go when it stops.
 
 **Wake-on-LAN.** With a wake message set, a card listens while its computer is off. A frame holding
 the message anywhere in its data presses the computer's power button, so a UDP datagram carrying it
@@ -179,6 +146,35 @@ does. While off, the card accepts only frames containing the wake message. For a
 or if no message is set, the sender gets `unreachable` on a direct send and a broadcast skips
 the card in its count. The setting is kept across power
 off and saves. This is the mod's own wake message, not a real magic packet.
+
+## The traffic log
+
+Each frame in or out is an entry in the card's `events` queue: what the card's file reads as a line, and
+`board.read(card, "events")` or the file's `read` ioctl give as a table. It's lossy: when it's full the
+oldest go, and the next one read says how many did, `lost`. Entries nobody has read yet are saved with
+the world. A frame it sent is named after the method that sent it; a frame that came is the card's own
+news, `arrived`:
+
+<!-- lua-fragment -->
+```lua
+{event = "send", address = "5f0c2a9e-...", distance = 3.0, bytes = 42, took = 1, ok = true}
+{event = "send", address = "5f0c2a9e-...", distance = 3.0, bytes = 42, took = 0, ok = false,
+ why = "limit", of = "data", max = capacity} -- (the other card's queue full)
+{event = "send", address = "9a1b2c3d-...", distance = -1, bytes = 42, took = 0, ok = false,
+ why = "network", reason = "unreachable", message = "no card in reach"}
+{event = "broadcast", bytes = 17, took = 2, ok = true}
+{event = "arrived", address = "7e3d1f00-...", broadcast = true, distance = 12.5, bytes = 17, ok = true}
+```
+
+| Field | Value |
+|---|---|
+| `event` | `"send"`, `"broadcast"` (the method that sent it) or `"arrived"` (a frame that came) |
+| `address` | the other card's (a send's and an arrived frame's) |
+| `distance` | meters between the cards; `-1` for a send that reached no card |
+| `broadcast` | an arrived frame's: whether it was a broadcast |
+| `bytes` | the frame's size |
+| `took` | a send's and a broadcast's: how many cards took it (a send's 1 or 0) |
+| `ok` | how it went: `false` with the refusal's `why` and its fields beside it, as `send` answered (`limit`, `network`); a broadcast is always `ok` (best effort) |
 
 ## Examples
 

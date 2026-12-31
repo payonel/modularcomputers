@@ -15,7 +15,7 @@ where.
 | Type | `motion` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
 | Range | 8 blocks around its block |
-| Interrupt | Raised while events wait |
+| Queues | `events` (lossy) |
 | Power | A draw while it has power (a server setting: see [Settings](/settings/#power-draw)) |
 | Info | `kind` (`motion_sensor`) |
 
@@ -45,41 +45,41 @@ head -n 3 /dev/motion0
 tail -f /dev/motion0
 ```
 
-The file's ioctls are the sensor's methods, by name, in any open mode:
-`sys.ioctl(fd, "pull")` answers the oldest event as a table, with numbers for its coordinates. A
+The file's ioctls are the sensor's methods, by name, in any open mode,
+and `read`, which gives the next event as a table, with numbers for its coordinates, waiting for one:
+`sys.ioctl(fd, "read")`. A
 sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
 [The sys library](/mcos/sys-api/)).
 
-Each file open on the sensor gets every event (a program and a `tail -f` each see them all).
-Within one file, its lines and `pull` take from the same events, in order: an event read as a line
-is gone from that file's `pull`, and the other way round. Polling loses nothing: an event a poll
-found waiting is the next one `pull` answers (or the next line read), so a program can wait with
-`sys.poll` and then take events with `pull` until it answers nil.
+Each file open on the sensor gets everything from its opening on (a program and a `tail -f` each see it
+all). Within one file, its lines and `read` take from the same events, in order: one read as a line
+is gone from that file's `read`, and the other way round. To wait for a limited time, `sys.poll` first
+(`PRI`).
 
 ## Methods
 
-### pull() → event or nil
-
-The oldest motion waiting, as an event table (see Events), or nil when none waits. Each is taken
-once.
-
-<!-- lua-fragment -->
-```lua
-local event = sys.ioctl(fd, "pull")  -- {event = "motion", name = "minecraft:pig", at = {forward = 1.5, right = -3.0, up = 0.0}}
-```
+None of its own beyond [every device's](/devices/).
 
 ## Events
 
+What it saw waits in its one [queue](/concepts/queues/), `events`: at the board,
+`board.read(sensor, "events")`.
+
+<!-- lua-fragment -->
+```lua
+local event = sys.ioctl(fd, "read")  -- {seq = 7, event = "motion", name = "minecraft:pig", at = {forward = 1.5, right = -3.0, up = 0.0}}
+```
+
 | Field | Value |
 |---|---|
+| `seq` | its number, growing |
 | `event` | `"motion"` |
 | `name` | the entity's type, such as `minecraft:pig` |
 | `at` | `{forward, right, up}`: where it is from its computer's middle, in its frame, in blocks, to one decimal place (floats) |
-| `lost` | present when events were dropped: how many |
+| `lost` | present when events were dropped before this one was read: how many |
 
-Each event raises the sensor's interrupt, which stays raised while any wait. The sensor keeps at most
-its [ring depth](/concepts/interrupts/) of events. When it is full the oldest goes, and the next event says how many
-were lost. Events are kept across a save, and dropped while no program runs.
+The queue is lossy: when it's full the oldest goes. Events are kept across a save, and dropped while no
+program runs.
 
 Where is in its computer's frame, as an [energy field card](/devices/energy-field-card/)'s
 positions are: `forward` out of its front, `right` its own right (as every
@@ -126,4 +126,4 @@ moves. It needs a [redstone card](/devices/redstone-card/) as well, for the alar
 [Download motion-nearlight.lua](/examples/motion-nearlight.lua)
 
 Put the [redstone card](/devices/redstone-card/) in the same computer, and a lamp on top of it.
-`pull` gives the coordinates as numbers, so the distance is plain arithmetic.
+`read` gives the coordinates as numbers, so the distance is plain arithmetic.

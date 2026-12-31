@@ -1,6 +1,6 @@
 -- /init.lua: an OS that reads a line from the keyboard and says it back, forever. Typing "off"
--- turns the computer off. It shows the two calls every OS is built on: waiting for a device
--- (board.waitForInterrupt) and calling one of its methods (board.invoke).
+-- turns the computer off. It shows the three calls every OS is built on: waiting for a device
+-- (board.waitForInterrupt), reading what it has (board.read) and calling its methods (board.invoke).
 
 -- Writes text to every screen. A terminal moves down a row on \n, but only \r goes back to the
 -- left, so each \n is sent as \r\n.
@@ -14,10 +14,10 @@ local function readline(prompt)
   local line = ""
   local escape = false -- in the middle of a key's escape sequence (an arrow key sends ESC [ A)
   while true do
-    -- Sleep until a key is pressed: the console's interrupt goes up when it has keys.
+    -- Sleep until a key is pressed: until the console's queue, data, has something.
     board.waitForInterrupt(nil, "console")
-    -- Take what was typed: a string of bytes, or nil if someone else took it first.
-    local ok, keys = board.invoke("console", "read")
+    -- Take what was typed: a string of bytes (nil when there's nothing).
+    local ok, keys = board.read("console", "data")
     if ok and keys then
       for i = 1, #keys do
         local key = keys:sub(i, i)

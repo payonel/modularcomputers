@@ -10,6 +10,7 @@ local TO = "east"
 
 local reader = io.open("/dev/redstone0")
 local writer = io.open("/dev/redstone0", "w")
+assert(sys.ioctl(sys.fileno(reader), "listen", "events")) -- (what the world changes; not the results of sets, which it doesn't read)
 local watch = {[sys.fileno(reader)] = {PRI = true}}  -- PRI: the device's state changed
 
 -- Read the whole file from its start, and pick out one face's level.

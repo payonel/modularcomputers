@@ -270,7 +270,7 @@ class McosTest extends McosHarness {
 			.contains("console\n", "null\n", "eeprom\n", "storage0\n", "storage1\n", "terminal0\n");
 		assertThat(read(root().resolve("devs"))).contains("storage0", "storage1", "sata:1", "eeprom ", "terminal0", "id:");
 		// written: one set at close, the whole of it (cp writes it in pieces)
-		file("new.lua", "-- " + "x".repeat(9000) + "\nwhile true do board.waitForInterrupt(nil, 'park') end\n");
+		file("new.lua", "-- " + "x".repeat(9000) + "\nwhile true do board.waitForInterrupt() end\n");
 		type("cp /new.lua /dev/eeprom; touch /done\r");
 		untilFile(root().resolve("done"), "");
 		assertThat(machine.board().eeprom().orElseThrow().image()).isEqualTo(read(root().resolve("new.lua")));
@@ -533,7 +533,7 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("came"))).as("devices.wait's name, and inotify's notice of /dev").isEqualTo("motion0\nCREATE /dev/motion0\n");
 	}
 
-	/** devices.event: a device's next event, waited for; with seconds and none coming, nil and "timed out"; a device without events refused. */
+	/** devices.event: a device's next item, waited for; with seconds and none coming, nil and "timed out"; a device without queues refused. */
 	@Test
 	void devicesEventWaitsForADevicesNextEventOrTimesOut() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
@@ -555,7 +555,7 @@ class McosTest extends McosHarness {
 		untilIdle();
 		server.add(() -> card.sense(3, 9)); // west: 9 comes in
 		settle(() -> Files.exists(root().resolve("got")) && read(root().resolve("got")).endsWith("\n") && read(root().resolve("got")).split("\n").length == 3);
-		assertThat(read(root().resolve("got"))).isEqualTo("nil timed out\nnot an opened device with events\nwest 9\n");
+		assertThat(read(root().resolve("got"))).isEqualTo("nil timed out\nnot an opened device with queues\nwest 9\n");
 	}
 
 	/** The computer's power as Linux's power_supply class: its case's store (a UPS) and a battery a bay, in Linux's units. */
@@ -646,7 +646,7 @@ class McosTest extends McosHarness {
 	}
 
 	/** What the tests that change the internet card's policy (one for every card) lock: tests here run side by side. */
-	private static final String INTERNET_POLICY = "InternetCard.policy";
+	static final String INTERNET_POLICY = "InternetCard.policy";
 
 	@Test
 	@org.junit.jupiter.api.parallel.ResourceLock(INTERNET_POLICY)
@@ -714,7 +714,7 @@ class McosTest extends McosHarness {
 	/**
 	 * The internet card's failures are one shape each (the user's): an ioctl gives its why, its errno,
 	 * and the failure itself, {why, ...}, every field of its why there: a limit's of and max, a
-	 * denied address's reason and value, a bad handle's argument and what it takes; and its log's
+	 * denied address's reason and value, a queue its request hasn't got; and its log's
 	 * entry is the request's end: its method and URL, its why's fields flat, and its call.
 	 */
 	@Test
@@ -727,24 +727,18 @@ class McosTest extends McosHarness {
 			local sys = require("sys")
 			local card = assert(sys.open("/dev/internet0"))
 			local url = "http://127.0.0.2:1/" -- (loopback: denied, once its thread judges it)
-			local handles = {}
+			local pages = {}
 			for i = 1, %d do
-			  handles[i] = assert(sys.ioctl(card, "request", url))
+			  pages[i] = assert(sys.ioctl(card, "request", url))
 			end
 			local out = io.open("/out", "w")
 			local h, why, errno, f = sys.ioctl(card, "request", url)
 			out:write(tostring(h), " ", why, " ", errno, " ", f.why, " ", f.of, " ", f.max, "\\n")
-			local r, w, f2
-			repeat
-			  r, w, _, f2 = sys.ioctl(card, "response", handles[1])
-			  if r == false then
-			    sys.poll({[card] = {PRI = true}})
-			  end
-			until r ~= false
+			local r, w, _, f2 = sys.ioctl(pages[1], "read", "head") -- (waits until it has failed)
 			out:write(tostring(r), " ", w, " ", f2.reason, " ", f2.value, "\\n")
-			local _, w3, _, f3 = sys.ioctl(card, "response", 999)
-			out:write(w3, " ", f3.argument, " ", f3.value, " ", f3.expected, "\\n")
-			local entry = sys.ioctl(card, "pull")
+			local _, w3, _, f3 = sys.ioctl(pages[1], "read", "tail")
+			out:write(w3, " ", f3.kind, " ", f3.value, "\\n")
+			local entry = sys.ioctl(card, "read", "events")
 			out:write(entry.event, " ", tostring(entry.ok), " ", entry.method, " ", entry.url, " ", entry.why, " ", entry.reason, " ", entry.value, " ",
 			  entry.call.args[1], " ", entry.call.progress.status, " ", tostring(entry.failure), "\\n")
 			out:close()
@@ -757,7 +751,7 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("out"))).as(err).isEqualTo("""
 			nil limit EINVAL limit open_requests %d
 			nil denied loopback 127.0.0.2
-			bad_argument 1 999 handle
+			not_found queue tail
 			request false GET http://127.0.0.2:1/ denied loopback 127.0.0.2 http://127.0.0.2:1/ 0 nil
 			""".formatted(com.payonel.modularcomputers.config.ModConfig.internetLimits().perCard()));
 	}
@@ -842,7 +836,7 @@ class McosTest extends McosHarness {
 			local out = assert(io.open("/both", "w"))
 			out:write(tostring(ready.IN), " ", tostring(ready.OUT), " ", sys.read(fd, 100))
 			assert(sys.write(fd, "command two\\n"))
-			out:write(sys.ioctl(fd, "pull").command, "\\n")
+			out:write(sys.ioctl(fd, "read").command, "\\n")
 			sys.close(fd)
 			out:close()
 			""");
@@ -1180,7 +1174,7 @@ class McosTest extends McosHarness {
 	}
 
 	@Test
-	void pollingADeviceFileLosesNoEventAPullIoctlWouldTake() {
+	void pollingADeviceFileTakesNothingAReadWouldGive() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
 		com.payonel.modularcomputers.device.MotionSensorCard motion = new com.payonel.modularcomputers.device.MotionSensorCard();
 		devices.put(Motherboard.exp(0), card);
@@ -1191,11 +1185,11 @@ class McosTest extends McosHarness {
 			local out = io.open("/got", "w")
 			local sensor = assert(sys.open("/dev/motion0"))
 			sys.poll({[sensor] = {IN = true}})
-			out:write(sys.ioctl(sensor, "pull").name, "\\n")
+			out:write(sys.ioctl(sensor, "read").name, "\\n")
 			local red = assert(sys.open("/dev/redstone0"))
 			sys.poll({[red] = {PRI = true}})
 			local n = 0
-			while sys.ioctl(red, "pull") do n = n + 1 end
+			while next(sys.poll({[red] = {PRI = true}}, 0)) do sys.ioctl(red, "read") n = n + 1 end
 			out:write(n, " ", tostring(sys.poll({[red] = {PRI = true}}, 0)[red] ~= nil), "\\n")
 			out:close()
 			""");
@@ -1210,14 +1204,14 @@ class McosTest extends McosHarness {
 	}
 
 	@Test
-	void aStreamMethodCalledByIoctlWithNoArgumentsGetsWhatCame() {
+	void aDisksChangesAreReadFromItsFilesEventsQueue() {
 		Path data = dataDisk();
 		boot();
 		file("c.lua", """
 			local sys = require("sys")
 			local disk = assert(sys.open("/dev/storage1"))
 			sys.poll({[disk] = {PRI = true}})
-			local change = sys.ioctl(disk, "changes")
+			local change = sys.ioctl(disk, "read", "events")
 			local out = io.open("/got", "w")
 			out:write(tostring(type(change) == "table"), "\\n")
 			out:close()
@@ -2109,6 +2103,7 @@ class McosTest extends McosHarness {
 		type("/t.lua\r");
 		untilFile(root().resolve("result"), "piped through\n|true exit 0");
 	}
+
 	/** A UDP datagram, as a card's frame carries it: its protocol (IP's number for UDP, 17), source and destination port, then the data. */
 	private static String datagram(int from, int to, String data) {
 		return "" + (char) 17 + (char) (from >> 8) + (char) (from & 0xff) + (char) (to >> 8) + (char) (to & 0xff) + data;
@@ -2163,9 +2158,9 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("err"))).isEmpty();
 		assertThat(read(root().resolve("got"))).as("nothing waited, then the ping, from its card and port; the errors; its own broadcast and datagram looped back")
 			.isEqualTo("true true ping " + peer.address() + " 5000 EADDRINUSE EHOSTUNREACH EMSGSIZE all+self 7 wlan0");
-		@SuppressWarnings("unchecked") var pong = (Map<String, Object>) peer.receive(args()).first();
+		@SuppressWarnings("unchecked") var pong = (Map<String, Object>) com.payonel.modularcomputers.machine.Reads.raw(peer, "data");
 		assertThat(pong).containsEntry("from", mine.toString()).containsEntry("data", datagram(7, 5000, "pong"));
-		@SuppressWarnings("unchecked") var all = (Map<String, Object>) peer.receive(args()).first();
+		@SuppressWarnings("unchecked") var all = (Map<String, Object>) com.payonel.modularcomputers.machine.Reads.raw(peer, "data");
 		assertThat(all).containsEntry("data", datagram(7, 9, "all")).containsEntry("broadcast", true);
 	}
 
@@ -2194,7 +2189,7 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("heard"))).isEqualTo("hello\n");
 		assertThat(read(root().resolve("err"))).isEmpty();
-		var hi = (Map<?, ?>) peer.receive(args()).first();
+		var hi = (Map<?, ?>) com.payonel.modularcomputers.machine.Reads.raw(peer, "data");
 		assertThat(hi).isNotNull();
 		assertThat((String) hi.get("data")).endsWith("hi\n");
 	}
@@ -2347,6 +2342,7 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("err"))).isEmpty();
 		assertThat(read(root().resolve("eof"))).as("raw: the ^D byte; cooked again: an end of file").isEqualTo("\"\\4\" \"\"");
 	}
+
 	/** A syscall doesn't end its task's turn, but a turn ends: a loop of nothing but quick syscalls leaves the others theirs, and ^C stops it. */
 	@Test
 	void aLoopOfSyscallsLeavesTheOthersTheirTurns() {
@@ -2406,6 +2402,7 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("done2"), "");
 		assertThat(screen.buffer().resolution()).as("0: as large as it can be").isEqualTo(Resolution.DEFAULT);
 	}
+
 	/** man's bold and underline reach the terminal as styles, not as ^[ (less -R, which man puts in LESS, as man-db does). */
 	@Test
 	void aManPageShowsItsStylesNotTheirEscapeSequences() {

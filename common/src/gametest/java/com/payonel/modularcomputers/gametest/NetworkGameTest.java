@@ -43,7 +43,7 @@ public class NetworkGameTest {
 		computer.parts().setItem(CaseMenu.EXP_SLOTS + 1, new ItemStack(card));
 		TestPrograms.flash(computer, board -> {
 			while (true) {
-				board.waitForInterrupt(WAIT_SECONDS, "nothing");
+				board.waitForInterrupt(WAIT_SECONDS);
 			}
 		});
 		if (on) {
@@ -61,7 +61,7 @@ public class NetworkGameTest {
 
 	@SuppressWarnings("unchecked")
 	private static Map<String, Object> received(NetworkCard card) {
-		return (Map<String, Object>) card.receive(args()).first();
+		return (Map<String, Object>) Queued.raw(card, "data");
 	}
 
 	@GameTest(maxTicks = 40)
@@ -78,7 +78,7 @@ public class NetworkGameTest {
 				helper.assertValueEqual(received(right).get("data"), "hello", "the frame came");
 				left.broadcast(args("all"));
 				helper.assertValueEqual(received(right).get("distance"), 4.0, "four meters of cable away");
-				helper.assertTrue(!wireless.interruptPending(), "a WLAN card isn't on the wire");
+				helper.assertTrue(!Queued.waiting(wireless), "a WLAN card isn't on the wire");
 				helper.setBlock(new BlockPos(3, 1, 2), net.minecraft.world.level.block.Blocks.AIR);
 			})
 			.thenWaitUntil(() -> helper.assertTrue("network".equals(left.send(args(right.address(), "x")).error()), "the cable cut: unreachable"))

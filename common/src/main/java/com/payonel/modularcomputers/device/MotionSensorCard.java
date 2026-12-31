@@ -21,7 +21,8 @@ public final class MotionSensorCard extends Card {
 	/** How far it looks, in blocks. */
 	public static final int RANGE = 8;
 	private final InterruptLine line = new InterruptLine();
-	private final EventQueue events = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.MOTION, line, this::changed, this::isAccepting);
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.MOTION, line, this::changed, this::isAccepting)
+		.withEvents("each motion: {seq, event = \"motion\", name, at} (name its type; at where, {forward, right, up}, in its computer's frame: forward out of its front, right, up; a robot's own)");
 	private final BusPower power = new BusPower(() -> com.payonel.modularcomputers.config.ModConfig.draws().motionSensor());
 
 	/** Whether a sensor looks this tick of the world's, looking every {@code interval} ticks (1 or more). */
@@ -52,12 +53,7 @@ public final class MotionSensorCard extends Card {
 
 	/** A creature moved, seen in the world: {event = "motion", name, at}. */
 	public void sense(Map<String, Object> event) {
-		events.add(event);
-	}
-
-	@Method(doc = "pull(): the oldest motion, as {event = \"motion\", name, at} (name its type; at where, {forward, right, up}, in its computer's frame: forward out of its front, right, up; a robot's own), or nil")
-	public Result pull(Arguments args) {
-		return Result.ok(events.pull());
+		queues.add(event);
 	}
 
 	@Override
@@ -65,33 +61,39 @@ public final class MotionSensorCard extends Card {
 		return power;
 	}
 
-	@Override
-	public String streamMethod() {
-		return "pull";
-	}
-
 	/** Its events waiting. */
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new java.util.LinkedHashMap<>();
-		events.save(saved);
+		queues.save(saved);
 		return saved;
 	}
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		events.restore(saved);
+		queues.restore(saved);
 	}
 
 	/** It stopped taking data: its events go. */
 	@Override
 	protected void dropData() {
-		events.clear();
+		queues.clear();
 	}
 
 	@Override
-	public boolean interruptPending() {
-		return events.pending();
+	public void suspend() {
+		super.suspend();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
+	}
+
+	@Override
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -101,6 +103,6 @@ public final class MotionSensorCard extends Card {
 
 	@Override
 	public void powerOff() {
-		events.clear();
+		queues.clear();
 	}
 }

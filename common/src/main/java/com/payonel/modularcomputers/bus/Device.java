@@ -28,19 +28,18 @@ public interface Device {
 	}
 
 	/**
-	 * The device's interrupt line: on while it has something for the program (a key pressed, data
-	 * arrived), off once the program has read it. Level-triggered, as on real hardware: the data
-	 * stays in the device, not in a machine-wide queue.
+	 * What it has for its program, each kind in a queue of its own (see {@link DeviceQueue}): its
+	 * interrupt is on while any has something unread. Level-triggered, as on real hardware: the data
+	 * stays in the device, not in a machine-wide queue. None: it has nothing to give but its answers.
 	 */
-	/**
-	 * The method that takes its next piece of data (a terminal's {@code read}, a sensor's
-	 * {@code pull}), when it has a stream of it: the board can take it ahead of the program, into
-	 * the ring in its RAM (user design, 2026-10-13). Null: none.
-	 */
-	default String streamMethod() {
-		return null;
+	default java.util.List<DeviceQueue> queues() {
+		return java.util.List.of();
 	}
 
+	/**
+	 * An interrupt of its own that's about no queue: on while it has news a method says (a sound card:
+	 * room again, or played out), off once that's looked at.
+	 */
 	default boolean interruptPending() {
 		return false;
 	}
@@ -92,9 +91,24 @@ public interface Device {
 	/**
 	 * Whether it takes data (keys typed, events sensed) now (user, 2026-10-13): only while a board
 	 * holds it on its bus, powers it and runs a program. False: it drops everything it holds for a
-	 * program, and drops what comes in until it's true again. Set by the board; false at first.
+	 * program, and drops what comes in until it's true again. Set by the board; false at first. (A
+	 * program saved as its computer unloads isn't gone: {@link #suspend}.)
 	 */
 	default void accepting(boolean accepting) {
+	}
+
+	/**
+	 * Its computer unloads with its program saved ({@code Machine.unload}): it takes no data till
+	 * that's back ({@code accepting(true)}), but what it holds is the saved program's, so it stays,
+	 * and what the program asked of it goes on ({@link #kept}). A device whose {@link #accepting}
+	 * drops anything has its own.
+	 */
+	default void suspend() {
+	}
+
+	/** Whether what it holds is a saved program's: joining its computer again, it isn't cleared. */
+	default boolean kept() {
+		return false;
 	}
 
 	/**

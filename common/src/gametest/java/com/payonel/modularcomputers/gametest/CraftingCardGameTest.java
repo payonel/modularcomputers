@@ -67,7 +67,7 @@ public class CraftingCardGameTest {
 	private static BotGolem golem(GameTestHelper helper, Map<Integer, ItemStack> cards) {
 		BotGolem golem = BotGolemGameTest.golem(helper, board -> {
 			while (true) {
-				board.waitForInterrupt(1000, "nothing");
+				board.waitForInterrupt(1000);
 			}
 		});
 		cards.forEach((lane, card) -> golem.board().parts().setItem(CaseMenu.EXP_SLOTS + lane, card));
@@ -110,7 +110,7 @@ public class CraftingCardGameTest {
 		});
 		helper.onEachTick(() -> {
 			if (asked[0] >= 0 && crafting(golem, LANE) instanceof CraftingCard card) {
-				Object event = card.pull(args()).first();
+				Object event = Queued.next(card);
 				if (event != null) {
 					events.add(event);
 				}
@@ -159,7 +159,7 @@ public class CraftingCardGameTest {
 		helper.runAfterDelay(3, () -> crafting(golem, LANE).craft(args()));
 		helper.onEachTick(() -> {
 			if (crafting(golem, LANE) instanceof CraftingCard card) {
-				Object event = card.pull(args()).first();
+				Object event = Queued.next(card);
 				if (event != null) {
 					events.add(event);
 				}
@@ -182,7 +182,7 @@ public class CraftingCardGameTest {
 		});
 		helper.onEachTick(() -> {
 			if (crafting(golem, LANE) instanceof CraftingCard card) {
-				Object event = card.pull(args()).first();
+				Object event = Queued.next(card);
 				if (event != null) {
 					events.add(event);
 				}

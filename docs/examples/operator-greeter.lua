@@ -16,6 +16,7 @@ local LOG = "/home/visitors.log"
 
 local redstone = assert(io.open("/dev/redstone0"))
 local card = assert(sys.open("/dev/operator0"))
+assert(sys.ioctl(sys.fileno(redstone), "listen", "events")) -- (what the world changes; not the results of sets, which it doesn't read)
 local watch = {[sys.fileno(redstone)] = {PRI = true}}
 
 -- Whether the plate is pressed now: the file read again from its start.

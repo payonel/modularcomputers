@@ -32,27 +32,50 @@ its [position](#where-it-is-its-position).
 ## One command at a time
 
 The device does one thing at a time, as a real robot's controller runs one motion: its methods are
-**commands**, and a command given while another runs waits for it. In mcos only the thread that gave
+**commands**, and a command given while an action runs waits for it. In mcos only the thread that gave
 it waits (a blocking write's way); the program's other threads and processes go on. So a program
 gives its moves in order and they happen in order, and more work at once means
 [threads](/mcos/threads/): one walks the robot while another watches a sensor.
 
-A command answers as soon as it has started: `true` (a read answers what it read). One that runs
-over time (a walk, a flight, a turn, a landing, a block breaking) ends in an event named after it,
-`{event = "walk", ok = true}`, or `ok = false` and why
-(`{event = "walk", ok = false, why = "blocked", name = "minecraft:stone", face = "front"}`).
-[`devices.sync`](/mcos/devices-library/) waits until nothing is pending (before a field picks it up,
-say), and its events say how each went. A failure ends that command only: the next one runs as any
-would.
+A command that runs over time is an **action** (a walk, a flight, a turn, a landing, a swing). It
+answers as soon as it has started, with its number, and ends in a **result** named after it, with that
+number: `{event = "walk", action = 42, ok = true}`, or `ok = false` and why
+(`{event = "walk", action = 42, ok = false, why = "blocked", name = "minecraft:stone", face = "front", call}`).
+Any other command answers at once with what it read or did, and has no result.
+[`devices.sync`](/mcos/devices-library/) waits until the robot is idle (before a field picks it up,
+say), and its results say how each action went. A failure ends that action only: the next one runs as
+any would.
 
-Four methods never wait: `get` (what it's doing now, and where it really is), `pull` (its events),
-`stop` (it stops at once), and `sync` (whether its queue is empty: mcos's sync waits on it). Under the board's own calls, a command while another runs is refused at once
-with `busy`, doing nothing (mcos turns that into the wait). A command given while as many of its ends
-wait unread as its [ring depth](/concepts/interrupts/#no-end-is-ever-lost) is refused too,
-`{why = "limit", of = "events", max}`, until its program reads some with `pull`: in mcos,
-`nil`, `"limit"`, `EAGAIN` and the failure. A [crafting
+Three methods never wait: `get` (what it's doing now, and where it really is), `stop` (it stops at
+once), and `sync` (whether it's idle: mcos's sync waits on it). Under the board's own calls, a command
+given while an action runs is refused at once, `{why = "busy", id, queue = "actions"}`, doing nothing
+(mcos turns that into the wait). An action given while its results' queue is full is refused too,
+`{why = "limit", of = "actions", max}`, until some are read (mcos waits then too). A [crafting
 card](/devices/crafting-card/)'s commands wait for the robot's moves too, but its craft is the
 card's own: the robot is free while it crafts.
+
+## Its queues
+
+What the robot gives a program waits in two [queues](/concepts/queues/):
+
+| Queue | Lossless | Holds |
+|---|---|---|
+| `actions` | yes | results: how each action went, and why not |
+| `events` | no | notices: what happened to the robot that no program asked for |
+
+So a storm of shoves never costs the result of a walk, and a program that only wants to know how its
+walk went reads only `actions`:
+
+```lua
+local sys = require("sys")
+local robot = assert(sys.open("/dev/robotics0"))
+local action = assert(sys.ioctl(robot, "walk", 3))
+local done = sys.ioctl(robot, "read", "actions")  -- waits for it, whatever shoves the robot meanwhile
+print(done.action == action, done.ok)
+```
+
+A program that reads the file gets every result, whoever gave the action, and must read them:
+[Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).
 
 ## Where each command goes from
 
@@ -64,10 +87,9 @@ given: from a block's middle, `walk(4.4)` fails with
 `{why = "bad_argument", argument = 1, value = 4.4, expected = "squared"}`. A face it doesn't know is refused
 the same way, with `expected = "face"`.
 
-What happens to it that no program asked for comes as one kind of event, a **notice**
+What happens to it that no program asked for comes in its other queue, `events`, each a **notice**
 (`{event = "notice", why = ...}`: a shove, a fall, a field's hold, or a pathfinding walk's way
-blocked by something it didn't expect), so a program tells at once what it asked for (a command's
-end, named after its method) from what came to it.
+blocked by something it didn't expect).
 
 If something knocks it away from where its last command left it (a shove in the air, or a piston
 on its legs), it **drifts**: it says so (`{event = "notice", why = "shove", drift}`, how far), once
@@ -81,7 +103,7 @@ its target, measured from that point, and so does a landing.
 The commands that act where it is are **positional**, always: a turn, a swing, a scan and its
 hand's actions act where its last command left it, never where a shove or a fall put it, and never
 take it back there. Off that spot, a scan or a hand's action fails at once, `drifted`, doing
-nothing; a turn or a swing starts, and its event ends at once, `drifted`, with its `drift`. On its
+nothing; a turn or a swing starts, and ends at once, its result `drifted`, with its `drift`. On its
 spot means in the same block as it (its middle's: half a block either way, up and down too),
 facing the same right angle: a shove that keeps it there changes nothing a positional command does.
 `position` gives where its last command left it; `get` gives where it really is, and its drift.
@@ -95,11 +117,11 @@ busy (`falling`), its commands waiting, but for its flights: a tier 2 catches it
 thrusters, its legs dropped to fall on without it, `fly()` taking it back to where its last command
 left it. To catch it where it is, `stop()`, then `fly()`: the stop takes where it is as that point
 (it goes on falling), and the flight holds it there. A caught fall has no landing to say: its
-flight's end says it. Landed, its `drift` is the drop (`{forward = 0, right = 0, up = -5}`, five
+flight's result says it. Landed, its `drift` is the drop (`{forward = 0, right = 0, up = -5}`, five
 down). A fall moves where its last command left it nowhere: to go on from where it landed, a robot
 digging down calls `stop()` there.
 
-`stop` stops it at once, where it is: no centering, no squaring up. The command running ends
+`stop` stops it at once, where it is: no centering, no squaring up. The action running ends
 `stopped`, and every thread waiting to give it a command is told so (`ECANCELED`): a stop stops
 what a program's threads were feeding it. Where it is becomes where its last command left it, a
 command running or not: the only thing that moves that point but a command. Its next command goes on from exactly where it stopped,
@@ -108,20 +130,20 @@ that is depends on when the stop came, so a move from there must still end squar
 forward 0.6, `walk(4.4)` reaches 5, and `walk(4)` is refused. `walkTo` and `flyTo` go to an exact
 place from its origin whatever the stop did.
 
-A command under way when its world is saved goes on after the load: given again as it was, from
+An action under way when its world is saved goes on after the load: given again as it was, from
 where its last command left it, it ends where it would have (a break going on from as far as it
-had got). Only one that can't go on (its legs gone meanwhile, say) ends
-`{event = <method>, ok = false, why = "interrupted", call}`.
+had got), its number the one its call answered. Only one that can't go on (its legs gone meanwhile,
+say) ends `{event = <method>, ok = false, why = "interrupted", call}`.
 
 ## Held in a field
 
 Held in an [energy field](/devices/energy-field-card/), any field, its own too, a robot is in
 stasis, as any creature is: its robotics freezes. What it was doing pauses (a block it was breaking
-too: no tools in a field, and the break goes on, from as far as it got, once it's let go), a new command
-that runs over time (a walk, a flight, a turn, a landing) is taken and waits in stasis, nothing
+too: no tools in a field, and the break goes on, from as far as it got, once it's let go), a new
+action (a walk, a flight, a turn, a landing) is taken and waits in stasis, nothing
 said, then goes once the field lets it go and it's down; one that answers at once (a scan, its
-hand's actions, a swing) fails `held` (with the robot's id: its notice as it's let go ends the
-wait); and `stop` still works, ending a command waiting. It says so, one notice each time:
+hand's work, a swing) fails `held` (`{why = "held", id, queue = "events"}`: the robot's notice as
+it's let go ends the wait); and `stop` still works, ending an action waiting. It says so, one notice each time:
 `{event = "notice", why = "held", id}`, `id` the field's own as it takes hold, and `""` once it's
 let go and down: nothing holds it. Only its
 robotics is held: the robot's body can't act, but its other devices go on (its computer runs, its
@@ -145,7 +167,7 @@ own robot releases it before it calls `scan` or works its hand: called first, th
 line: `position forward right up heading`, where its last command left it, `planned forward right up
 heading`, and when it's away from there, `drift forward right up`. A line written is a method's call: its name, then its arguments, the
 same names as its methods and ioctls (`walkTo 3 0 5` is `walkTo(3, 0, 5)`; `true` and `false` as
-Lua writes them). A line given while a command runs waits for it, the writing thread only; a `stop`
+Lua writes them). A line given while an action runs waits for it, the writing thread only; a `stop`
 never waits:
 
 | Line | Does |
@@ -166,10 +188,10 @@ never waits:
 | `setPosition [forward [right [up [heading]]]]` | Says where it is, its origin moved to make it so (none: its origin here) |
 | `setPathfinding true`, `setPathfinding false` | Whether its moves find their way round things |
 
-A line that isn't one fails the write with `EINVAL`. How an action went comes as an event: the
-file is ready for `sys.poll`'s `PRI` while one waits, and the `pull` ioctl takes it. Each file open
-on the device gets every event (a script and a `cat` each see them all). The file's ioctls are the
-device's methods, by name, in any open mode: `sys.ioctl(fd, "walk", 3)`.
+A line that isn't one fails the write with `EINVAL`. How an action went is its result: the `read`
+ioctl gives it, `sys.ioctl(fd, "read", "actions")`, and `sys.poll`'s `PRI` says there's something to
+read. Each file open to read gets everything from then on (a script and a `cat` each see it all). The
+file's ioctls are the device's methods, by name, in any open mode: `sys.ioctl(fd, "walk", 3)`.
 
 ```sh
 echo "walk 3" > /dev/robotics0
@@ -191,8 +213,8 @@ player's swing: full strength once the weapon has recovered.
 
 What a broken block drops is caught: into the robot's storage (a [crafting card](/devices/crafting-card/)'s)
 first, else its off hand catches it, in the background (when it's empty, or holds the same). What it
-can't catch stays in the world, and the swing's event says so (its `result`: `kept`, `dropped`), so
-a program knows from the one event. Anything the hand is given besides (a filled bucket from a stack
+can't catch stays in the world, and the swing's result says so (`kept`, `dropped`), so
+a program knows from the one item. Anything the hand is given besides (a filled bucket from a stack
 of empty ones) is caught the same way. `swap` puts what the off hand caught in its hand, to store or
 use.
 
@@ -202,37 +224,37 @@ legs it presses pressure plates and trips tripwires, as anything walking does.
 
 ## Methods
 
-### walk(forward[, right[, up]]) → true
+### walk(forward[, right[, up]]) → action
 
 Walks `forward` the way it faces, `right` to its right (negative: its left), its elevation changing
 by `up` whole blocks, from where its last command left it, facing as it was. It must end squared,
 on a block's middle: from one, whole numbers do; after a stop between blocks, the rest of the way
 does. How it gets there is below ([Walking](#walking)). With no arguments it walks back to where
-its last command left it. A command; its event, `walk`: `ok`, or not and why, on the middle of the
+its last command left it. Its result, `walk`: `ok`, or not and why, on the middle of the
 last block it reached. It goes as far as it's told: nothing in the robot limits a walk's length. It fails with `bad_argument` (`expected =
 "squared"`: it wouldn't end squared), or with a fault, `part = "legs"` missing (on its thrusters).
 
-### walkTo(forward[, right[, up]]) → true
+### walkTo(forward[, right[, up]]) → action
 
 Walks, as `walk` does, to the block that many whole blocks from its origin, in the origin's
-frame: the numbers `position` gives. `walkTo(0, 0, 0)` goes home. Its event: `walkTo`. Fails with
+frame: the numbers `position` gives. `walkTo(0, 0, 0)` goes home. Its result: `walkTo`. Fails with
 `bad_argument` (`expected = "integer"`) for a number that isn't whole (`walkTo(2.5)`).
 
-### turn(way) → true
+### turn(way) → action
 
 Turns a right angle in place: `"left"` or `"right"`, or two, `"around"`, from the heading its last
 command left it; or to face the world's way, `"north"`, `"south"`, `"east"` or `"west"` (facing it
-already, it doesn't turn, and its event comes all the same). How fast it turns is a server setting
+already, it doesn't turn, and its result comes all the same). How fast it turns is a server setting
 (see [Settings](/settings/#robot)).
-Its event: `turn`. It fails with `bad_argument` (`expected = "way"`) for anything else: its heading is always a right
+Its result: `turn`. It fails with `bad_argument` (`expected = "way"`) for anything else: its heading is always a right
 angle from its origin's.
 
 ### stop() → {forward, right, up, heading}
 
 Stops what it's doing at once, where it is, with no centering (flying, it hovers there; a block it
-was breaking is left as it is): the command running ends, `stopped` (see [Stopped](#stopped)), and
+was breaking is left as it is): the action running ends, `stopped` (see [Stopped](#stopped)), and
 in mcos so does every thread's wait to give it a command (`ECANCELED`). With nothing running, no
-event. A fall isn't something it's doing, so `stop()` lets a fall go on. Where it is becomes where
+result. A fall isn't something it's doing, so `stop()` lets a fall go on. Where it is becomes where
 its last command left it, either way: its next command goes on from exactly there (its heading the
 nearest right angle), no squaring first; falling, a `fly()` then catches it there. Never waits.
 Answers where it really stopped, from its origin.
@@ -240,7 +262,7 @@ Answers where it really stopped, from its origin.
 ### position() → {forward, right, up, heading}
 
 Where its last command left it, from its origin, in the origin's frame: blocks forward, to the
-right and up, and its heading in degrees to the origin's right (0, 90, 180 or 270). A command: it waits behind the one
+right and up, and its heading in degrees to the origin's right (0, 90, 180 or 270). It takes its turn, behind the action
 running, so it gives where that one left it. Where it really is, a shove included, is `get`'s. See
 [where it is](#where-it-is-its-position).
 
@@ -306,23 +328,23 @@ bucket into water). Answers `"placed"` or `"used"`, or `"nothing"` when the game
 stone, as a player's click does nothing); fails with
 `{why = "not_found", kind = "block", value = the face}` (nothing there, or nothing to place against).
 
-### swing(face) → true, or nil and why
+### swing(face) → action, or nil and why
 
 Swings what it holds at a face, as a player's left click (in the air, as a player off the ground):
-a command, `true` at once, and every swing ends in its event, whatever it met. A creature there is
-hit, and its event ends at once; air (or a fluid) there, there's nothing to hit, and its event ends
-at once too. Else the block there breaks, a command running till it's broken. It breaks a place, as a player's swing does: another block pushed into it, the break goes
+an action, and every swing ends in its result, whatever it met. A creature there is
+hit, and it ends at once; air (or a fluid) there, there's nothing to hit, and it ends
+at once too. Else the block there breaks, the action running till it's broken. It breaks a place, as a player's swing does: another block pushed into it, the break goes
 on into that block at its own pace; another item put in its hand, the break starts again with it;
-held in a field, it pauses, and goes on once let go. Its event, `swing`: `ok`, and its `result`,
+held in a field, it pauses, and goes on once let go. Its result, `swing`: `ok`, and its `result`,
 `{kind, name, id, kept, dropped}`: what it met, as a scan names a thing (`kind` `entity`, `block`,
 `fluid` or `air`), and of what a broken block dropped, how many it `kept` (caught: its storage
 first, else its off hand) and how many it `dropped` into the world (both 0 for a creature or air):
 
 <!-- lua-fragment -->
 ```lua
-{event = "swing", ok = true, result = {kind = "block", name = "minecraft:oak_log", id = "", kept = 1, dropped = 0}}
-{event = "swing", ok = true, result = {kind = "entity", name = "minecraft:zombie", id = "5c1e…", kept = 0, dropped = 0}}
-{event = "swing", ok = true, result = {kind = "air", name = "minecraft:air", id = "", kept = 0, dropped = 0}}
+{event = "swing", action = 7, ok = true, result = {kind = "block", name = "minecraft:oak_log", id = "", kept = 1, dropped = 0}}
+{event = "swing", action = 7, ok = true, result = {kind = "entity", name = "minecraft:zombie", id = "5c1e…", kept = 0, dropped = 0}}
+{event = "swing", action = 7, ok = true, result = {kind = "air", name = "minecraft:air", id = "", kept = 0, dropped = 0}}
 ```
 
 Or not and why: `lost` (air there now: what it
@@ -330,7 +352,7 @@ was breaking gone, `{why = "lost", name, id = "", at}`, its name, no id as a blo
 where it was, `{forward, right, up}` from where its last command left it), or `unbreakable` (the
 game won't let it be broken: bedrock, or a place protected from breaking, as a player's break
 there finishes its cracks and the block stays; the same fields, `{why = "unbreakable", name, id =
-"", at}`), or `drifted`, `stopped`, `interrupted` or a `fault` (see [Events](#events)); each with its
+"", at}`), or `drifted`, `stopped`, `interrupted` or a `fault` (see [Results](#results)); each with its
 `call`, its `progress` the break so far, 0 to 1.
 
 ### contents([face]) → list, or nil and why
@@ -355,7 +377,7 @@ Takes items from the container at a face (in front, when none is given) into its
 same as it holds, when it holds something); all its hand can hold, or `count`. How many came: 0
 when there were none it could take. It fails with `not_found`: `kind = "container"` (the face), or `"slot"` (the slot).
 
-### fly(forward[, right[, up]]) → true
+### fly(forward[, right[, up]]) → action
 
 A tier 2 golem's: its thrusters' calls (`fly`, `flyTo`, `land`) fail on a tier 1 with
 a fault, `part = "thrusters"` missing (it walks; its own [energy field](/devices/energy-field-card/) can still carry it).
@@ -368,7 +390,7 @@ their sockets. With no arguments, on its legs, it takes off where it stands and 
 the air, it flies back to where its last command left it. On its thrusters it walks nowhere (a walk fails, a fault, `part = "legs"`), presses no pressure plates, and can be shoved (a `shove` notice; it stays where it was put); everything else it does as
 on its legs, as a player off the ground does it (its tools, a block breaking more slowly), and its
 other cards work. It pushes nothing out of its way (only a walk does): a creature, a player, a
-boat, anything there stops it, as a block does ([things in its way](#things-in-its-way)). Its event, `fly`: `ok` (then it holds
+boat, anything there stops it, as a block does ([things in its way](#things-in-its-way)). Its result, `fly`: `ok` (then it holds
 there), or not and why (`blocked`, a block over it: `name = "minecraft:stone", face = "up"`; a
 pig in front: `name = "minecraft:pig", face = "front"`). Its thrusters cost power each
 tick they fire (a server setting: see [Settings](/settings/#power-cost)). It flies as far as it's told. Fails with `bad_argument` (`expected = "squared"`).
@@ -376,12 +398,12 @@ tick they fire (a server setting: see [Settings](/settings/#power-cost)). It fli
 If its program ends while its thrusters hold it up, or its power runs out, it falls and powers off:
 its torso lies on the ground, off, to be picked up as a Tier 2 Bot Golem Torso.
 
-### flyTo(forward[, right[, up]]) → true
+### flyTo(forward[, right[, up]]) → action
 
 Flies, as `fly` does, to the point that many whole blocks from its origin, in the origin's frame.
-Its event: `flyTo`. Fails with `bad_argument` (`expected = "integer"`).
+Its result: `flyTo`. Fails with `bad_argument` (`expected = "integer"`).
 
-### land([force]) → true
+### land([force]) → action
 
 Comes down onto its legs, standing below where its last command left it however far down (within
 three blocks to its side), and onto them: a move, so from that spot, getting there from wherever
@@ -390,11 +412,11 @@ stops it, `blocked`, `face = "down"`, by the thing's type, and it hovers on: on 
 can't push. With
 `force` (`land(true)`) and no legs there, it comes straight down onto the ground beneath it without
 them, and stays running, its thrusters off. That's what a crash does, but safely and still on.
-Legless, it walks nowhere; it flies again to fetch its legs and lands onto them. Its event, `land`:
+Legless, it walks nowhere; it flies again to fetch its legs and lands onto them. Its result, `land`:
 `ok`, or not and why (`blocked`: with no legs below, or its legs gone as it came down, `face = "down"` and `name` what it found below instead of its legs; or coming down into fire or a fluid other than water, that block; it hovers there). With
 `force` it comes down onto whatever ground is beneath it, however far; with nothing under it down
-to the world's bottom (the End's void, a hole through the world), its event says so at once, blocked by the air below
-(`name = "minecraft:air", face = "down"`), and it goes on hovering. On its legs already, it's landed: `true`, its event `ok` at once. A right click pops legs up
+to the world's bottom (the End's void, a hole through the world), its result says so at once, blocked by the air below
+(`name = "minecraft:air", face = "down"`), and it goes on hovering. On its legs already, it's landed: its result `ok` at once. A right click pops legs up
 into an inventory, its own `use` too.
 
 ### get() → {state, legs, pathfinding, position, planned, drift}
@@ -403,18 +425,14 @@ Live, never waiting: what it's doing now (`idle`, `walking`, `turning`, `breakin
 `hovering`, `landing`, `falling` or `held`), whether it stands on its legs, whether it
 finds its way round things, where it really is and where its last command left it (`planned`; each
 as `position` gives it), and how far it's away from there (`{forward, right, up}`; all 0 when it's
-there, and while a command of its own runs: it's on its way). It answers while a field
+there, and while an action of its own runs: it's on its way). It answers while a field
 holds it too: a program can follow the carry.
 
 ### sync() → boolean
 
-Whether its queue is empty: `true` when no command of its own is under way, else `false`, its
-interrupt saying when. It never waits; in mcos its ioctl (and `devices.sync`) waits until the queue
-is empty, and answers `true`. How its commands went is in its events.
-
-### pull() → event or nil
-
-Its oldest event, or nil.
+Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
+mcos its ioctl (and `devices.sync`) waits until the robot is idle, and answers `true`. How its actions
+went is in its results.
 
 ## Where it is: its position
 
@@ -541,7 +559,10 @@ under water as on land. Every other fluid, lava or another mod's, stops its move
 walk, a flight or a landing into one ends blocked by it (`name = "minecraft:lava"`), and no way
 pathfinding finds goes through one. Nothing harms it, so lava it falls into doesn't burn it.
 
-## Events
+## Results
+
+Each is in the `actions` queue, with its own number, `seq`, and its action's, `action` (the examples
+here leave them out).
 
 ### Blocked
 
@@ -552,7 +573,7 @@ three fields beside it, the same for every one:
 |---|---|
 | `name` | the block in its way, its name (its registry id: `minecraft:stone`, `minecraft:fire`), or the thing that stopped it, its type's (`minecraft:armor_stand`; on its thrusters, any thing: `minecraft:pig`); `""` when no one block can be named (never `nil`) |
 | `face` | the face of the robot that met it, its own: `front`, `back`, `left`, `right`, `up` or `down`. It's the side that was hit, not the way the move was mostly going: a flight sliding along a wall on its right met it on its `right` |
-| `call` | the command cut short: see below |
+| `call` | the action cut short: see below |
 
 ```lua
 local event = {event = "walk", ok = false, why = "blocked", name = "minecraft:stone", face = "front",
@@ -561,8 +582,8 @@ local event = {event = "walk", ok = false, why = "blocked", name = "minecraft:st
 
 ### Stopped
 
-A command a `stop()` cut short ends `{event = <method>, ok = false, why = "stopped", call}`, and
-nothing else: always a command's end, never a notice.
+An action a `stop()` cut short ends `{event = <method>, ok = false, why = "stopped", call}`, and
+nothing else: always a result, never a notice.
 
 ### Fault
 
@@ -570,7 +591,7 @@ A command it can't do for want of a part of itself is refused `false, {why = "fa
 "missing", part, message}`: `part` is `"legs"` (a walk on its thrusters), `"thrusters"` (a tier 1's
 flight), `"body"` (a robotics device with no robot body to move) or `"position"` (a body that keeps
 no position, for `walkTo`, `flyTo`, `position` and `setPosition`), and `message` says so in words (`"legs required"`: for a person to read, never to parse).
-One given while a field held it, and refused once it's let go, ends in the same shape instead:
+An action given while a field held it, and refused once it's let go, ends in the same shape instead:
 `{event = <method>, ok = false, why = "fault", condition = "missing", part = "legs", message, call}`.
 
 ### Drifted
@@ -581,12 +602,12 @@ how far it is off where its last command left it, in its origin's frame.
 
 ### Call
 
-Every end that isn't `ok` (blocked, stopped, drifted, lost, unbreakable, interrupted, or a fault)
-says the command it cut short: `call = {args, progress}`.
-`args` are the command's arguments as the program gave them (`walk(20)` is `{20}`); `progress` is
+Every result that isn't `ok` (blocked, stopped, drifted, lost, unbreakable, interrupted, or a fault)
+says the action it cut short: `call = {args, progress}`.
+`args` are the action's arguments as the program gave them (`walk(20)` is `{20}`); `progress` is
 how far it got, in their terms:
 
-| Command | `progress` |
+| Action | `progress` |
 |---|---|
 | `walk`, `fly` | `{forward, right, up}` done, from where its last command left it, in its own frame as it began |
 | `walkTo`, `flyTo` | where it got to, `{forward, right, up}` from its origin |
@@ -597,28 +618,30 @@ how far it got, in their terms:
 A walk's `args` less its `progress` is the rest of the way: `walk` given that goes on to where it
 was going.
 
-### Every event
+### Every result
 
 | `event` | Other fields | When |
 |---|---|---|
-| `walk`, `walkTo`, `fly`, `flyTo`, `turn`, `land`, `swing` | `ok`, `why` (`blocked`: and `name`, `face`; `lost` and `unbreakable`: and `name`, `id`, `at`; `drifted`: and `drift`; `fault`: and `condition`, `part`, `message`; `stopped`; `interrupted`; every one with its `call`), `result` | that command ended: `ok`, or not and why (`stopped` when a `stop` cut it short; `interrupted` when a world's save cut it short and it couldn't go on after the load); a swing's `result` is `{kind, name, id, kept, dropped}` |
-| `notice` | `why`, and its fields | something happened to it that no program asked for (below) |
+| `walk`, `walkTo`, `fly`, `flyTo`, `turn`, `land`, `swing` | `ok`, `why` (`blocked`: and `name`, `face`; `lost` and `unbreakable`: and `name`, `id`, `at`; `drifted`: and `drift`; `fault`: and `condition`, `part`, `message`; `stopped`; `interrupted`; every one with its `call`), `result` | that action ended: `ok`, or not and why (`stopped` when a `stop` cut it short; `interrupted` when a world's save cut it short and it couldn't go on after the load); a swing's `result` is `{kind, name, id, kept, dropped}` |
+
+## Notices
+
+What no program asked for, each `{event = "notice", why = ...}` in the `events` queue:
 
 | Notice | Other fields | When |
 |---|---|---|
 | `why = "shove"` | `drift` (`{forward, right, up}`) | something knocked it away from where its last command left it, once the shove's over: it stays where it was put |
-| `why = "fall"` | `drift`, `below` (a block's id) | a fall it didn't ask for, on its legs, as it begins and as it lands (a caught fall: its flight's end says it); its `drift` then, and the block under it then, as it is |
+| `why = "fall"` | `drift`, `below` (a block's id) | a fall it didn't ask for, on its legs, as it begins and as it lands (a caught fall: its flight's result says it); its `drift` then, and the block under it then, as it is |
 | `why = "held"` | `id` | a field took hold of it (`id`: that field's own; its robotics paused), and again once let go and down (`id = ""`: its robotics back, its origin carried) |
 | `why = "blocked"` | `name`, `face`, `position` | a pathfinding walk, going the way it found, met something that way didn't expect (`name` the block, `""` when no one block can be named; `face` its own that met it; `position` where it stood, as `position` gives one): it looks again for a way back onto its line, and goes on or ends blocked |
 
-Its interrupt is raised when an event comes, and stays raised while one waits. With no program
-running on its board it takes no data: its events go, and it stops. At most its [ring
-depth](/concepts/interrupts/) of notices wait: when more come the oldest goes, and the next event
-carries `lost`, how many went. A command's end is never dropped.
+`events` is lossy: when it's full the oldest goes, and the next one read says how many did, `lost`.
+`actions` never drops one. With no program running on its board it takes no data: what waits in its
+queues goes, and it stops.
 
 ## Examples
 
-Walk to a point and say how it went, through the device's file (a write is the action):
+Walk to a point and say how it went, through the device's file (the line written is the action):
 
 ```lua
 {% include robotics-goto.lua %}

@@ -15,16 +15,13 @@ public interface Program {
 	 */
 	void run(Board board);
 
-	/** The interrupt source a parked program waits on: none raises it. */
-	String PARK = "park";
-
 	/**
 	 * Parks a program: it waits forever, the machine on and its screens as they are (a program's
 	 * end that leaves the machine to look at: a test's; leaving the EEPROM would abort it).
 	 */
 	static void park(Board board) {
 		while (true) {
-			board.waitForInterrupt(Double.MAX_VALUE, PARK);
+			board.waitForInterrupt(Double.MAX_VALUE); // (on nothing: a sleep with no end)
 		}
 	}
 }

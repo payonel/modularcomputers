@@ -10,13 +10,13 @@ a driver talks to the hardware, the kernel gives programs files, and a library m
 easy. Which you use depends on where your code runs and how much you want done for you.
 
 ```
-  Layer 3   the devices library    robot.walk(3)   devices.event(robot)
+  Layer 3   the devices library    robot.walk(3)   robot.read("actions")
               │  (a program's help, in user space)
   Layer 2   mcos's sys             sys.open("/dev/robotics0")   sys.poll   sys.ioctl
               │  (the kernel's files: it owns the devices)
-  Layer 1   the board              board.list   board.waitForInterrupt   board.invoke
+  Layer 1   the board              board.list   board.invoke   board.waitForInterrupt   board.read
               │  (no OS: the motherboard itself)
-            the device             its methods, its events, its interrupt line
+            the device             its methods, its queues, their interrupts
 ```
 
 
@@ -25,8 +25,9 @@ easy. Which you use depends on where your code runs and how much you want done f
 | Where it runs | Code with no OS under it: the EEPROM, [your own OS](/os/), mcos's kernel | Any mcos program | Any mcos program |
 | A device is | An address (`exp:0`, `id:...`) | A file (`/dev/redstone0`) | A table of its methods |
 | Calling a method | `board.invoke(address, "set", ...)` | `sys.ioctl(fd, "set", ...)` | `card.set(...)` |
-| Waiting for news | `board.waitForInterrupt(seconds, address)` | `sys.poll({[fd] = {PRI = true}}, seconds)` | `devices.event(card, seconds)` |
-| Taking an event | `board.invoke(address, "pull")` | `sys.ioctl(fd, "pull")` | (`devices.event` takes it) |
+| Reading a [queue](/concepts/queues/) | `board.read(address, "events")`: `nil` when it's empty | `sys.ioctl(fd, "read", "events")`: waits | `card.read("events")`: waits |
+| Waiting, up to a time | `board.waitForInterrupt(seconds, address)` | `sys.poll({[fd] = {PRI = true}}, seconds)` | `devices.event(card, seconds)` (it reads the item too) |
+| Which queues it has | `board.queues(address)` | `/sys/class/redstone/redstone0/queues` | the same |
 | Finding a device | `board.list()` | `/dev`, `/sys/class` | `devices.list`, `devices.wait` |
 | Who owns it | You: nothing else runs | The kernel, for all programs | The kernel (the library is only a program's help) |
 
@@ -36,18 +37,19 @@ every program complete.
 ## Three rules, at every layer
 
 - **A device's methods never wait at the board.** A call answers at once with what the device has
-  now: a redstone card's `pull` with no change gives `nil`, a robot's `walk` answers `true` as it
-  starts, and a [buffered device](/concepts/interrupts/#one-command-at-a-time) given a command
-  while it runs one answers `false, {why = "busy", id}` (the device to wait on). Every failure is
-  such a table at the board, its why and its own fields, always the same for that why. Under mcos (layers 2 and 3) that command waits
-  instead, its thread only, until the device can take it. See
+  now: a robot's `walk` answers its number as it starts, and a device running
+  [one action](/concepts/interrupts/#one-action-at-a-time) answers the next `false, {why = "busy", id,
+  queue}` (what to wait for). Every failure is such a table at the board, its why and its own fields,
+  always the same for that why. Under mcos (layers 2 and 3) that action waits instead, its thread only,
+  until the device can take it. See
   [Interrupts](/concepts/interrupts/#device-calls-never-wait).
-- **News is an event, and an interrupt says it's there.** A device keeps its events until they're
-  taken, and its interrupt stays up while one waits (it's level-triggered), so a program never misses
-  one by being busy: it waits, then takes them all.
-- **Events are the device's own tables**, the same at every layer: `{event = "walk", ok = true}`,
-  `{event = "walk", ok = false, why = "blocked", name = "minecraft:air", face = "front"}`, `{event = "change", face = "west", level = 15, powered = 0}`.
-  Each device's page lists its events.
+- **What a device gives waits in its [queues](/concepts/queues/)**, and an interrupt says it's there.
+  A lossless queue (a robot's results) refuses more when it's full; a lossy one (what a sensor saw)
+  drops its oldest and says so. A queue is ready while something in it is unread, so a program never
+  misses anything by being busy: it waits, then reads it all.
+- **The items are the device's own tables**, the same at every layer: `{seq = 44, event = "walk", action
+  = 42, ok = true}`, `{seq = 51, event = "change", face = "west", level = 15, powered = 0}`. Each
+  device's page lists its queues and what's in them.
 
 ## Layer 1: the board
 
@@ -55,14 +57,15 @@ The board's API is the motherboard itself: a global table, `board`, that code wi
 system under it calls. The [EEPROM](/devices/eeprom/)'s bootloader uses it, mcos's kernel uses it, and
 [your own OS](/os/) does. Its calls are listed in [Devices](/devices/#from-the-eeprom-the-board-api).
 
-At this layer your code is the only code: it finds a device in `board.list()`, sleeps on its interrupt
-with `board.waitForInterrupt`, and calls its methods with `board.invoke`, which answers `true` and the
-method's results, or `false` and its failure (`{why, ...}`). Nothing is shared, nothing is buffered, nothing is in the way:
+At this layer your code is the only code: it finds a device in `board.list()`, sleeps with
+`board.waitForInterrupt` until one of its queues has something, reads it with `board.read`, and calls its
+methods with `board.invoke`, which answers `true` and the method's results, or `false` and its failure
+(`{why, ...}`). Nothing is shared, nothing is buffered, nothing is in the way:
 it's as close to the hardware as a program gets, and it's what every layer above is made of.
 
 ```lua
-board.waitForInterrupt(nil, card)          -- sleep until the card has news
-local ok, change = board.invoke(card, "pull")   -- take it (nil: nothing left)
+board.waitForInterrupt(nil, {card, "events"})    -- sleep until a face changes
+local ok, change = board.read(card, "events")   -- take it (nil: nothing left)
 ```
 
 ## Layer 2: mcos's `sys`
@@ -75,8 +78,11 @@ decides who waits for what. A program uses a device's file as any file:
 - **Its ioctls are the device's methods**, by name: `sys.ioctl(fd, "walk", 3)`, answering as the method
   does (nil, its why, its errno and the failure's table when it fails). A command to a busy device blocks the calling thread until the
   device can take it.
-- **`sys.poll({[fd] = {PRI = true}}, seconds)`** sleeps until the device has news: `PRI` is its
-  interrupt, as the kernel sees it. Then `sys.ioctl(fd, "pull")` takes an event.
+- **`sys.ioctl(fd, "read", "actions")`** waits for the next item of a queue; with no queue named, of
+  any. `sys.ioctl(fd, "listen", "events")` says which the file is given: a file open to read is given
+  them all, and [must read what it's given](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).
+- **`sys.poll({[fd] = {PRI = true}}, seconds)`** sleeps until the file has something to read, with a
+  time limit, or beside other files.
 - **Its text is the device too**, for the shell: `cat /dev/redstone0` reads a line a face, and
   `echo "set east 15" > /dev/redstone0` sets one. A line written is a method's call, by the
   method's own name, then its arguments, as its ioctl is (`set east 15` is
@@ -85,8 +91,8 @@ decides who waits for what. A program uses a device's file as any file:
 
 ```lua
 local fd = sys.open("/dev/redstone0")
-sys.poll({[fd] = {PRI = true}})             -- sleep until the card has news
-local change = sys.ioctl(fd, "pull")        -- take it (nil: nothing left)
+sys.ioctl(fd, "listen", "events")
+local change = sys.ioctl(fd, "read")        -- the next face to change, waiting for it
 ```
 
 See [The sys library](/mcos/sys-api/) for every call.
@@ -97,17 +103,18 @@ The [devices library](/mcos/devices-library/) is a program's help with layer 2, 
 libudev is on Linux: it makes nothing new possible, only shorter to write and easier to learn.
 
 - **`devices.open("robotics0")`** gives the device as a table of its methods: `robot.walk(3)` is the
-  file's ioctl; `pairs(robot)` lists them, and `tostring(robot.walk)` is what the method does.
-- **`devices.event(robot[, seconds])`** waits for the device's next event and takes it: the poll and
-  the pull, the loop every program writes, once. **`devices.sync(robot)`** waits until nothing it was
-  given is pending (its `sync`, as the kernel waits on it); how each command went is its end, among
-  its events.
+  file's ioctl, and so are `robot.read("actions")` and `robot.listen("events")`; `pairs(robot)` lists
+  them, and `tostring(robot.walk)` is what the method does.
+- **`devices.event(robot[, seconds])`** is its next item, waited for up to a time: the poll and the read
+  in one. **`devices.sync(robot)`** waits until the robot is idle (its `sync`, as the kernel waits on
+  it); how each action went is its result, in `actions`.
 - **`devices.wait("charger")`** waits for a device to come onto the bus (inotify on `/dev`), and
   **`devices.list`** and **`devices.info`** say what's there.
 
 ```lua
 local card = devices.open("redstone0")
-local change = devices.event(card)          -- the next change, waited for
+card.listen("events")
+local change = card.read()                  -- the next change, waited for
 card.set({east = {powered = 15}})
 ```
 

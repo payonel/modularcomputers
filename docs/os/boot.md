@@ -114,8 +114,8 @@ OS clear the order (the next pages' shell can: `call eeprom setBootOrder {}`), o
   [terminal](/devices/terminal/) on the bus at once, so whatever you write shows on all your
   screens. Terminals are VT100s: `\r` goes back to the start of the row and `\n` moves down one,
   so a new line is `\r\n`.
-- **`board.waitForInterrupt(SECONDS, "nothing")`** waits until a device named `nothing` has news, or
-  five seconds pass. No device has that name, so it's a sleep. While it waits, the computer uses
+- **`board.waitForInterrupt(SECONDS)`** waits for the devices named after the time, or until the time is
+  up. None are named, so it's a sleep. While it waits, the computer uses
   the CPU's waiting power, not its running power.
 - **`board.poweroff()`** turns the computer off, as its power button does.
 

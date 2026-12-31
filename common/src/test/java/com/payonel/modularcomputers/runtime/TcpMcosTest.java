@@ -83,7 +83,7 @@ class TcpMcosTest extends McosHarness {
 				return;
 			}
 			Object frame;
-			while ((frame = card.receive(args()).first()) != null) {
+			while ((frame = com.payonel.modularcomputers.machine.Reads.raw(card, "data")) != null) {
 				heard((Map<?, ?>) frame);
 			}
 		}
@@ -360,7 +360,7 @@ class TcpMcosTest extends McosHarness {
 		int[] busy = {0};
 		ticks.add(() -> { // (its card's log, read as it goes: the sends refused busy)
 			Object entry;
-			while ((entry = card.pull(args()).first()) != null) {
+			while ((entry = com.payonel.modularcomputers.machine.Reads.event(card)) != null) {
 				if ("send".equals(((Map<?, ?>) entry).get("event")) && "limit".equals(((Map<?, ?>) entry).get("why"))) {
 					busy[0]++;
 				}

@@ -93,7 +93,8 @@ public final class Disk implements Device {
 	 * length} (raw: a write). Bounded, as a sensor's events.
 	 */
 	private final InterruptLine line = new InterruptLine();
-	private final EventQueue changes = new EventQueue(com.payonel.modularcomputers.bus.DeviceType.STORAGE, line, this::changed, () -> this.accepting);
+	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.STORAGE, line, this::changed, () -> this.accepting)
+		.withEvents("each change to it: {seq, event, path} (hfs: event modify, create, remove, rename (with from) or format), or {seq, event = \"write\", offset, length} (raw)");
 	private boolean accepting;
 	private Runnable changed = () -> {
 	};
@@ -193,8 +194,21 @@ public final class Disk implements Device {
 		this.accepting = accepting;
 		if (!accepting) {
 			powerOff();
-			changes.clear();
+			queues.clear();
 		}
+	}
+
+	/** Its reports stay, its program's; its open files are saved with the program, which opens them again as it's back. */
+	@Override
+	public void suspend() {
+		accepting = false;
+		powerOff();
+		queues.suspend();
+	}
+
+	@Override
+	public boolean kept() {
+		return queues.kept();
 	}
 
 	/** A path on it as its reports name it: from its root, with "/" (whatever the caller wrote: "a//b", "./a"), as the program's bytes (UTF-8). */
@@ -257,7 +271,7 @@ public final class Disk implements Device {
 		}
 	}
 
-	/** Something changed on it: stamped with the world's time, and reported (a kernel pulls it). */
+	/** Something changed on it: stamped with the world's time, and reported (a kernel reads it). */
 	private void report(String event, String path, Object... more) {
 		stamp(event, path, more);
 		Map<String, Object> change = new LinkedHashMap<>();
@@ -268,26 +282,13 @@ public final class Disk implements Device {
 		for (int i = 0; i + 1 < more.length; i += 2) {
 			change.put((String) more[i], more[i + 1]);
 		}
-		changes.add(change);
+		queues.add(change);
 	}
 
-	/**
-	 * Its reports, for the kernel's filesystem driver (not "pull": a disk's /dev file is its data,
-	 * never its reports).
-	 */
-	@Method(doc = "changes(): the oldest change on it not yet taken, as {event, path} (hfs: modify, create, remove, rename (with from), format) or {event = \"write\", offset, length} (raw), or nil")
-	public Result changes(Arguments args) {
-		return Result.ok(changes.pull());
-	}
-
+	/** Its changes, for the kernel's filesystem driver. */
 	@Override
-	public String streamMethod() {
-		return "changes";
-	}
-
-	@Override
-	public boolean interruptPending() {
-		return changes.pending();
+	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+		return queues.list();
 	}
 
 	@Override
@@ -308,13 +309,13 @@ public final class Disk implements Device {
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
-		changes.save(saved);
+		queues.save(saved);
 		return saved;
 	}
 
 	@Override
 	public void restore(Map<String, Object> saved) {
-		changes.restore(saved);
+		queues.restore(saved);
 	}
 
 	// ---- the host side -----------------------------------------------------------------------
@@ -1386,6 +1387,12 @@ public final class Disk implements Device {
 		}
 
 		/** What Styx keeps of it: everything above, but the window (read again as needed). */
+		@Override
+		public String persistKind() {
+			return KIND;
+		}
+
+		@Override
 		public byte[] persisted() {
 			try (var bytes = new java.io.ByteArrayOutputStream(); var out = new java.io.DataOutputStream(bytes)) {
 				out.writeInt(1);

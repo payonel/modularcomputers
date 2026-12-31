@@ -13,9 +13,9 @@ import java.util.Objects;
  * the same everywhere (the field dictionary: {@code name} a registry id, {@code id} a UUID...).
  */
 public final class Failure {
-	/** Wait: the device named ({@code id}) has news when it's free. */
+	/** Wait: the device named ({@code id}) has news in its queue named ({@code queue}) when it's free. */
 	public static final String BUSY = "busy";
-	/** Wait: a field holds the robot ({@code id}: the robot's device, whose news ends it). */
+	/** Wait: a field holds the robot ({@code id}: the robot's device, whose news in {@code queue} ends it). */
 	public static final String HELD = "held";
 	/** Positional, off its spot: how far off ({@code drift}). */
 	public static final String DRIFTED = "drifted";
@@ -104,12 +104,12 @@ public final class Failure {
 		this.fields = Collections.unmodifiableMap(named);
 	}
 
-	public static Failure busy(String id) {
-		return new Failure(BUSY, "id", id);
+	public static Failure busy(String id, String queue) {
+		return new Failure(BUSY, "id", id, "queue", queue);
 	}
 
-	public static Failure held(String id) {
-		return new Failure(HELD, "id", id);
+	public static Failure held(String id, String queue) {
+		return new Failure(HELD, "id", id, "queue", queue);
 	}
 
 	public static Failure drifted(Map<?, ?> drift) {

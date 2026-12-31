@@ -9,7 +9,7 @@
 --                                 with none, everything in its storage, not its grid; a container
 --                                 there is filled first, the rest into the world)
 -- So echo drop > /dev/crafting0 empties its storage below it. Its crafting, its other moves and its
--- events (poll's PRI; the pull ioctl: craft) are ioctls.
+-- results (poll's PRI; the read ioctl, queue actions: craft) are ioctls.
 return {
   reads = {"list"},
   get = function(slots)

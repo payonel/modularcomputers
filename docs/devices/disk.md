@@ -17,7 +17,7 @@ or **raw**, where it is bytes you read and write by offset.
 | In `/dev` | `storage0`, `storage1`... in bus order |
 | Address | A SATA slot path such as `sata:0` |
 | Tiers | 1 (1 MiB), 2 (4 MiB), 3 (16 MiB) |
-| Interrupt | Raised while a change report waits (`changes`) |
+| Queues | `events` (what changed on it; lossy) |
 | Power | Each tier its own draw (a server setting: see [Settings](/settings/#power-draw)) |
 | Info | `tier`, `capacity`, `mode` |
 
@@ -77,7 +77,7 @@ capacity, read, written and sought anywhere.
 - A disk that is only read (a Disk Station's source) refuses writes with `EROFS`.
 
 For `sys.poll`, a disk's file is always ready to read and to write, and has `PRI` while the disk has
-news (its interrupt came since the file was last read or asked).
+a change it hasn't given that file (its `read` ioctl on the `events` [queue](/concepts/queues/): below).
 
 ```sh
 lsdev                   # every device, with its /dev name
@@ -105,8 +105,9 @@ Some methods are for code without an OS, such as an EEPROM's, and are not for pr
 `open` gives a handle that only code calling the board can use (an EEPROM's program, mcos's kernel), so
 mcos doesn't offer it to programs: its ioctl answers as
 for a method the disk doesn't have (`{why = "not_found", kind = "method", value = "open"}`), and
-`/sys` doesn't list it (under mcos, open files through the filesystem). `changes` is taken by the kernel, which turns a mounted disk's reports into
-[inotify](/mcos/sys-api/) notices. Through an ioctl, `stat` of a path with nothing there gives
+`/sys` doesn't list it (under mcos, open files through the filesystem). A mounted disk's changes come to
+programs as [inotify](/mcos/sys-api/) notices, and to a file open on the disk as items of its `events`
+queue, `sys.ioctl(fd, "read", "events")`: named, always, as a `read` with a number is the raw disk's. Through an ioctl, `stat` of a path with nothing there gives
 `nil`, and so does `read` at the end of a raw disk.
 
 ## Methods, both formats
@@ -129,10 +130,6 @@ The disk's format.
 Formats the disk as `"hfs"` (an empty filesystem) or `"raw"`. Everything on it is lost and open
 files close. Any other mode fails with `bad_argument` (`expected = "mode"`); a read-only disk fails with
 `{why = "denied", reason = "read_only", value = ""}`.
-
-### changes() → event or nil
-
-The oldest change on the disk that has not been taken yet. See Events.
 
 ## Methods, hfs
 
@@ -245,8 +242,8 @@ Commits what was written and closes. On failure the handle stays open with its w
 ## Events
 
 A disk reports every change made on it, whoever made it (this computer, another one, a Disk
-Station), as an event. The oldest is taken with `changes()`. At most its [ring depth](/concepts/interrupts/) wait; when more come, the
-oldest is dropped and the next event to arrive carries `lost`, the number dropped. Reports are kept
+Station), in its one [queue](/concepts/queues/), `events`: `board.read(disk, "events")`. It's lossy: when
+it's full the oldest goes, and the next one read says how many did, `lost`. Reports are kept
 across a save, and dropped when no program runs.
 
 | Event | Fields |
@@ -256,7 +253,7 @@ across a save, and dropped when no program runs.
 | `format` | `path` (`/`), `mode`: formatted, or replaced whole (a Disk Station's clone) |
 | `write` (raw) | `offset`, `length`: its `write` method's |
 
-The disk's interrupt line is up while any wait. Under mcos, the kernel takes a mounted disk's
+Under mcos, the kernel reads a mounted disk's
 reports and gives them to programs as inotify notices, in the paths it is mounted at
 (`MODIFY /mnt/sata/1/log`, a rename as `MOVED_FROM` and `MOVED_TO`, a format as `OVERFLOW`).
 

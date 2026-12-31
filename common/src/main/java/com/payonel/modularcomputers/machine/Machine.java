@@ -59,6 +59,7 @@ public final class Machine {
 		}
 		return board.cpu().orElse(null) != cpuAtStart;
 	}
+
 	/** Whether it powers itself on when power comes back after a power loss (the EEPROM's setting: restore on AC power loss). */
 	private BooleanSupplier restoreOnPowerLoss = () -> false;
 
@@ -221,7 +222,7 @@ public final class Machine {
 	 */
 	private void publishInterrupts() {
 		if (powered && runner != null) {
-			runner.interruptsRaised(api.interrupts());
+			runner.interruptsRaised(api);
 		}
 	}
 
@@ -242,7 +243,7 @@ public final class Machine {
 		Runner.State state;
 		running = true;
 		try {
-			state = runner.tick(api, calls, uptime, api::interrupts);
+			state = runner.tick(api, calls, uptime);
 		} finally {
 			running = false;
 		}
@@ -414,6 +415,9 @@ public final class Machine {
 		}
 		accepting = now;
 		board.bus().devices().forEach(device -> device.accepting(now));
+		if (!now) {
+			board.bus().stop();
+		}
 	}
 
 	/** A program starts afresh: its devices start empty (what came in before is dropped), then take data. */
@@ -421,6 +425,7 @@ public final class Machine {
 		board.bus().devices().forEach(device -> device.accepting(false));
 		accepting = false;
 		setAccepting(true);
+		board.bus().start();
 	}
 
 	/**
@@ -432,6 +437,11 @@ public final class Machine {
 	public void unload() {
 		com.payonel.modularcomputers.bus.BusHolds.releaseAll(board); // its devices are free for other boards
 		board.bus().devices().forEach(this::unwireWake);
+		if (accepting) {
+			accepting = false; // (before its program stops: what they hold is its)
+			board.bus().devices().forEach(Device::suspend);
+			board.bus().stop();
+		}
 		stopProgram();
 		if (powered) {
 			board.bus().devices().forEach(device -> {
@@ -450,6 +460,7 @@ public final class Machine {
 		if (powered) {
 			releaseDevices();
 		}
+		stopProgram(); // (its program's gone with it: its devices drop what they held for it)
 		unload();
 	}
 
@@ -546,6 +557,7 @@ public final class Machine {
 				return;
 			}
 			setAccepting(true); // it goes on: what its devices kept for it (saved with them) stays
+			board.bus().resume(); // (and it hears which came and went meanwhile)
 		} catch (RuntimeException e) {
 			com.payonel.modularcomputers.ModularComputers.LOGGER.warn("A saved computer didn't restore; it aborts", e);
 			abort(Shutdown.Cause.CRASHED, "its saved program didn't restore: " + e.getMessage());
@@ -612,7 +624,11 @@ public final class Machine {
 		List<Device> devices = List.copyOf(addressed.values());
 		List<Device> before = board.bus().devices();
 		Map<String, Device> was = new java.util.HashMap<>();
-		board.bus().forEach(was::put);
+		Map<String, String> ids = new java.util.HashMap<>();
+		board.bus().forEach((address, device) -> {
+			was.put(address, device);
+			ids.put(address, board.bus().id(address));
+		});
 		board.bus().setDevices(addressed, aliases);
 		for (Device device : before) {
 			if (!devices.contains(device)) {
@@ -625,7 +641,8 @@ public final class Machine {
 			}
 		}
 		if (runner != null) {
-			List<String> left = was.entrySet().stream().filter(entry -> addressed.get(entry.getKey()) != entry.getValue()).map(Map.Entry::getKey).toList();
+			List<String> left = was.entrySet().stream().filter(entry -> addressed.get(entry.getKey()) != entry.getValue())
+				.flatMap(entry -> java.util.stream.Stream.of(entry.getKey(), ids.get(entry.getKey()))).filter(java.util.Objects::nonNull).toList(); // (by each of its names)
 			if (!left.isEmpty()) {
 				runner.devicesLeft(left);
 			}
@@ -647,7 +664,9 @@ public final class Machine {
 			}
 			supply(entry.getValue());
 			if (accepting) {
-				entry.getValue().accepting(false); // what it had before it joined isn't this program's
+				if (!entry.getValue().kept()) {
+					entry.getValue().accepting(false); // what it had before it joined isn't this program's
+				} // (but what it kept as its chunk unloaded and loaded again is)
 				entry.getValue().accepting(true);
 			}
 			// A terminal that joined is in the console's group: it gets the console drawn on it.
@@ -655,7 +674,7 @@ public final class Machine {
 				console.redraw(terminal);
 			}
 		}
-		publishInterrupts(); // the bus changed: an interrupt of its own
+		publishInterrupts(); // the bus changed: news of its own
 	}
 
 	/**

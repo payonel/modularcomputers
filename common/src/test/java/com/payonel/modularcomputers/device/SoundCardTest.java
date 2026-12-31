@@ -3,6 +3,7 @@ package com.payonel.modularcomputers.device;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -94,13 +95,13 @@ class SoundCardTest {
 		SoundCard card = new SoundCard(); // 8000 bytes a second: its buffer holds a second
 		assertThat(card.write(args(bytes(6000))).first()).isEqualTo(6000L);
 		assertThat(card.write(args(bytes(6000))).first()).as("what fits").isEqualTo(2000L);
-		assertThat(card.interruptPending()).as("full").isFalse();
+		assertThat(Reads.waiting(card)).as("full").isFalse();
 		assertThat(card.play(0)).as("a tick's worth").hasSize(400);
-		assertThat(card.interruptPending()).isFalse();
+		assertThat(Reads.waiting(card)).isFalse();
 		card.play(10); // half a second more
-		assertThat(card.interruptPending()).as("room for half its buffer: the writer may go on").isTrue();
+		assertThat(Reads.waiting(card)).as("room for half its buffer: the writer may go on").isTrue();
 		assertThat(card.write(args(bytes(100))).first()).isEqualTo(100L);
-		assertThat(card.interruptPending()).as("taken").isFalse();
+		assertThat(Reads.waiting(card)).as("taken").isFalse();
 	}
 
 	@Test
@@ -112,7 +113,7 @@ class SoundCardTest {
 		assertThat(card.play(100)).as("a twentieth of a second, whole frames").hasSize(4 * 1102);
 		assertThat(card.playing()).isTrue();
 		assertThat(card.play(101).length + 4 * 1102).as("the rest by the next tick").isEqualTo(4 * 2205);
-		assertThat(card.interruptPending()).as("played out: one syncing hears").isTrue();
+		assertThat(Reads.waiting(card)).as("played out: one syncing hears").isTrue();
 		assertThat(card.sync(args()).first()).isEqualTo(true);
 		assertThat(card.play(102)).isNull();
 		assertThat(card.playing()).isFalse();

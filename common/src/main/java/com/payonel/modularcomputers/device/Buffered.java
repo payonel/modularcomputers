@@ -9,8 +9,8 @@ import java.util.Set;
  * A buffered device (AGENTS.md: buffered devices): it runs one command at a time. Its methods are
  * commands, but {@link #SYNC} and those it names {@link #free} (its live state, its events, {@code stop}): the board refuses a
  * command at once while the device {@link #refusal refuses} one (another is running: {@link #BUSY}),
- * doing nothing; a command that runs over time raises an event, named after its method, as it ends
- * ({@link EventQueue#ended}), its "idle again". Every other device is direct.
+ * doing nothing; a command that runs over time (an action: {@link #actions}) answers its number and ends in a
+ * result, named after its method ({@link DeviceQueues#ended}), its "idle again". Every other device is direct.
  */
 public interface Buffered {
 	/** Why a command is refused while another is running. */
@@ -19,54 +19,54 @@ public interface Buffered {
 	/**
 	 * Why a move ended: a block in its way (the user's: one shape, wherever it's said). Its event
 	 * says which block ({@code name}, the block's id; "" when no one block can be named, never nil) and
-	 * which face of what moved met it ({@code face}, in the device's own terms), as {@link EventQueue#blocked}
-	 * gives them ({@link EventQueue#blocked}, the one way it's built).
+	 * which face of what moved met it ({@code face}, in the device's own terms), as {@link DeviceQueues#blocked}
+	 * gives them ({@link DeviceQueues#blocked}, the one way it's built).
 	 */
 	String BLOCKED = "blocked";
 
-	/** Why something ended: a program called its device's stop (the user's: one shape, {@link EventQueue#stopped}). */
+	/** Why something ended: a program called its device's stop (the user's: one shape, {@link DeviceQueues#stopped}). */
 	String STOPPED = "stopped";
 
 	/**
 	 * Why a positional command can't act (the user's: positional, always): its device is off where
 	 * its last command left it (a shove, a fall). Answering at once, it fails so; over time, its
-	 * event ends so ({@link EventQueue#drifted}).
+	 * event ends so ({@link DeviceQueues#drifted}).
 	 */
 	String DRIFTED = "drifted";
 
 	/**
 	 * Why a command under way at a save ended at the load: it couldn't go on (the user's: a fallback;
-	 * a command goes on after a load when it can). One shape ({@link EventQueue#interrupted}).
+	 * a command goes on after a load when it can). One shape ({@link DeviceQueues#interrupted}).
 	 */
 	String INTERRUPTED = "interrupted";
 
 	/**
 	 * Why a command ended: what it was acting on is gone (the user's, one shape: {@link
-	 * EventQueue#lost}), its name (registry id), its own id ("" for a block) and where it last was.
+	 * DeviceQueues#lost}), its name (registry id), its own id ("" for a block) and where it last was.
 	 */
 	String LOST = "lost";
 
 	/**
 	 * Why a command ended: the game won't let what it acted on be broken (the user's, one shape: {@link
-	 * EventQueue#unbreakable}): its name, its id ("" for a block) and where it is, as {@link #LOST}'s.
+	 * DeviceQueues#unbreakable}): its name, its id ("" for a block) and where it is, as {@link #LOST}'s.
 	 */
 	String UNBREAKABLE = "unbreakable";
 
 	/**
 	 * Why a craft ended: what's in its grid makes nothing (the user's, one shape: {@link
-	 * EventQueue#missingInputs}): an empty grid, or no recipe its pattern matches; and its call.
+	 * DeviceQueues#missingInputs}): an empty grid, or no recipe its pattern matches; and its call.
 	 */
 	String MISSING_INPUTS = com.payonel.modularcomputers.runtime.Failure.MISSING_INPUTS;
 
 	/**
 	 * Why a craft ended: there's no room for what it makes (the user's, one shape: {@link
-	 * EventQueue#noSpace}): its storage can't take it, or a leftover its grid can't take back; and its call.
+	 * DeviceQueues#noSpace}): its storage can't take it, or a leftover its grid can't take back; and its call.
 	 */
 	String NO_SPACE = com.payonel.modularcomputers.runtime.Failure.NO_SPACE;
 
 	/**
 	 * Why a command ended, a call was refused, or a notice: something wrong with the machine itself
-	 * (the user's, one shape, {@link EventQueue#fault}): {@code condition}, {@code part} and {@code
+	 * (the user's, one shape, {@link DeviceQueues#fault}): {@code condition}, {@code part} and {@code
 	 * message}; what it needs not there is condition {@code missing}, part one of the {@code MISSING_}
 	 * words. A call refused so answers {@code false, {why = "fault", condition, part, message}}.
 	 */
@@ -125,7 +125,7 @@ public interface Buffered {
 	/** Every buffered device's sync: whether its queue is empty (the user's: as the sound card's, OSS's). */
 	String SYNC = "sync";
 
-	@Method(doc = "sync(): true when no command of its own is under way (its queue is empty), else false, its interrupt saying when; never waits (mcos's sync waits on it). How its commands went is in its events")
+	@Method(doc = "sync(): true when no command of its own is under way (its queue is empty), else false, its interrupt saying when; never waits (mcos's sync waits on it). How its actions went is in its results (actions)")
 	default Result sync(Arguments args) {
 		return Result.ok(!busy());
 	}
@@ -142,17 +142,23 @@ public interface Buffered {
 	 * crafting card waiting for its robot's moves to end. The board's
 	 * refusal names it, so a program (and mcos) knows which device to wait on.
 	 */
-	/**
-	 * Whether its unread command ends fill its queue ({@link RingDepths}: its type's ring depth): it takes no command
-	 * till its program reads some (the user's, 2026-11-11: an end is never dropped, the handshake),
-	 * refused at the board as a limit of events.
-	 */
-	boolean endsFull();
-
-	/** The most ends it holds unread (its queue's: the setting), what its refusal says as {@code max}. */
-	int endsMax();
-
 	default Object blocker(String method) {
 		return null;
 	}
+
+	/**
+	 * The queue of that device whose news ends the wait: its results, as an action of its runs; a
+	 * falling robot's {@link com.payonel.modularcomputers.bus.DeviceQueue#EVENTS events} (its landing is
+	 * a notice, no program's action), and a held one's.
+	 */
+	default String waitsFor() {
+		return com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS;
+	}
+
+	/**
+	 * Its actions: the commands that end in a result, in its lossless queue of them ({@link
+	 * com.payonel.modularcomputers.bus.DeviceQueue#ACTIONS}). While that's full the board refuses
+	 * them (a limit of it), and only them: a call that adds nothing to it is never refused for it.
+	 */
+	Set<String> actions();
 }

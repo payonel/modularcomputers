@@ -90,7 +90,7 @@ and its project, in [`csharp/examples`](https://github.com/payonel/lua/tree/lung
 
 The computer's firmware works this way. While the program is frozen between slices, the firmware
 moves the devices' data into tables the program's reads look at, so its next read takes it from
-there, without a call to the host. Your OS sees none of this: it calls `board.invoke` and `board.waitForInterrupt`,
+there, without a call to the host. Your OS sees none of this: it calls `board.read` and `board.waitForInterrupt`,
 and the data is already there.
 
 What the example leaves out:

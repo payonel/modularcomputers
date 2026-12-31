@@ -86,12 +86,16 @@ class OwnOsExamplesTest extends McosHarness {
 		untilWaiting();
 		type("ls /\r");
 		untilWaiting();
-		type("call redstone set {north = {powered = 3}}\r"); // (a change: its event waits in the card)
+		type("call redstone set {north = {powered = 3}}\r"); // (its result waits in the card)
 		settle(() -> card.output(0) == 3);
 		untilWaiting();
 		type("wait 0.1\r");
 		untilWaiting();
-		type("call redstone pull\r"); // (its oldest change, taken)
+		type("queues redstone\r");
+		untilWaiting();
+		type("read redstone actions\r"); // (its oldest result, taken)
+		untilWaiting();
+		type("read redstone nosuch\r"); // (no such queue: it says so, and the shell goes on)
 		untilWaiting();
 		type("uptime\r");
 		untilWaiting();

@@ -39,7 +39,7 @@ one by accident.
 
 ## Why names meet in one place
 
-Everything the host keeps for a program about a device (what it waits for, the streams it reads, its
+Everything the host keeps for a program about a device (what it waits for, the queues it reads, its
 rings) is kept by the name the program used for it. Interrupts come from the bus by address, and
 each one is turned into the program's name before anything compares it. Comparing names as strings
 in many places once let a card in a slot fail to wake a computer that waited for it by its id; now

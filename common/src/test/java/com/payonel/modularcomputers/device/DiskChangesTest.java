@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.runtime.Arguments;
 import java.nio.file.Path;
+import com.payonel.modularcomputers.machine.Reads;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ class DiskChangesTest {
 	private static List<Object> changes(Disk disk) {
 		List<Object> all = new ArrayList<>();
 		Object change;
-		while ((change = disk.changes(args()).first()) != null) {
+		while ((change = Reads.event(disk)) != null) {
 			all.add(change);
 		}
 		return all;
@@ -76,7 +77,7 @@ class DiskChangesTest {
 	void itReportsNothingWhileNoProgramRunsAndARawDiskReportsBytes() {
 		Disk disk = new Disk(DiskTier.TIER_1, world.resolve("raw"));
 		disk.mkdir(args("/dir")); // not accepting: no report
-		assertThat(disk.interruptPending()).isFalse();
+		assertThat(Reads.waiting(disk)).isFalse();
 		disk.accepting(true);
 		disk.setMode(args(Disk.RAW));
 		disk.write(args(1030L, "abc"));

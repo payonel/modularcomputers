@@ -169,20 +169,22 @@ class BusPowerTest {
 	}
 
 	@Test
-	void aComputerThatUnloadsLeavesItsTerminalsShowingButHoldingNothing() {
+	void aComputerThatUnloadsLeavesItsTerminalsShowingAndTheirKeysItsSavedPrograms() {
 		Machine machine = machine(board -> {
 			board.invoke("console", "write", "hi\n");
-			board.waitForInterrupt(1000, "nothing");
+			board.waitForInterrupt(1000);
 			com.payonel.modularcomputers.machine.Program.park(board);
 		});
 		cabled(machine);
 		machine.pressPower();
 		screen.press("a");
-		assertThat(screen.interruptPending()).as("a running program's terminal takes keys").isTrue();
+		assertThat(Reads.waiting(screen)).as("a running program's terminal takes keys").isTrue();
 		machine.unload();
 		assertThat(screen.power().powered()).as("nothing supplies it now").isFalse();
 		assertThat(screen.buffer().isBlank()).as("an unload isn't a power cut").isFalse();
-		assertThat(screen.interruptPending()).as("no program runs: what it held is dropped").isFalse();
+		assertThat(Reads.waiting(screen)).as("its program is saved, and hasn't read them yet").isTrue();
+		screen.press("b");
+		assertThat(Reads.raw(screen, "data")).as("typed while nobody's there: nowhere").isEqualTo("a");
 	}
 
 	@Test

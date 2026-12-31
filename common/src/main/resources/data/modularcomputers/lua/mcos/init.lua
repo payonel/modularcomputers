@@ -58,35 +58,50 @@ local k = {
   BLOCK = setmetatable({}, {__name = "BLOCK"}), -- a description's answer: try again when things change
 }
 
--- Whether a device has been called since it was last cleared: a turn's end (see "the scheduler").
+-- Whether the board has been asked anything the server answers since it was last cleared: a turn's end
+-- (see "the scheduler"). Every such call, not only a device's: one left out would be a loop of
+-- syscalls whose turn never ended, and nothing else would run.
 local called = false
-do
-  local invoke = board.invoke
-  board.invoke = function(...)
+for _, name in ipairs({"invoke", "read", "queues", "waitForInterrupt", "list", "type", "info", "methods", "doc",
+  "setLabel", "time", "power", "hardware", "lastShutdown"}) do
+  local call = board[name]
+  board[name] = function(...)
     called = true
-    return invoke(...)
+    return call(...)
   end
 end
 
 -- A device call, as board.invoke answers it, its failure given as its why (the word) and then the
 -- failure itself ({why, ...}, its fields: a busy one's id, a network one's reason): so the kernel's
 -- parts match words, and a program can be given the fields. Every part of the kernel calls devices so.
-function k.invoke(id, method, ...)
-  local answer = table.pack(board.invoke(id, method, ...))
-  if not answer[1] then -- (a failure is always a table: its why and its fields)
-    local failure = answer[2]
+local function answered(...)
+  if not (...) then -- (a failure is always a table: its why and its fields)
+    local _, failure = ...
     if failure.why == "not_found" and failure.kind == "device" and k.refreshdevices then
       k.refreshdevices() -- (gone: the kernel's view of the bus was out of date)
     end
     return false, failure.why, failure
   end
-  return table.unpack(answer, 1, answer.n)
+  return ...
+end
+
+function k.invoke(id, method, ...)
+  return answered(board.invoke(id, method, ...))
+end
+
+-- The next item of a queue of a device's (or of a handle's), as board.read answers it, its failure as
+-- k.invoke's: true and the item (nil: none now). At most n bytes, of a queue of bytes.
+function k.read(id, queue, n)
+  return answered(board.read(id, queue, n))
 end
 
 -- Device methods only the kernel calls, by device type: the board's layer, what they answer can't
--- leave the kernel (a disk's open, a handle: "a handle stays in the kernel"). Through /dev and /sys
+-- leave the kernel (a disk's open: its handle is the filesystem's). Through /dev and /sys
 -- they aren't there: an ioctl naming one answers as for a method the device doesn't have.
 local KERNEL_METHODS = {storage = {open = true}}
+-- And the queues only it reads: a network card's frames are its sockets' (the net module's), as a
+-- NIC's rings are its driver's. A program can't read or listen to one, nor does /sys show it.
+local KERNEL_QUEUES = {network = {data = true}}
 
 -- Whether a program may call a device's method through its file (not one of the kernel's own).
 function k.offered(device, method)
@@ -157,8 +172,8 @@ local tmpfs = module("tmpfs", k, vfs)
 -- for, and nowhere else to be, is just its type: eeprom, as Linux's /dev/mem), id (the address it's used by, whatever
 -- slot or cable it's on), slot path (nil when it isn't in one), type, label, and whether it has a
 -- get and a set (data /dev can read and write). It may be out of date, and is correct eventually
--- (as Linux's /dev, which udev fills in after the fact): it's read again when the bus's hot-plug
--- interrupt comes and when a call to a device fails because the device is gone, never on a /dev
+-- (as Linux's /dev, which udev fills in after the fact): it's read again when the bus has events
+-- (a device joined or left) and when a call to a device fails because the device is gone, never on a /dev
 -- lookup. Nothing depends on it being fresh: an open file holds a device's id, so it reaches that
 -- device or fails (ENODEV), never another one.
 -- The kernel's log (Linux's ring buffer, which dmesg reads): what it saw, newest last, the oldest
@@ -214,7 +229,7 @@ end
 
 local devices = {list = {}, byname = {}, byid = {}}
 k.devices = devices
-local described = {} -- by id: {label, get, set}, asked once a device (an id never changes what it is; a label is asked again each time it joins: another computer may have relabeled it)
+local described = {} -- by id: {label, get, set, queues (those a program may read, by name: whether each is lossless)}, asked once a device (an id never changes what it is; a label is asked again each time it joins: another computer may have relabeled it)
 local SINGLE = {eeprom = "eeprom"} -- the slots of devices there's only ever one of: named without a number
 local LINUX = {sound = "dsp"} -- types Linux names its own way: the first without a number (OSS's dsp, then dsp1)
 
@@ -234,8 +249,15 @@ function k.refreshdevices()
       local info = board.info(device.address) or {}
       about = {label = info.label ~= "" and info.label or nil} -- ("": none)
       for _, method in ipairs(board.methods(device.address) or {}) do
-        if method == "get" or method == "set" or method == "pull" then
+        if method == "get" or method == "set" then
           about[method] = true
+        end
+      end
+      about.queues = {}
+      local own = KERNEL_QUEUES[device.type]
+      for name, queue in pairs(board.queues(device.address) or {}) do
+        if not (own and own[name]) then
+          about.queues[name] = queue.lossless
         end
       end
       described[id] = about
@@ -246,7 +268,7 @@ function k.refreshdevices()
     local slot = device.address ~= device.id and not device.address:find("^id:") and device.address or nil
     local name = SINGLE[slot] or LINUX[kind] and LINUX[kind] .. (n == 0 and "" or n) or kind .. n
     local entry = {name = name, id = id, path = slot,
-      type = device.type, label = about.label, get = about.get, set = about.set, pull = about.pull}
+      type = device.type, label = about.label, get = about.get, set = about.set, queues = about.queues}
     list[#list + 1], byname[entry.name], byid[id] = entry, entry, entry
     if not was[id] then
       k.log(entry.name, id, "attached: " .. tostring(device.type) .. (slot and " at " .. slot or "") .. (about.label and ' "' .. about.label .. '"' or ""))
@@ -828,6 +850,18 @@ function k.now()
   return now
 end
 
+-- Whether a time a program gave is one to wait: a number of seconds, none or more (not NaN).
+local function istime(seconds)
+  return type(seconds) == "number" and seconds >= 0
+end
+
+-- When a request's wait of so many seconds ends, in ticks: counted from when it was first served (a
+-- float when it's too long for ticks to count: never, then).
+local function deadline(request, seconds)
+  request.deadline = request.deadline or k.now() + math.ceil(seconds * (TICKS_PER_SECOND + 0.0))
+  return request.deadline
+end
+
 -- ---- syscalls -----------------------------------------------------------------------------------
 -- Each: (process, request, args...) -> its answer, or k.BLOCK to be asked again when things change.
 
@@ -976,6 +1010,22 @@ function syscalls.openpty(p)
   return m, s
 end
 
+-- An ioctl's answer that's a handle (an internet request) becomes a new file of the program that
+-- asked, as KVM's KVM_CREATE_VM gives a descriptor: closed by it, or with it (devfs's k.handlefile).
+local function handedout(p, answer, ...)
+  if type(answer) ~= "userdata" then
+    return answer, ...
+  end
+  local file = k.handlefile(answer)
+  local fd = lowestfd(p)
+  if not fd then
+    file:close()
+    return fail("EMFILE")
+  end
+  p.fds[fd] = hold(file)
+  return fd, ...
+end
+
 -- isatty, and the terminal's ioctls by their Linux names: TCGETS and TCSETS (termios flags, as a
 -- table), TIOCGWINSZ (columns, rows: a terminal's own, asked each time), TIOCSWINSZ ({columns,
 -- rows}: a pty's size, set by its master; on any tty, SIGWINCH to the program in front, as Linux's),
@@ -991,11 +1041,14 @@ syscalls.ioctl = withfd(function(p, request, d, fd, op, ...)
     -- as many as given: a method called with none is a stream's take, served from what's come)
     local args = table.pack(...)
     for i = 1, args.n do
-      if type(args[i]) == "table" then
+      local kind = type(args[i])
+      if kind == "table" then
         args[i] = fromuser(args[i], true)
+      elseif kind ~= "nil" and kind ~= "string" and kind ~= "number" and kind ~= "boolean" then
+        return fail("EINVAL") -- (a function: no device takes one, and the board raises an error for it, here the kernel's)
       end
     end
-    return d:ioctl(op, table.unpack(args, 1, args.n))
+    return handedout(p, d:ioctl(op, table.unpack(args, 1, args.n)))
   elseif d.type ~= "tty" and d.type ~= "pty" then
     return fail("ENOTTY")
   end
@@ -1218,6 +1271,7 @@ function syscalls.devices()
   local list = {}
   for i, device in ipairs(devices.list) do
     list[i] = copy(device)
+    list[i].queues = nil -- (the kernel's: /sys says a device's queues)
   end
   return list
 end
@@ -1260,7 +1314,7 @@ end
 -- or false and its error ("killed": cancelled); nil and ETIMEDOUT after seconds. Its record is gone
 -- then (as pthread_join's). EDEADLK joining itself.
 function syscalls.join(p, request, tid, seconds)
-  if math.type(tid) ~= "integer" or seconds ~= nil and (type(seconds) ~= "number" or seconds < 0) then
+  if math.type(tid) ~= "integer" or seconds ~= nil and not istime(seconds) then
     return fail("EINVAL")
   end
   if tid == (rawget(p, "tid") or p.pid) then
@@ -1280,9 +1334,7 @@ function syscalls.join(p, request, tid, seconds)
     return table.unpack(t.results, 1, t.results.n)
   end
   if seconds then
-    now = now or board.uptime()
-    request.deadline = request.deadline or now + math.ceil(seconds * TICKS_PER_SECOND)
-    if now >= request.deadline then
+    if k.now() >= deadline(request, seconds) then
       return fail("ETIMEDOUT")
     end
     p.wakeat = request.deadline
@@ -1332,7 +1384,7 @@ end
 function syscalls.lock(p, request, id, seconds)
   local proc = rawget(p, "proc") or p
   local mutex = proc.mutexes[id]
-  if not mutex or seconds ~= nil and (type(seconds) ~= "number" or seconds < 0) then
+  if not mutex or seconds ~= nil and not istime(seconds) then
     return fail("EINVAL")
   end
   local me = threadid(p) -- (the thread that asked: its process's table for the main thread, or the thread's)
@@ -1343,9 +1395,7 @@ function syscalls.lock(p, request, id, seconds)
     return true
   end
   if seconds then
-    now = now or board.uptime()
-    request.deadline = request.deadline or now + math.ceil(seconds * TICKS_PER_SECOND)
-    if now >= request.deadline then
+    if k.now() >= deadline(request, seconds) then
       return fail("ETIMEDOUT")
     end
     p.wakeat = request.deadline
@@ -1384,8 +1434,9 @@ function syscalls.uptime()
   return board.uptime() / TICKS_PER_SECOND
 end
 
--- Devices whose interrupt came since their files last looked (by id): a device file is ready for
--- poll (PRI) while its device has news (devfs's).
+-- Devices with no queues whose interrupt came since their files last looked (by id: a sound card's,
+-- with room again): such a device's file is ready for poll (PRI) while its device has news. One with
+-- queues is while they have something (devfs's).
 k.news = {}
 
 -- A device's label (an entry of k.devices): on its item, set by the board; "" or nil for none
@@ -1447,12 +1498,10 @@ end
 
 -- nanosleep: waits 'seconds'.
 function syscalls.sleep(p, request, seconds)
-  if type(seconds) ~= "number" or seconds < 0 then
+  if not istime(seconds) then
     return fail("EINVAL")
   end
-  now = now or board.uptime()
-  request.deadline = request.deadline or now + math.ceil(seconds * TICKS_PER_SECOND)
-  if now >= request.deadline then
+  if k.now() >= deadline(request, seconds) then
     return true
   end
   p.wakeat = request.deadline
@@ -1537,11 +1586,11 @@ end
 -- is gone; ERR; both come asked or not), waiting for one until 'seconds' pass (nil: as long as it
 -- takes); empty: the time passed. Each file says what's true of it now (its events: a tty's line,
 -- a pipe's data, a device's event or change); one that can't, a disk's file, always is readable and
--- writable, as on Linux. A device it waits on is listened to (its driver reads it with k.take).
+-- writable, as on Linux. A device it waits on is listened to (its file does: k.listen).
 local ALWAYS = {HUP = true, ERR = true}
 
 function syscalls.poll(p, request, fds, seconds)
-  if type(fds) ~= "table" or seconds ~= nil and (type(seconds) ~= "number" or seconds < 0) then
+  if type(fds) ~= "table" or seconds ~= nil and not istime(seconds) then
     return fail("EINVAL")
   end
   local ready = {}
@@ -1563,9 +1612,7 @@ function syscalls.poll(p, request, fds, seconds)
   if next(ready) or seconds == nil then
     return next(ready) and ready or k.BLOCK
   end
-  now = now or board.uptime()
-  request.deadline = request.deadline or now + math.ceil(seconds * TICKS_PER_SECOND)
-  if now >= request.deadline then
+  if k.now() >= deadline(request, seconds) then
     return ready
   end
   p.wakeat = request.deadline
@@ -1663,6 +1710,27 @@ local function hotplug()
   end
 end
 
+-- What joined or left the bus since the last look, taken: looked at each pass, so a program that never
+-- waits keeps no device from coming and going (it costs no board call while there's none). The bus is
+-- then read whole, which has them all in it.
+local function busnews()
+  local news = false
+  while true do
+    local _, event = board.read("bus", "events")
+    if not event then
+      break
+    end
+    news = true
+    if event.event == "left" then
+      k.left(event.id)
+    end
+  end
+  if news then
+    hotplug()
+  end
+  return news
+end
+
 -- init runs on the console as long as the machine does: when it ends it's started again (as
 -- init respawns a getty). If it can't be started, the kernel says why and tries again later.
 local retryat = nil -- when to try starting it again (ticks), while it can't be
@@ -1751,26 +1819,45 @@ local function run(p)
   -- (it yielded at its top: it gave up its turn, sched_yield)
 end
 
--- Devices a blocked read waits on (a sensor's events), by id: the idle wait listens to them too,
--- until it ends; a read retried listens again. k.take is how a driver reads a device's stream, so
--- a read that finds nothing listens by itself: no driver can block on a device it isn't heard from.
--- k.listen is for hearing a device nothing reads now (the network's open connections).
+-- What blocked syscalls wait on, by id (a device's, or a handle): its queues by name, or true for any
+-- interrupt of its. The idle wait hears them, until it ends: a syscall asked again listens again.
+-- Listened to only when it was just found empty: a queue left with something in it would end the wait
+-- at once, for ever (a queue's interrupt stays raised till it's read); for one, k.soon.
 local listening = {}
-function k.listen(id)
-  listening[id] = true
+function k.listen(id, queue)
+  if not queue then
+    listening[id] = true
+  elseif listening[id] ~= true then
+    listening[id] = listening[id] or {}
+    listening[id][queue] = true
+  end
 end
 
--- The next piece of a device's stream ('method': its pull, receive, changes), as board.invoke
--- answers (ok, value); none waiting, the kernel listens for it.
-function k.take(id, method)
-  local ok, value, failure = k.invoke(id, method)
-  if ok and value == nil then
-    listening[id] = true
-  elseif ok then
+-- What's asked again, blocked, though nothing it can hear would say when: at the next tick.
+local soonat
+function k.soon()
+  soonat = k.now() + 1
+end
+
+-- An item the kernel took from a device's queue, in its log (never bytes: they're data, a terminal's
+-- keys).
+function k.logitem(id, item)
+  if type(item) == "table" then
     local device = devices.byid[id]
-    k.log(device and device.name or id, id, describe(value))
+    k.log(device and device.name or tostring(id), type(id) == "string" and id or "", describe(item))
   end
-  return ok, value, failure
+end
+
+-- The next item of a queue only the kernel reads (the net module's frames), as k.read answers; none
+-- waiting, the kernel listens for it.
+function k.take(id, queue)
+  local ok, item, failure = k.read(id, queue)
+  if ok and item == nil then
+    k.listen(id, queue)
+  elseif ok then
+    k.logitem(id, item)
+  end
+  return ok, item, failure
 end
 
 -- The kernel's log since entry 'after' (its seq; 0: all of it), oldest first, copies (syslog(2)'s
@@ -1789,6 +1876,8 @@ function syscalls.klog(p, request, after)
   return list
 end
 
+local consolegone = false -- the console's device isn't there (an idle wait on it would end at once)
+
 -- Idles (the CPU's HLT) until a device has something, or the soonest sleeper's time.
 local function idle()
   local wake
@@ -1805,23 +1894,39 @@ local function idle()
   if k.timer and (not wake or k.timer < wake) then
     wake = k.timer -- (a module's: the network's retries)
   end
+  if soonat and (not wake or soonat < wake) then
+    wake = soonat
+  end
+  soonat = nil
   local seconds
   if wake then
     seconds = math.max(0, wake - board.uptime()) / TICKS_PER_SECOND
   end
-  local sources = {console.device, "bus"}
-  for id in pairs(listening) do
-    sources[#sources + 1] = id
+  local sources = {"bus", not consolegone and console.device or nil}
+  for id, queues in pairs(listening) do
+    if queues == true then
+      sources[#sources + 1] = id
+    else
+      local source = {id}
+      for queue in pairs(queues) do
+        source[#source + 1] = queue
+      end
+      sources[#sources + 1] = source
+    end
   end
   listening = {}
-  local raised = board.waitForInterrupt(seconds, table.unpack(sources))
-  for _, source in ipairs(raised) do
-    if source ~= "bus" then
-      k.news[source] = true -- (its device file is ready for poll: PRI)
+  local woke = board.waitForInterrupt(seconds, table.unpack(sources))
+  if woke[console.device] and woke[console.device].missing then
+    consolegone = true -- (a console= device: heard again once the bus says something came)
+  end
+  if woke.bus then
+    consolegone = false -- (the bus's news is taken at the next pass)
+  end
+  for source, queues in pairs(woke) do
+    if #queues == 0 and not queues.missing then
+      k.news[source] = true -- (an interrupt about no queue: its file is ready for poll, PRI)
     end
-    if source == "bus" then
-      hotplug()
-    elseif k.raised then
+    if k.raised then
       k.raised(source) -- (a module's: a network card's frames)
     end
   end
@@ -1849,11 +1954,14 @@ k.lastShutdown = board.lastShutdown()
 if k.lastShutdown and k.lastShutdown.cause ~= "none" and k.lastShutdown.cause ~= "clean" and k.lastShutdown.cause ~= "button" then
   k.log("kernel", "", "last shutdown: " .. k.lastShutdown.cause .. (k.lastShutdown.message ~= "" and ": " .. k.lastShutdown.message or ""))
 end
-hotplug()
+if not busnews() then
+  hotplug()
+end
 sysinit()
 while true do
   interrupt()
   now = nil
+  busnews()
   if k.service then
     k.service() -- (a module's own work, as a kernel's softirqs: the network's timers)
   end

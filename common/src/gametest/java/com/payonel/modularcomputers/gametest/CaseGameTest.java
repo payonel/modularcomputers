@@ -72,7 +72,7 @@ public class CaseGameTest {
 		computer.parts().setItem(CaseMenu.CPU_SLOT, new ItemStack(ModItems.TIER1_CPU));
 		computer.parts().setItem(CaseMenu.RAM_SLOTS, new ItemStack(ModItems.TIER3_RAM)); // no RAM, no boot
 		ItemStack eeprom = new ItemStack(ModItems.EEPROM);
-		eeprom.set(ModComponents.EEPROM_IMAGE, "board.waitForInterrupt(0.5, \"nothing\")"); // then it returns out of its EEPROM: an abort
+		eeprom.set(ModComponents.EEPROM_IMAGE, "board.waitForInterrupt(0.5)"); // then it returns out of its EEPROM: an abort
 		computer.parts().setItem(CaseMenu.EEPROM_SLOT, eeprom);
 		computer.parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER1_BATTERY.charged());
 		computer.pressPower();
@@ -102,7 +102,7 @@ public class CaseGameTest {
 		computer.parts().setItem(CaseMenu.CPU_SLOT, new ItemStack(ModItems.TIER1_CPU));
 		computer.parts().setItem(CaseMenu.RAM_SLOTS, new ItemStack(ModItems.TIER3_RAM));
 		ItemStack eeprom = new ItemStack(ModItems.EEPROM);
-		eeprom.set(ModComponents.EEPROM_IMAGE, "board.waitForInterrupt(nil, \"nothing\")");
+		eeprom.set(ModComponents.EEPROM_IMAGE, "board.waitForInterrupt()");
 		computer.parts().setItem(CaseMenu.EEPROM_SLOT, eeprom);
 		computer.parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER1_BATTERY.charged());
 		computer.pressPower();
@@ -125,9 +125,9 @@ public class CaseGameTest {
 		computer.parts().setItem(CaseMenu.RAM_SLOTS, new ItemStack(ModItems.TIER3_RAM)); // no RAM, no boot
 		ItemStack chip = new ItemStack(ModItems.EEPROM);
 		chip.set(ModComponents.EEPROM_IMAGE, """
-			board.invoke("eeprom", "set", [[board.invoke("console", "write", "second script") while true do board.waitForInterrupt(nil, 'park') end]])
+			board.invoke("eeprom", "set", [[board.invoke("console", "write", "second script") while true do board.waitForInterrupt() end]])
 			board.invoke("console", "write", "first script")
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		computer.parts().setItem(CaseMenu.EEPROM_SLOT, chip);
 		computer.parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER1_BATTERY.charged());
@@ -156,10 +156,10 @@ public class CaseGameTest {
 			for i = 1, 6 do
 			  total = total + i
 			  board.invoke("console", "write", tostring(i))
-			  board.waitForInterrupt(0.5, "nothing")
+			  board.waitForInterrupt(0.5)
 			end
 			board.invoke("console", "write", " total " .. total)
-			while true do board.waitForInterrupt(nil, 'park') end
+			while true do board.waitForInterrupt() end
 			""");
 		computer.parts().setItem(CaseMenu.EEPROM_SLOT, eeprom);
 		computer.parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER1_BATTERY.charged());
@@ -180,6 +180,96 @@ public class CaseGameTest {
 				helper.assertTrue(again.terminal().buffer().row(0).strip().endsWith("6 total 21"), "it goes on: " + again.terminal().buffer().row(0).strip());
 				helper.assertTrue(TestPrograms.parked(again.machine()), "and parks");
 			})
+			.thenSucceed();
+	}
+
+	/** Shows what the bus says came and went, and what comes of its robotic piston's pushes, a word each. */
+	private static final String WATCHES_ITS_PISTON = """
+		local arm
+		repeat
+		  for _, device in ipairs(board.list()) do arm = device.type == "actuator" and device.id or arm end
+		until arm or not board.waitForInterrupt(0.1)
+		while select(2, board.read("bus", "events")) do end
+		local function say(word) board.invoke("console", "write", word .. " ") end
+		say("ready")
+		while true do
+		  board.waitForInterrupt(nil, "bus", arm)
+		  for _, id in ipairs({"bus", arm}) do
+		    for _, queue in ipairs({"actions", "events"}) do
+		      while board.queues(id)[queue] do
+		        local _, item = board.read(id, queue)
+		        if not item then break end
+		        say(item.event)
+		      end
+		    end
+		  end
+		end
+		""";
+
+	/** A computer on a robotic piston's cable port, running {@link #WATCHES_ITS_PISTON}. */
+	private static CaseBlockEntity withPiston(GameTestHelper helper) {
+		helper.setBlock(POS.above(), ModBlocks.ROBOTIC_PISTON.defaultBlockState()
+			.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.FACING, Direction.DOWN)); // (its cable port against the case)
+		CaseBlockEntity computer = install(place(helper), true, false);
+		ItemStack eeprom = new ItemStack(ModItems.EEPROM);
+		eeprom.set(ModComponents.EEPROM_IMAGE, WATCHES_ITS_PISTON);
+		computer.parts().setItem(CaseMenu.EEPROM_SLOT, eeprom);
+		computer.pressPower();
+		return computer;
+	}
+
+	private static void shows(GameTestHelper helper, String words) {
+		String row = helper.getBlockEntity(POS, CaseBlockEntity.class).terminal().buffer().row(0).strip();
+		helper.assertValueEqual(row, words, "what its program saw");
+	}
+
+	private static com.payonel.modularcomputers.device.RoboticPiston piston(GameTestHelper helper) {
+		return helper.getBlockEntity(POS.above(), com.payonel.modularcomputers.block.RoboticPistonBlockEntity.class).device();
+	}
+
+	private static void push(GameTestHelper helper) {
+		helper.assertTrue(!piston(helper).push(new com.payonel.modularcomputers.runtime.Arguments(List.of("up"))).failed(), "a push starts");
+	}
+
+	/** The computer as its save says, in its chunk again. */
+	private static void loadAgain(GameTestHelper helper, net.minecraft.nbt.CompoundTag saved) {
+		helper.getLevel().setBlockEntity(BlockEntity.loadStatic(helper.absolutePos(POS), helper.getBlockState(POS), saved, helper.getLevel().registryAccess()));
+	}
+
+	/** Its cabled devices are found before its saved program goes on: a load isn't news to it. */
+	@GameTest(maxTicks = 400)
+	public void aLoadedComputersProgramIsntToldItsCabledDevicesLeft(GameTestHelper helper) {
+		CaseBlockEntity computer = withPiston(helper);
+		helper.startSequence()
+			.thenWaitUntil(() -> shows(helper, "ready"))
+			.thenExecute(() -> loadAgain(helper, computer.saveWithFullMetadata(helper.getLevel().registryAccess())))
+			.thenIdle(30)
+			.thenExecute(() -> {
+				shows(helper, "ready");
+				push(helper);
+			})
+			.thenWaitUntil(() -> shows(helper, "ready push"))
+			.thenSucceed();
+	}
+
+	/** A cabled device outlives its computer's unload: what its program had under way ends meanwhile, and its result waits for it. */
+	@GameTest(maxTicks = 400)
+	public void aCabledPistonsResultWaitsForItsUnloadedComputer(GameTestHelper helper) {
+		CaseBlockEntity computer = withPiston(helper);
+		net.minecraft.nbt.CompoundTag[] saved = new net.minecraft.nbt.CompoundTag[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> shows(helper, "ready"))
+			.thenExecute(() -> {
+				push(helper);
+				saved[0] = computer.saveWithFullMetadata(helper.getLevel().registryAccess());
+				helper.getLevel().removeBlockEntity(helper.absolutePos(POS)); // (its chunk unloaded; the piston's, the next one, stays)
+			})
+			.thenIdle(40)
+			.thenExecute(() -> {
+				helper.assertTrue(piston(helper).queues().getFirst().used() == 1, "its push has ended, unread");
+				loadAgain(helper, saved[0]);
+			})
+			.thenWaitUntil(() -> shows(helper, "ready push"))
 			.thenSucceed();
 	}
 

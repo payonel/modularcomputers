@@ -22,10 +22,6 @@ local function said(entry)
 end
 
 return {
-  -- A request opens a connection that only close ends: what a file's requests leave open is closed
-  -- with the file (devfs), as a socket's connection is, so a process that dies mid-download doesn't
-  -- hold one of the card's few requests for good.
-  opens = {request = "close"},
   get = function(entry)
     local how = entry.ok and entry.result or entry.call.progress -- (done: its result; else how far it got)
     local status = entry.ok and tostring(how.status) or "-"

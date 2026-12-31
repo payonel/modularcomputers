@@ -71,10 +71,10 @@ class DeviceInterruptsTest {
 			var card = (com.payonel.modularcomputers.device.InternetCard) device;
 			card.request(new com.payonel.modularcomputers.runtime.Arguments(List.of("http://127.0.0.1/"))); // (refused, on its thread: an event)
 			long until = System.nanoTime() + 5_000_000_000L;
-			while (!card.interruptPending() && System.nanoTime() < until) {
+			while (!com.payonel.modularcomputers.machine.Reads.waiting(card) && System.nanoTime() < until) {
+				card.tick(); // (its block's tick: its entry goes into its log)
 				Thread.onSpinWait();
 			}
-			card.tick(); // (its block's tick: its interrupt)
 		}),
 		Map.entry(com.payonel.modularcomputers.device.AudioSensorCard.class, device -> ((com.payonel.modularcomputers.device.AudioSensorCard) device)
 			.hear(Map.of("event", "sound", "name", "minecraft:entity.pig.ambient", "at", Map.of("forward", 1.0, "right", 0.0, "up", 0.0)))),
@@ -180,8 +180,10 @@ class DeviceInterruptsTest {
 		String name = by.equals(BY_ID) ? id : connector;
 		bus.eeprom(new Eeprom("""
 			local got = board.waitForInterrupt(%d, "%s")
-			board.invoke("console", "write", tostring(got[1]))
-			while true do board.waitForInterrupt(nil, 'park') end
+			local id, queues = next(got)
+			local item = queues[1] and select(2, board.read(id, queues[1])) -- (a sound card's interrupt is about no queue)
+			board.invoke("console", "write", id .. "\\r\\n" .. type(item) .. "\\r\\n" .. table.concat(queues, ",") .. "\\r\\n" .. tostring(queues.missing))
+			while true do board.waitForInterrupt() end
 			""".formatted(WAIT_SECONDS, name)));
 		assertThat(machine.pressPower()).isEqualTo(Machine.PowerPress.ON);
 		settle(() -> machine.runner().map(r -> r.state() == Runner.State.WAITING).orElse(false));
@@ -192,6 +194,10 @@ class DeviceInterruptsTest {
 			.doesNotContain(name);
 		settle(() -> com.payonel.modularcomputers.machine.Parked.parked(machine));
 		assertThat(screen.buffer().row(0).strip()).as("answered by the name it was asked by").isEqualTo(name);
+		boolean queues = !device.queues().isEmpty();
+		assertThat(screen.buffer().row(1).strip()).as("the queue it says is ready has an item").isIn(queues ? List.of("table", "string") : List.of("nil"));
+		assertThat(screen.buffer().row(2).strip()).as("which queue").isIn(queues ? device.queues().stream().map(com.payonel.modularcomputers.bus.DeviceQueue::name).toList() : List.of(""));
+		assertThat(screen.buffer().row(3).strip()).isEqualTo("nil");
 	}
 
 	/** The tasks the machine asked the server thread for. */
@@ -207,6 +213,7 @@ class DeviceInterruptsTest {
 		long end = System.nanoTime() + 10_000_000_000L;
 		while (!done.getAsBoolean()) {
 			assertThat(System.nanoTime()).as("settled in time").isLessThan(end);
+			assertThat(machine.isPowered()).as(() -> "still on: " + machine.lastShutdown().message()).isTrue();
 			serve();
 			TestServer.awaitHost(machine);
 			machine.tick();

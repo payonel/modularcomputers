@@ -15,7 +15,7 @@ one, and where it came from.
 | Type | `hearing` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
 | Range | The game's own range for each sound |
-| Interrupt | Raised while events wait |
+| Queues | `events` (lossy) |
 | Power | A draw while it has power (a server setting: see [Settings](/settings/#power-draw)) |
 | Info | `kind` (`audio_sensor`) |
 
@@ -45,39 +45,40 @@ next one. Opening it to write fails with `EACCES`.
 tail -f /dev/hearing0
 ```
 
-The file's ioctls are the sensor's methods, by name, in any open mode:
-`sys.ioctl(fd, "pull")` answers the oldest event as a table, with numbers for its coordinates. A
+The file's ioctls are the sensor's methods, by name, in any open mode,
+and `read`, which gives the next event as a table, with numbers for its coordinates, waiting for one:
+`sys.ioctl(fd, "read")`. A
 sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
 [The sys library](/mcos/sys-api/)).
 
-Each file open on the sensor gets every event (a program and a `tail -f` each see them all).
-Within one file, its lines and `pull` take from the same events, in order: an event read as a line
-is gone from that file's `pull`, and the other way round. Polling loses nothing: an event a poll
-found waiting is the next one `pull` answers (or the next line read), so a program can wait with
-`sys.poll` and then take events with `pull` until it answers nil.
+Each file open on the sensor gets everything from its opening on (a program and a `tail -f` each see it
+all). Within one file, its lines and `read` take from the same events, in order: one read as a line
+is gone from that file's `read`, and the other way round. To wait for a limited time, `sys.poll` first
+(`PRI`).
 
 ## Methods
 
-### pull() → event or nil
-
-The oldest sound heard and waiting, as an event table (see Events), or nil when none waits. Each is
-taken once.
-
-<!-- lua-fragment -->
-```lua
-local event = sys.ioctl(fd, "pull")  -- {event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
-```
+None of its own beyond [every device's](/devices/).
 
 ## Events
 
+Each sound heard waits in its one [queue](/concepts/queues/), `events`: at the board,
+`board.read(sensor, "events")`.
+
+<!-- lua-fragment -->
+```lua
+local event = sys.ioctl(fd, "read")  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
+```
+
 | Field | Value |
 |---|---|
+| `seq` | its number, growing |
 | `event` | `"sound"` |
 | `name` | the sound's id |
 | `at` | `{forward, right, up}`: where it came from, from its computer's middle, in its frame, in blocks, to one decimal place |
-| `lost` | present when events were dropped: how many |
+| `lost` | present when events were dropped before this one was read: how many |
 
-Each sound heard raises the sensor's interrupt, which stays raised while any wait. At most its [ring depth](/concepts/interrupts/) wait. When more come, the oldest goes and the next event carries `lost`. Events are kept
+The queue is lossy: when it's full the oldest goes. Events are kept
 across a save, and dropped while no program runs. A [sound card](/devices/sound-card/) starting to
 play is heard once at its start.
 

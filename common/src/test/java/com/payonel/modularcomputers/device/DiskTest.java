@@ -151,7 +151,7 @@ class DiskTest {
 			seen.add(board.invoke("sata:0", "symlink", dir, link).failed());
 			seen.add(board.invoke("sata:0", "stat", link + com.payonel.modularcomputers.runtime.ProgramText.bytes("/日本.txt")).failure().table());
 			seen.add(board.invoke("sata:0", "mkdir", "/\u00ff").failure().table()); // (a byte 0xFF: no UTF-8)
-			seen.add(board.invoke("sata:0", "changes").first()); // (its first change: the directory made)
+			seen.add(com.payonel.modularcomputers.machine.Reads.next(board, "sata:0", "events")); // (its first change: the directory made)
 			com.payonel.modularcomputers.machine.Program.park(board);
 		});
 		assertThat(seen.get(0)).isEqualTo(false);
@@ -354,7 +354,7 @@ class DiskTest {
 		Handle[] kept = new Handle[1];
 		run(DiskTier.TIER_1, board -> {
 			kept[0] = (Handle) board.invoke("sata:0", "open", "/a", "w").first();
-			board.waitForInterrupt(1000, "nothing");
+			board.waitForInterrupt(1000);
 			com.payonel.modularcomputers.machine.Program.park(board);
 		});
 		assertThat(kept[0].isOpen()).isTrue();

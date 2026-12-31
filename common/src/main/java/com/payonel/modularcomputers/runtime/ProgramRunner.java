@@ -28,14 +28,8 @@ public final class ProgramRunner implements Runner {
 	public record Call(Function<Board, Object> call) implements Request {
 	}
 
-	/**
-	 * Wait for an interrupt from one of {@code sources} (any, when empty) until game tick
-	 * {@code until}; answered with those of them pending.
-	 */
-	public record Wait(long until, List<String> sources) implements Request {
-		List<String> ready(List<String> pending) {
-			return sources.isEmpty() ? pending : pending.stream().filter(sources::contains).toList();
-		}
+	/** Wait until one of {@code sources} is ready, or game tick {@code until}; answered with those that are, by id. */
+	public record Wait(long until, List<WaitSource> sources) implements Request {
 	}
 
 	/** The program returned out of its EEPROM: an abort. */
@@ -95,7 +89,12 @@ public final class ProgramRunner implements Runner {
 
 	@Override
 	public List<String> waitingFor() {
-		return state == State.WAITING && pending instanceof Wait wait ? wait.sources() : List.of();
+		return state == State.WAITING && pending instanceof Wait wait ? wait.sources().stream().map(source -> String.valueOf(source.id())).toList() : List.of();
+	}
+
+	@Override
+	public boolean parked() {
+		return state == State.WAITING && pending instanceof Wait wait && wait.sources().isEmpty() && wait.until() == Long.MAX_VALUE;
 	}
 
 	@Override
@@ -109,7 +108,7 @@ public final class ProgramRunner implements Runner {
 	}
 
 	@Override
-	public State tick(Board board, int calls, long now, java.util.function.Supplier<List<String>> interrupts) {
+	public State tick(Board board, int calls, long now) {
 		if (state != State.RUNNING && state != State.WAITING) {
 			return state;
 		}
@@ -117,11 +116,10 @@ public final class ProgramRunner implements Runner {
 		if (pending == null) {
 			thread.start(); // the first tick: the program begins
 		} else if (pending instanceof Wait wait) {
-			List<String> ready = wait.ready(interrupts.get());
-			if (ready.isEmpty() && now < wait.until()) {
+			answer = over(wait, board, now);
+			if (answer == null) {
 				return state = State.WAITING;
 			}
-			answer = ready;
 		} else if (pending instanceof Call call) {
 			answer = call.call().apply(board);
 			answered++;
@@ -142,11 +140,10 @@ public final class ProgramRunner implements Runner {
 					return state = State.CRASHED;
 				}
 				case Wait wait -> {
-					List<String> ready = wait.ready(interrupts.get());
-					if (ready.isEmpty() && now < wait.until()) {
+					answer = over(wait, board, now);
+					if (answer == null) {
 						return state = State.WAITING;
 					}
-					answer = ready;
 				}
 				case Call call -> {
 					if (calls <= 0) {
@@ -158,6 +155,22 @@ public final class ProgramRunner implements Runner {
 				}
 			}
 		}
+	}
+
+	/** What ends a wait now: what's ready (none: its time's up), or a queue it names that isn't there, looked for each time, as its device may have just come (null: it waits on). */
+	private static Object over(Wait wait, Board board, long now) {
+		for (WaitSource source : wait.sources()) {
+			String unknown = source.unknownQueue(board);
+			if (unknown != null) {
+				return new Unknown("no queue " + unknown + " on " + source.id());
+			}
+		}
+		java.util.Map<Object, WaitSource.Ready> ready = WaitSource.readyOf(board, wait.sources());
+		return ready.isEmpty() && now < wait.until() ? null : ready;
+	}
+
+	/** A wait's answer: the program's mistake. */
+	private record Unknown(String message) {
 	}
 
 	@Override
@@ -231,12 +244,32 @@ public final class ProgramRunner implements Runner {
 		}
 
 		@Override
+		public java.util.Optional<java.util.Map<String, QueueInfo>> queues(Object id) {
+			return call(board -> board.queues(id));
+		}
+
+		@Override
+		public Result read(Object id, String queue, long max) {
+			return call(board -> board.read(id, queue, max));
+		}
+
+		@Override
+		public java.util.Optional<List<String>> ready(Object id) {
+			return call(board -> board.ready(id));
+		}
+
+		@Override
 		@SuppressWarnings("unchecked")
-		public List<String> waitForInterrupt(double seconds, String... sources) {
+		public java.util.Map<Object, WaitSource.Ready> waitForInterrupt(double seconds, Object... sources) {
+			List<WaitSource> all = WaitSource.all(sources);
 			long now = (long) (Long) runner.request(new Call(Board::uptime));
 			long ticks = Math.max(0, Math.round(seconds * 20));
 			long until = ticks > Long.MAX_VALUE - now ? Long.MAX_VALUE : now + ticks; // (a wait for ever doesn't wrap round into the past)
-			return (List<String>) runner.request(new Wait(until, List.of(sources)));
+			Object answer = runner.request(new Wait(until, all));
+			if (answer instanceof Unknown unknown) {
+				throw new IllegalArgumentException(unknown.message());
+			}
+			return (java.util.Map<Object, WaitSource.Ready>) answer;
 		}
 
 		@Override

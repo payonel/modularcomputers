@@ -35,7 +35,7 @@ public class RoboticPistonGameTest {
 
 	/** Its next end, taken (null: none yet). */
 	private static Object next(RoboticPistonBlockEntity piston) {
-		return GameTests.withoutCall(piston.device().pull(new Arguments(List.of())).first());
+		return GameTests.withoutCall(Queued.next(piston.device()));
 	}
 
 	/** A blocked end (the user's: one shape): the block that won't move (null: none to name), its face the world's way. */
@@ -48,7 +48,7 @@ public class RoboticPistonGameTest {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
 		helper.setBlock(PISTON.east(), Blocks.STONE);
 		Result pushed = push(piston, "east");
-		helper.assertTrue(!pushed.failed() && Boolean.TRUE.equals(pushed.first()), "a push: true");
+		helper.assertTrue(Queued.started(pushed), "a push: true");
 		helper.startSequence()
 			.thenWaitUntil(() -> {
 				helper.assertBlockPresent(Blocks.STONE, PISTON.east(2));
@@ -64,10 +64,10 @@ public class RoboticPistonGameTest {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
 		ends(piston);
 		helper.setBlock(PISTON.west(), Blocks.OBSIDIAN);
-		helper.assertTrue(Boolean.TRUE.equals(push(piston, "down").first()), "the cable's side: a command too");
+		helper.assertTrue(Queued.started(push(piston, "down")), "the cable's side: a command too");
 		Object cable = next(piston);
 		helper.assertTrue(java.util.Objects.equals(cable, blocked("push", "minecraft:air", "down")), "blocked by what's on it (no cable here): " + cable);
-		helper.assertTrue(Boolean.TRUE.equals(push(piston, "west").first()), "a command: true, its end says how");
+		helper.assertTrue(Queued.started(push(piston, "west")), "a command: true, its end says how");
 		helper.assertTrue(java.util.Objects.equals(next(piston), blocked("push", "minecraft:obsidian", "west")), "blocked by the obsidian, west");
 		helper.assertBlockPresent(Blocks.OBSIDIAN, PISTON.west());
 		helper.assertTrue(push(piston, "sideways").failed(), "no such side");
@@ -113,11 +113,11 @@ public class RoboticPistonGameTest {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_STICKY_PISTON);
 		helper.setBlock(PISTON.north(), Blocks.STONE);
 		ends(piston);
-		helper.assertTrue(Boolean.TRUE.equals(move(piston, "retract", "north").first()), "nothing out to retract: nothing to do, true (the user's: a lit lamp lit again)");
+		helper.assertTrue(Queued.started(move(piston, "retract", "north")), "nothing out to retract: nothing to do, true (the user's: a lit lamp lit again)");
 		helper.assertTrue(java.util.Objects.equals(next(piston), Map.of("event", "retract", "ok", true)), "and its end, ok");
 		helper.assertTrue(!move(piston, "extend", "north").failed(), "extend");
 		helper.assertTrue(!move(piston, "extend", "north").failed(), "extend again: it's out, true");
-		helper.assertTrue(Boolean.TRUE.equals(push(piston, "north").first()), "a push with its arm out: it's out, true");
+		helper.assertTrue(Queued.started(push(piston, "north")), "a push with its arm out: it's out, true");
 		var registries = helper.getLevel().registryAccess();
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.north()))

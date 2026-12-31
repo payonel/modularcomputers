@@ -1,7 +1,6 @@
 package com.payonel.modularcomputers.runtime;
 
 import java.util.List;
-import java.util.function.Supplier;
 
 /**
  * A program running on a CPU, as the host drives it: each tick (and when it asks) the server thread
@@ -30,9 +29,14 @@ public interface Runner {
 
 	State state();
 
-	/** The interrupt sources it waits on now (any, when empty); nothing while it isn't waiting. */
+	/** The ids it waits on now, by name; none while it isn't waiting, or only sleeps. */
 	default List<String> waitingFor() {
 		return List.of();
+	}
+
+	/** Whether it sleeps for ever, waiting on nothing: a program that's done, leaving the machine on ({@code Program.park}). */
+	default boolean parked() {
+		return false;
 	}
 
 	/** How many calls the host has answered, all told. */
@@ -43,10 +47,10 @@ public interface Runner {
 
 	/**
 	 * Host side: lets the program run, answering at most {@code calls} motherboard calls with
-	 * {@code board}, the real one. {@code now} is the game tick; {@code interrupts} lists the
-	 * pending interrupts, for a waiting program.
+	 * {@code board}, the real one, which says what's ready for a waiting program ({@link
+	 * Board#ready}). {@code now} is the game tick.
 	 */
-	State tick(Board board, int calls, long now, Supplier<List<String>> interrupts);
+	State tick(Board board, int calls, long now);
 
 	/** Stops the program, wherever it's paused: the machine lost power or unloaded. */
 	void stop();
@@ -70,14 +74,14 @@ public interface Runner {
 	}
 
 	/**
-	 * Server thread: the sources with an interrupt raised now (the bus, devices with data they still
-	 * hold), published as soon as one rises, like an interrupt controller's status register.
+	 * Server thread: something changed in what's ready on {@code board}: published to the program as
+	 * soon as it rises, like an interrupt controller's status register.
 	 */
-	default void interruptsRaised(List<String> raised) {
+	default void interruptsRaised(Board board) {
 	}
 
-	/** Server thread: these addresses' devices left the bus (or were replaced): what was taken from them for the program and not yet handed over goes. */
-	default void devicesLeft(java.util.Collection<String> addresses) {
+	/** Server thread: these devices, by their names, left the bus (or were replaced): what was taken from them for the program and not yet handed over goes. */
+	default void devicesLeft(java.util.Collection<String> names) {
 	}
 
 	/** The program's memory, which devices charge what they hold for it to ({@link Arguments#account}). */

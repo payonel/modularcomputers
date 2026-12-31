@@ -509,9 +509,9 @@ public class CableClientGameTest implements FabricClientGameTest {
 			setblock(singleplayer, screen, "robotic_sticky_piston[facing=north]");
 			context.waitTicks(3);
 			BufferedImage before = read(context.takeScreenshot("robotic-piston-in"));
-			String pushed = singleplayer.getServer().computeOnServer(server -> String.valueOf(((com.payonel.modularcomputers.block.RoboticPistonBlockEntity) server.overworld().getBlockEntity(screen))
-				.device().push(new com.payonel.modularcomputers.runtime.Arguments(List.of("east")))));
-			check(pushed.contains("true"), "pushed: " + pushed);
+			String refused = singleplayer.getServer().computeOnServer(server -> String.valueOf(((com.payonel.modularcomputers.block.RoboticPistonBlockEntity) server.overworld().getBlockEntity(screen))
+				.device().push(new com.payonel.modularcomputers.runtime.Arguments(List.of("east"))).failure()));
+			check(refused.equals("null"), "pushed: " + refused);
 			context.waitFor(client -> client.level.getBlockState(screen.east()).is(com.payonel.modularcomputers.block.ModBlocks.ROBOTIC_PISTON_ARM));
 			context.waitTicks(2);
 			BufferedImage out = read(context.takeScreenshot("robotic-piston-out"));

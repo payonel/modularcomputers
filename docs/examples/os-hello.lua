@@ -8,6 +8,6 @@ local SECONDS = 5 -- how long the message stays before the computer turns off
 -- "console" is every screen on the bus at once. A terminal needs \r\n to start a new line.
 board.invoke("console", "write", "Hello from my own OS, booted from " .. disk .. "\r\n")
 
--- Waiting for an interrupt from no device is a sleep: nothing wakes it until the time is up.
-board.waitForInterrupt(SECONDS, "nothing")
+-- Waiting for no device is a sleep: nothing wakes it until the time is up.
+board.waitForInterrupt(SECONDS)
 board.poweroff()

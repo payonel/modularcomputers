@@ -1,7 +1,7 @@
 -- Lift a friend to a higher floor: hold the nearest player (or any creature) in the energy field,
 -- carry them up FLOORS floors and over onto the floor's edge in front of the computer, and let
--- them go there. Each move is waited for: its event (move) says whether it got there, or what
--- stopped it.
+-- them go there. Each move is waited for: its result, in the card's actions queue, says whether it
+-- got there, or what stopped it.
 local sys = require("sys")
 
 local FLOOR = 4 -- blocks a floor
@@ -10,20 +10,12 @@ local OVER = 2 -- blocks forward, onto the floor above
 
 local card = assert(sys.open("/dev/field0"))
 
--- Waits for the card's next event, and gives it.
-local function event()
-  while true do
-    local got = sys.ioctl(card, "pull")
-    if got then
-      return got
-    end
-    sys.poll({[card] = {PRI = true}})
-  end
-end
-
 local function go(forward, up)
-  assert(sys.ioctl(card, "move", forward, 0, up))
-  local moved = event()
+  local action = assert(sys.ioctl(card, "move", forward, 0, up)) -- (its number)
+  local moved
+  repeat
+    moved = assert(sys.ioctl(card, "read", "actions")) -- the next result, waiting for it
+  until moved.action >= action
   if not moved.ok then
     if moved.why == "blocked" then -- (the block in the way, - when none is named, and the face of what it holds that met it)
       print("blocked " .. (moved.name ~= "" and moved.name or "-") .. " " .. moved.face)
