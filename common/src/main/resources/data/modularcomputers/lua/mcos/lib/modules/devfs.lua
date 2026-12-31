@@ -127,13 +127,20 @@ local function find(path)
   return devices[name], k.devices.byname[name]
 end
 
--- A device call's failure as an errno: a device that's gone (not_found, a device: k.invoke has read
--- the bus again, the kernel's view was out of date) is ENODEV; anything else, 'errno' (EIO unless said).
+-- A device's failure as an errno: a fault (the machine's own: a part missing, an I/O or internal error)
+-- is EIO, whatever was asked, as a Linux driver's; anything else, 'errno'.
+local function errnoof(failure, errno)
+  return type(failure) == "table" and failure.why == "fault" and "EIO" or errno
+end
+
+-- A device call's failure, as a file's: a device that's gone (not_found, a device: k.invoke has read
+-- the bus again, the kernel's view was out of date) is ENODEV; a fault, EIO; anything else, 'errno'
+-- (EIO unless said).
 local function failed(why, errno, failure)
   if type(failure) == "table" and failure.why == "not_found" and failure.kind == "device" then
     return fail("ENODEV")
   end
-  return fail(errno or "EIO")
+  return fail(errnoof(failure, errno or "EIO"))
 end
 
 -- Drivers, by device type: a device whose data is a table, not text, has one on the boot disk
@@ -1017,11 +1024,11 @@ local function noqueue(name)
 end
 
 -- A device's method as an ioctl's answer: the method's (true for a method that answers nothing, as a
--- Linux ioctl's 0), or why it failed (its word), EINVAL, then the failure itself, {why, ...} (its
+-- Linux ioctl's 0), or why it failed (its word), EINVAL (EIO for a fault), then the failure itself, {why, ...} (its
 -- fields: the device's own shape for that why).
 local function answered(answer)
   if not answer[1] then
-    return nil, tostring(answer[2]), answer[3] or "EINVAL", answer[4]
+    return nil, tostring(answer[2]), errnoof(answer[4], answer[3] or "EINVAL"), answer[4]
   elseif answer.n == 1 then
     return true -- (a method that answers nothing: done)
   end
@@ -1198,7 +1205,7 @@ function k.handlefile(handle)
       end
       local answer = table.pack(k.invoke(handle, op, ...))
       if not answer[1] then
-        return nil, answer[2], "EINVAL", answer[3]
+        return nil, answer[2], errnoof(answer[3], "EINVAL"), answer[3]
       end
       return answered(answer)
     end,

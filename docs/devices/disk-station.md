@@ -50,8 +50,8 @@ The station's file is text, as a sysfs attribute is.
   disk with no label ends after its capacity). An empty slot is `slot -`. The file holds the slots
   as they were when it was first read; seek back to the start to read them afresh.
 - **Write**: each line written is an action, done at once: `format`, `wipe`, `clone`, `install` or
-  `update`. Any other line fails the write with `EINVAL`, and so does an action the station refuses
-  (a `fault`: no disk, no power; `limit`, `of = "disk"`: the source too big for the target). Through `io`, a write is buffered: the line goes when the
+  `update`. Any other line fails the write with `EINVAL`. An action the station refuses fails it too:
+  with `EIO` for a `fault` (no disk, no power), with `EINVAL` for a `limit` (`of = "disk"`: the source too big for the target). Through `io`, a write is buffered: the line goes when the
   file is flushed or closed, and that call reports the failure.
 - For `sys.poll`, the file is always ready to read and to write, and never has `PRI` (the station has
   no interrupt).
@@ -64,7 +64,7 @@ echo install > /dev/diskstation0
 ### Its ioctls are its methods
 
 The file's ioctls are the methods below, by name, in any open mode. They say why an action was
-refused, as a write cannot: the ioctl gives `nil`, its why (`fault`, `limit`), `EINVAL` and the failure
+refused, as a write cannot: the ioctl gives `nil`, its why (`fault`, `limit`), `EINVAL` (`EIO` for a `fault`) and the failure
 (`{why = "fault", condition = "missing", part = "power", message = "power required"}`). An action that worked gives `true`.
 
 <!-- lua-fragment -->

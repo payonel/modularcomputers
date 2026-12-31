@@ -87,7 +87,7 @@ print(sys.ioctl(card, "address"))  -- this card's address
 sys.ioctl(card, "setWake", "letmein")
 ```
 
-A method's failure is `nil`, its why, `EINVAL` and the failure itself (`{why = "limit", ...}`); a
+A method's failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "limit", ...}`); a
 card that has gone is `ENODEV`. The
 kernel's own ioctl `setLabel` sets the card's label (see [/dev](/mcos/dev/)).
 

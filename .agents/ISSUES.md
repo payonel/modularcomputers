@@ -11,10 +11,6 @@ None known.
 
 ## Gaps
 
-- **A device's own fault through an ioctl is `EINVAL`.** devfs's ioctl (`devfs.lua`, the
-  `return nil, why, "EINVAL", failure` after the `limit` check, ~line 860) gives every refusal
-  `EINVAL`; Linux reports a device's own failure (`fault`: `io_error`, `internal_error`, `missing`)
-  as `EIO`. Recommended: `fault` → `EIO`.
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the robotic piston (its arms), the photomask (its
   work), the screen (what it shows; its keys come as data), a case's battery (its charge). Each

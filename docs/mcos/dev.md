@@ -24,9 +24,11 @@ An open file holds the device's **id**, not its name: it reaches that device or 
 Every device file's ioctls are its device's [methods](/concepts/bus/), by name, with the
 method's arguments, in any open mode, as a Linux device's ioctls are its driver's API. The answer is
 the method's (`true` for a method that answers nothing); a method's failure is `nil`, its why (a
-word: `busy`, `fault`, `denied`...), `EINVAL`, and then the failure itself, a table of its
+word: `busy`, `fault`, `denied`...), its errno, and then the failure itself, a table of its
 why and its fields (`{why = "fault", condition = "missing", part = "legs", message = "legs required"}`: each why always
-has the same fields; a `message` is for a person to read, never to parse); a device gone is `ENODEV`.
+has the same fields; a `message` is for a person to read, never to parse). The errno is `EIO` when the
+device itself is at fault (its why is `fault`: a part missing, an I/O error), `ENODEV` when it's gone, and
+`EINVAL` for any other refusal, as Linux's are. A line written to the file fails with the same ones.
 A device with its results unread takes no more actions: one given then waits, as for a busy device,
 until they're read (see [Queues](/concepts/queues/)).
 

@@ -56,7 +56,7 @@ Each terminal also has a file of its own, `/dev/terminal0` (`terminal1` for the 
 - **Poll:** always ready for `IN` (that text). Ready for `PRI` while keys wait
   that this file hasn't read.
 - **ioctls:** the terminal's methods below, by name, with their arguments. A method that answers
-  nothing gives `true`; a failure is `nil`, its why, `EINVAL` and the failure itself (see
+  nothing gives `true`; a failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (see
   [/dev](/mcos/dev/)), or `ENODEV` once the terminal is gone. `setLabel` sets its label, as on every device file.
 
 <!-- lua-fragment -->

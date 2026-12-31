@@ -1442,8 +1442,8 @@ function k.setlabel(device, label)
     return fail("EINVAL")
   end
   local ok, failure = board.setLabel(device.id, label or "")
-  if not ok then -- (no home for one: denied, not_labelable; else the label can't be one)
-    return fail(failure.why == "denied" and failure.reason == "not_labelable" and "EPERM" or "EINVAL")
+  if not ok then -- (the host's own fault; no home for one: denied, not_labelable; else the label can't be one)
+    return fail(failure.why == "fault" and "EIO" or failure.why == "denied" and failure.reason == "not_labelable" and "EPERM" or "EINVAL")
   end
   described[device.id].label = label ~= "" and label or nil
   device.label = described[device.id].label

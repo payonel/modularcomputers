@@ -6,8 +6,8 @@
 --
 -- Reading the station's file gives a line a slot: "target 2 hfs 40960 4194304 backups" (the slot,
 -- then its disk's tier, format, bytes used, capacity and label), or "source -" for an empty slot. A
--- line written is an action, done at once; a write that fails (the action refused) fails with
--- EINVAL. (The station's methods, as ioctls, say why: see disk-station-clone.lua.)
+-- line written is an action, done at once; a write whose action is refused fails: EIO
+-- when the station lacks something (a disk, power), else EINVAL. (The station's methods, as ioctls, say why: see disk-station-clone.lua.)
 local ACTIONS = {format = true, wipe = true, clone = true, install = true, update = true}
 
 local action, station = ...

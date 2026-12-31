@@ -42,7 +42,7 @@ any player.
   as its `events` [queue](/concepts/queues/) holds; a `lost n` line says some went before a reader took them.
 - **Poll:** `IN` and `PRI` once a line is there to read.
 - **ioctls:** its methods below, by name, in any open mode:
-  `sys.ioctl(fd, "command", "time set day")`; and `read`, its log's next entry as a table. A failure is `nil`, its why, `EINVAL` and the
+  `sys.ioctl(fd, "command", "time set day")`; and `read`, its log's next entry as a table. A failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the
   failure.
   `setLabel` sets its label, as on every device file.
 

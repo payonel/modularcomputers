@@ -89,7 +89,7 @@ df                      # each mounted disk's size and use
 
 The file's ioctls are the disk's methods below but `open`, by name, with their arguments, in any open mode,
 on either format, mounted or not. A method that answers nothing gives `true`; one that fails gives
-`nil`, its why, `EINVAL` and the failure itself (`{why = "not_found", ...}`: see
+`nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "not_found", ...}`: see
 [/dev](/mcos/dev/)); a disk that is gone gives `ENODEV`.
 
 <!-- lua-fragment -->

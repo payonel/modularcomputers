@@ -82,7 +82,7 @@ GET http://10.0.0.1/ - 2ms 0 denied private 10.0.0.1
 - **poll:** `IN` and `PRI` while a line of the log waits. A request has its own descriptor to poll.
 
 An ioctl's answer is the method's (`true` for `close`, which answers nothing). A method's failure is
-`nil`, its why, `EINVAL`, and the failure itself (below); a card that has gone is `ENODEV`.
+`nil`, its why, `EINVAL` (`EIO` for a `fault`), and the failure itself (below); a card that has gone is `ENODEV`.
 
 ## Failures
 

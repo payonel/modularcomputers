@@ -73,7 +73,7 @@ tail -f /dev/redstone0
 
 The file's ioctls are the card's methods, by name, in any open mode:
 `sys.ioctl(fd, "set", {north = {powered = 15}})`. A method that fails answers `nil`, its why,
-`EINVAL` and the failure itself (`{why = "bad_argument", ...}`: see [/dev](/mcos/dev/)); a card that
+`EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "bad_argument", ...}`: see [/dev](/mcos/dev/)); a card that
 is gone, `ENODEV`. `setLabel` labels the card, as for any device (see
 [The sys library](/mcos/sys-api/)).
 

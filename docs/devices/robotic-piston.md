@@ -52,7 +52,7 @@ Its file is `/dev/actuator0` (`actuator1` for the next; its type is `actuator`, 
 - **Poll:** ready for `IN` and `PRI` while a move's result is waiting to be read.
 - **ioctls:** its methods below, by name, with the face as their argument, and `read`, the next move's
   result as a table, waiting for it. A move that can't start is
-  `nil`, its why, `EINVAL` and the failure itself (`{why = "bad_argument", argument = 1, value =
+  `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "bad_argument", argument = 1, value =
   "sideways", expected = "face"}`); a
   piston that has left the bus (its cable cut, say) is `ENODEV`. `setLabel` sets its label, as on
   every device file.

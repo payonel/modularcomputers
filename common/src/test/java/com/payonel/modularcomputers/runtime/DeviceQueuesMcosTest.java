@@ -938,6 +938,26 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("work EINVAL");
 	}
 
+	// What a call's failure is to a program: its errno.
+
+	/** The device's own fault is EIO, as Linux's drivers say, by an ioctl and by a line written; a wrong argument stays EINVAL (the user's, 2026-12-31). */
+	@Test
+	void aDevicesOwnFaultIsEioAndAWrongArgumentEinval() {
+		devices.put(Motherboard.exp(1), new com.payonel.modularcomputers.device.CraftingCard()); // (in no robot: its methods are faults, robotics missing)
+		devices.put(Motherboard.exp(2), new com.payonel.modularcomputers.device.SoundCard());
+		boot();
+		run("errnos", """
+			local card = assert(sys.open("/dev/crafting0", "r+"))
+			local none, why, errno, failure = sys.ioctl(card, "craft")
+			local line = select(3, sys.write(card, "drop\\n"))
+			local notaline = select(3, sys.write(card, "dance\\n"))
+			local dsp = assert(sys.open("/dev/dsp", "w"))
+			local _, wrong, wrongerrno = sys.ioctl(dsp, "setFormat", {rate = 9})
+			out(tostring(none), why, errno, failure.condition, failure.part, line, notaline, wrong, wrongerrno)
+			""");
+		says("nil fault EIO missing robotics EIO EINVAL bad_argument EINVAL");
+	}
+
 	// A sound card's events: how full its buffer is, only the last kept.
 
 	/** A sound card that plays while {@code plays[0]}. */

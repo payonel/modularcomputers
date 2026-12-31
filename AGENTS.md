@@ -377,7 +377,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   never follows one), and the VFS goes on. No refusal is a bare string (`Result.fail` takes only a
   `Failure`). mcos's
   kernel reads a failure through `k.invoke` (its why as a word, then the table), and an ioctl
-  gives a program `nil, why, errno, failure`; an end says it flat (its why's fields beside `why`).
+  gives a program `nil, why, errno, failure`, a `fault` as `EIO` (a driver's own failure on Linux; a line
+  written too: the user's, 2026-12-31), any other refusal `EINVAL`; an end says it flat (its why's fields beside `why`).
   **A `network` failure's message is its reason's own** (`Failure.network`'s table: a closed list of
   reasons, each its words), never Java's text, which goes to the log; what isn't the network's (the
   card's bug) is an internal error.
