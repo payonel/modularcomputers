@@ -313,7 +313,8 @@ Since boot.
 
 ### sys.klog(after) → list
 The kernel's log (the last 200 entries) since the entry numbered `after`, oldest first: `{seq, time,
-source, id, text}` each. `"clear"` empties it. `dmesg` reads it.
+source, id, text}` each: devices joining and leaving, mounts, crashes, the kernel's messages; never what a
+device gives. `"clear"` empties it. `dmesg` reads it.
 
 ### sys.reboot(how)
 `"poweroff"` or `"restart"`: every process ends (its files closed, so the disks get what was

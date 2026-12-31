@@ -15,9 +15,9 @@ hidden: true
 
 ## Description
 
-<strong>dmesg</strong> prints the kernel's log, oldest first: devices joining and leaving the bus, each event the kernel takes from a device (a motion, a result, a frame), mounts, a process that crashed (past its own error handler: a program's error is reported by the program, as an exit), and the kernel's own messages. It keeps the last 200.
+<strong>dmesg</strong> prints the kernel's log, oldest first: devices joining and leaving the bus, mounts, a process that crashed (past its own error handler: a program's error is reported by the program, as an exit), and the kernel's own messages. It keeps the last 200. What a device gives (a motion, a result, a frame) isn't in it: read the device's file, as <strong>cat /dev/motion0</strong>.
 
-Each line is an entry, as OpenOS's <strong>dmesg</strong> showed events: the time by the world's clock, in brackets; where it came from (a device's name as <strong>lsdev</strong>(1) gives it, or <strong>mount</strong>, <strong>kernel</strong>, a process as its path and pid); the device's id; and what happened. On a terminal they're in color, OpenOS's: the time red, where green, the id yellow.
+Each line is an entry: the time by the world's clock, in brackets; where it came from (a device's name as <strong>lsdev</strong>(1) gives it, or <strong>mount</strong>, <strong>kernel</strong>, a process as its path and pid); the device's id; and what happened. On a terminal they're in color, as OpenOS's <strong>dmesg</strong> was: the time red, where green, the id yellow.
 
 ## Options
 
@@ -44,7 +44,7 @@ dmesg | grep storage
 
 ## Notes
 
-Linux's <strong>dmesg</strong> shows seconds since boot and the kernel's subsystems' messages; mcos's shows the world's time, and the devices' events as OpenOS's did.
+Linux's <strong>dmesg</strong> shows seconds since boot and the kernel's subsystems' messages; mcos's shows the world's time. OpenOS's showed every device's events too; mcos's does not.
 
 ## See also
 

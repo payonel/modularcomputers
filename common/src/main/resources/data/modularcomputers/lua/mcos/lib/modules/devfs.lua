@@ -198,13 +198,13 @@ local function deepcopy(value)
 end
 
 -- An item (or bytes) into a reader's pipe, but for what waited in the device before it began
--- (skip: how many, those the device lost since among them): whether it's one it gets.
+-- (skip: how many, those the device lost since among them).
 local function put(pipe, item)
   if type(item) == "string" then
     local before = math.min(pipe.skip, #item)
     pipe.skip = pipe.skip - before
     if before == #item then
-      return false
+      return
     end
     pipe[#pipe + 1] = item:sub(before + 1)
   else
@@ -213,7 +213,7 @@ local function put(pipe, item)
     pipe.skip, lost = pipe.skip - before, lost - before
     if pipe.skip > 0 then
       pipe.skip = pipe.skip - 1
-      return false
+      return
     end
     item = deepcopy(item)
     item.lost = lost > 0 and lost or nil
@@ -224,7 +224,6 @@ local function put(pipe, item)
     pipe.old = math.max(0, pipe.old - 1)
     pipe.lost = pipe.lost + (type(gone) == "table" and 1 + (gone.lost or 0) or 0)
   end
-  return true
 end
 
 -- A pipe's oldest item, taken (bytes: all of them, at most n).
@@ -259,9 +258,8 @@ local function full(id, name)
 end
 
 -- Takes a queue's next item from its device, into every reader's pipe: true and it; false when it has
--- none; nil, why and the failure when it can't be read. 'own': the kernel looks for itself, so what no
--- reader hears isn't logged (a sound card's buffer, twice a second as it plays).
-local function fetch(id, name, own)
+-- none; nil, why and the failure when it can't be read.
+local function fetch(id, name)
   local ok, item, failure = k.read(id, name)
   if not ok then
     return nil, item, failure
@@ -270,26 +268,21 @@ local function fetch(id, name, own)
   end
   taken[id] = (taken[id] or 0) + 1
   k.delivered = true -- (maybe into other files' pipes: their waiters have news, a pass of their own)
-  local heard, given = false, false
   for reader in pairs(readers[id] or {}) do
     local pipe = reader.pipes[name]
     if pipe then
-      heard = true
-      given = put(pipe, item) or given
+      put(pipe, item)
     end
-  end
-  if given or not heard and not own then -- (what every reader skips was there before them all: no news)
-    k.logitem(id, item)
   end
   return true, item
 end
 
 -- Takes all a queue has from its device: into its readers' pipes while they have room (dropped, when
 -- it has no readers). How many it took, and whether its device's is empty now: its interrupt is down.
-local function drain(id, name, own)
+local function drain(id, name)
   local count = 0
   while not full(id, name) do
-    if not fetch(id, name, own) then
+    if not fetch(id, name) then
       return count, true
     end
     count = count + 1
@@ -507,7 +500,7 @@ local function heed(device)
   end
   for name, lossless in pairs(device.queues) do
     if lossless == results then
-      local count, empty = drain(device.id, name, not lossless)
+      local count, empty = drain(device.id, name)
       came = came + count
       hear(device.id, name, empty)
     end

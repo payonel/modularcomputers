@@ -1004,9 +1004,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   wait hears exactly the queues found empty: one left with something in it would end the wait at once,
   for ever (level-triggered), so what must be asked again with nothing to hear says `k.soon` (the next
   tick).
-- **The kernel's log** (`k.log`, `sys.klog`; `dmesg`, after OpenOS's: colors, columns, `-w`): devices
-  joining and leaving, each item it takes from a device (never bytes: they're data), mounts, crashes, `printk`; the
-  last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
+- **The kernel's log** (`k.log`, `sys.klog`; `dmesg`, in OpenOS's colors and columns, `-w`): devices
+  joining and leaving, mounts, crashes, `printk`, and nothing a device gives (the user's, 2026-12-31, as Linux's:
+  the queues are too busy for a log, and OpenOS's showed every signal; a device's file shows what it gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
 - **A device type costs no memory until used:** devfs looks for a type's driver the first time one
   of its files is opened; nothing in the kernel lists types. **A process's syscall wrappers are made
   at its first use of each** (a metatable on `sys`), so a new syscall costs nothing at boot.
@@ -1454,7 +1454,7 @@ Lessons from mistakes, each with its test:
   having played out, told apart by flags the last call set, so a write ended another's wait for the end, and
   a sync after a refused write woke each tick. Say the state in an event, whoever waits for what; flags about
   who's waiting go wrong as soon as there are two. (`aWriteAfterASyncDoesntKeepItFromSayingItRanOut`,
-  `aWriteAndASyncWaitAtRestAndPlayingLeavesTheLogAlone`)
+  `aWriteAndASyncWaitAtRest`)
 - **A device that a program waits on saves what ends the wait:** the sound card saved nothing, so a program
   waiting for room as the world was saved waited for ever after a load. (`aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad`)
   And what a card saves isn't the players': a hub sent them all its cards held. (`whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers`)

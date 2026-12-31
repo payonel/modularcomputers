@@ -179,13 +179,12 @@ local tmpfs = module("tmpfs", k, vfs)
 -- The kernel's log (Linux's ring buffer, which dmesg reads): what it saw, newest last, the oldest
 -- dropped past KLOG_SIZE. Each: {seq, time (the world's clock, in seconds: its ticks counted from
 -- the machine's, asked once), source (a device's name, or the kernel's part: kernel, mount, a
--- process), id (a device's, or ""), text}. What goes in: devices joining and leaving the bus, each
--- event the kernel takes from one (as OpenOS's dmesg showed every signal), mounts, a process that
--- crashed past its own handler (ld's reports a program's error itself, as an exit), and the
--- kernel's own messages.
+-- process), id (a device's, or ""), text}. What goes in: devices joining and leaving the bus, mounts,
+-- a process that crashed past its own handler (ld's reports a program's error itself, as an exit),
+-- and the kernel's own messages. Never what a device gives (the user's, 2026-12-31): as on Linux, that's
+-- its file's to show, and it would push these out.
 local KLOG_SIZE = 200
 local KLOG_TEXT = 160 -- the most of an entry's text kept
-local KLOG_VALUE = 32 -- the most of one value in an event's text (a frame's data: its start)
 local klog, klogseq, clockoffset = {}, 0, nil
 function k.log(source, id, text)
   if not clockoffset then
@@ -197,34 +196,6 @@ function k.log(source, id, text)
   if #klog > KLOG_SIZE then
     table.remove(klog, 1)
   end
-end
-
--- An event as the log's text: a table's fields in order of name ("x=1.5 z=-3.0"), a table in one
--- by its own fields' names after its own (at.forward=1.5: KLOG_DEPTH deep, then "{...}"), each value
--- cut short past KLOG_VALUE.
-local KLOG_DEPTH = 1 -- how deep a table in an event is spelled out by its fields (at.forward=1.5)
-local function describe(value, prefix, depth)
-  if type(value) ~= "table" then
-    local text = tostring(value)
-    return #text > KLOG_VALUE and text:sub(1, KLOG_VALUE) .. "..." or text
-  end
-  local keys, parts = {}, {}
-  for key in pairs(value) do
-    keys[#keys + 1] = tostring(key)
-  end
-  table.sort(keys)
-  for _, key in ipairs(keys) do
-    local v = value[key] ~= nil and value[key] or value[tonumber(key)]
-    local name = (prefix or "") .. key
-    if type(v) ~= "table" then
-      parts[#parts + 1] = name .. "=" .. describe(v)
-    elseif (depth or 0) < KLOG_DEPTH and next(v) ~= nil then
-      parts[#parts + 1] = describe(v, name .. ".", (depth or 0) + 1)
-    else
-      parts[#parts + 1] = name .. "={...}"
-    end
-  end
-  return table.concat(parts, " ")
 end
 
 local devices = {list = {}, byname = {}, byid = {}}
@@ -1834,23 +1805,12 @@ function k.soon()
   soonat = k.now() + 1
 end
 
--- An item the kernel took from a device's queue, in its log (never bytes: they're data, a terminal's
--- keys).
-function k.logitem(id, item)
-  if type(item) == "table" then
-    local device = devices.byid[id]
-    k.log(device and device.name or tostring(id), type(id) == "string" and id or "", describe(item))
-  end
-end
-
 -- The next item of a queue only the kernel reads (the net module's frames), as k.read answers; none
 -- waiting, the kernel listens for it.
 function k.take(id, queue)
   local ok, item, failure = k.read(id, queue)
   if ok and item == nil then
     k.listen(id, queue)
-  elseif ok then
-    k.logitem(id, item)
   end
   return ok, item, failure
 end

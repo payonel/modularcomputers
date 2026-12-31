@@ -109,7 +109,7 @@ end
   cancelled another's wait for the end). Its `events` now says how full its buffer is, lossy and one
   deep: as it goes from above half to half or below, and as it runs out. _(mine)_ `reset` and a new
   format, which empty it, say so too; the card saves its format, what's queued and its event, so a
-  program waiting on it goes on after a load; and mcos leaves an event no file reads out of `dmesg`.
+  program waiting on it goes on after a load.
 - _(mine)_ The same id named twice is one entry, its queues together.
 
 ### `seq` and `action`
@@ -259,7 +259,7 @@ sys.ioctl(fd, "listen", "events")                 -- only events from now on
 - _(mine)_ `sys.devices()` lists no queues: `/sys` does.
 - _(mine)_ A read that fails for its device's reason is `EIO` with the failure beside it, a call that
   asks for what can't be (`bad_state`, an unknown queue) `EINVAL`.
-- _(mine)_ `dmesg` shows items the kernel took, never bytes.
+- `dmesg` shows nothing a device gives (the user's, 2026-12-31, as Linux's; it showed every item): a device's file does.
 - _(mine)_ **A device gone and back:** a file on it polls `HUP` while it's gone, and its calls fail; what
   waited on it (an action held up by a full queue, a read) ends. Back, the same open file goes on: what
   it hadn't read yet comes first, though the device's `seq` began again.

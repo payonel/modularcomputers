@@ -442,17 +442,18 @@ class McosTest extends McosHarness {
 	}
 
 	@Test
-	void dmesgShowsDevicesJoiningAndTheirEventsAndMountsAndClears() {
+	void dmesgShowsDevicesJoiningAndMountsNeverWhatTheyGiveAndClears() {
 		com.payonel.modularcomputers.device.MotionSensorCard motion = new com.payonel.modularcomputers.device.MotionSensorCard();
 		devices.put(Motherboard.exp(0), motion);
 		boot();
-		type("head -n 1 /dev/motion0 > /dev/null; dmesg > /d; dmesg -C; dmesg > /e; touch /done\r");
+		type("head -n 1 /dev/motion0 > /m; dmesg > /d; dmesg -C; dmesg > /e; touch /done\r");
 		untilIdle(); // (head waits: a device file shows events from its open on)
 		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0))));
 		untilFile(root().resolve("done"), "");
 		String log = read(root().resolve("d"));
 		assertThat(log).as("a device joining").containsPattern("motion0 +" + "[0-9a-f-]+ +attached: motion at exp:0");
-		assertThat(log).as("its event").contains("at.forward=1.5 at.right=-3.0 at.up=0.0 event=motion name=minecraft:pig");
+		assertThat(read(root().resolve("m"))).as("its event is its file's").contains("minecraft:pig");
+		assertThat(log).as("and not the log's, as Linux's").doesNotContain("minecraft:pig");
 		assertThat(log).as("a mount").contains("mount");
 		assertThat(log).as("plain into a file: no colors").doesNotContain("\u001b[");
 		assertThat(log.lines().findFirst().orElse("")).as("[time] first").matches("\\[\\d\\d:\\d\\d:\\d\\d\\] .*");

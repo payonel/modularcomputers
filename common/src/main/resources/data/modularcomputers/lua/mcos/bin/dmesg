@@ -1,13 +1,13 @@
--- dmesg [-w] [-c | -C]: the kernel's log (sys.klog): devices joining and leaving the bus, each
--- event the kernel takes from one, mounts, a process that crashed, the kernel's messages.
--- A line an entry, as OpenOS's dmesg showed events: [time] (the world's clock) in red, where it
+-- dmesg [-w] [-c | -C]: the kernel's log (sys.klog): devices joining and leaving the bus,
+-- mounts, a process that crashed, the kernel's messages. What devices give is their files' to show, as on
+-- Linux (cat /dev/motion0). A line an entry, in OpenOS's dmesg's colors and columns: [time] (the world's clock) in red, where it
 -- came from (a device's name, mount, kernel, a process) in green, the device's id in yellow, then
 -- what happened; plain into a pipe or a file. -w follows it (as Linux's --follow, and OpenOS's,
 -- which always did) until ^C; -c clears it after printing it; -C clears it, printing nothing.
 local sys = require("sys")
 
 local FOLLOW_SECONDS = 0.25 -- how often -w looks for more
-local SOURCE_WIDTH = 10 -- OpenOS's columns: an event's name, then an address
+local SOURCE_WIDTH = 10 -- OpenOS's columns: a name, then an address
 local ID_WIDTH = 37
 local TIME_COLOR, SOURCE_COLOR, ID_COLOR, RESET = "\27[31m", "\27[32m", "\27[33m", "\27[0m" -- (OpenOS's red, green, yellow, white)
 

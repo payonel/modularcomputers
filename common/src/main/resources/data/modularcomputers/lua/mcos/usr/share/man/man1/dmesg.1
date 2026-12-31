@@ -8,21 +8,23 @@ dmesg \- print the kernel's log
 .SH DESCRIPTION
 .B dmesg
 prints the kernel's log, oldest first: devices joining and leaving the bus,
-each event the kernel takes from a device (a motion, a result, a frame), mounts,
+mounts,
 a process that crashed (past its own error handler: a program's error is
 reported by the program, as an exit), and the kernel's own messages. It keeps the
-last 200.
+last 200. What a device gives (a motion, a result, a frame) isn't in it: read the
+device's file, as
+.BR "cat /dev/motion0" .
 .PP
-Each line is an entry, as OpenOS's
-.B dmesg
-showed events: the time by the world's clock, in brackets; where it came
+Each line is an entry: the time by the world's clock, in brackets; where it came
 from (a device's name as
 .BR lsdev (1)
 gives it, or
 .BR mount ,
 .BR kernel ,
 a process as its path and pid); the device's id; and what happened. On a
-terminal they're in color, OpenOS's: the time red, where green, the id
+terminal they're in color, as OpenOS's
+.B dmesg
+was: the time red, where green, the id
 yellow.
 .SH OPTIONS
 .TP
@@ -46,6 +48,7 @@ dmesg | grep storage
 Linux's
 .B dmesg
 shows seconds since boot and the kernel's subsystems' messages; mcos's
-shows the world's time, and the devices' events as OpenOS's did.
+shows the world's time. OpenOS's showed every device's events too; mcos's
+does not.
 .SH SEE ALSO
 .BR lsdev (1)

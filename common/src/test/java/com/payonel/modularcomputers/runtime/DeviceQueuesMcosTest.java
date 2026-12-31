@@ -997,10 +997,10 @@ class DeviceQueuesMcosTest extends McosHarness {
 
 	/**
 	 * A sync waits without spinning, though a write was refused before it (seen failing: the old card's
-	 * interrupt was up from half on), and what the card says as it plays doesn't fill the log.
+	 * interrupt was up from half on).
 	 */
 	@Test
-	void aWriteAndASyncWaitAtRestAndPlayingLeavesTheLogAlone() {
+	void aWriteAndASyncWaitAtRest() {
 		boolean[] plays = {false};
 		var card = sound(plays);
 		boot();
@@ -1012,13 +1012,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			mark("synced")
 			assert(sys.write(dsp, ("\\128"):rep(20000)))
 			assert(sys.ioctl(dsp, "SNDCTL_DSP_SYNC"))
-			local logged = 0
-			for _, entry in ipairs(sys.klog()) do
-			  for _, value in pairs(entry) do
-			    if tostring(value):find("event=buffer", 1, true) then logged = logged + 1 end
-			  end
-			end
-			out(taken, sys.ioctl(dsp, "getDelay"), logged)
+			out(taken, sys.ioctl(dsp, "getDelay"))
 			""");
 		marked("full");
 		watchedAndIdle();
@@ -1032,7 +1026,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 		watchedAndIdle();
 		assertThat(runner.resumes() - before).as("how often it ran while it waited").isLessThan(WATCHED_TICKS / 2);
 		plays[0] = true;
-		says("8000 0 0");
+		says("8000 0");
 	}
 
 	/** Open to write and to read, a sound card's file gives its events, with a time limit too; the devices library opens it so. */
