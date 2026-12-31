@@ -34,6 +34,21 @@ fails with `EACCES`. A robot docking or undocking makes the file ready for `sys.
 `PRI`, and the `read` ioctl gives each, waiting for one. The file's ioctls are the device's methods, by name, in any
 open mode.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each robot that comes to the pad and each that leaves, by its board's id, until Ctrl+C:
+
+```
+$ evtest charger0
+Device: charger0, type charger, id:2b7e5f10-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=docked id=4f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70
+2 events event=undocked id=4f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70
+```
+
+How full the pad is isn't an event: `cat /dev/charger0` says it.
+
 ## Methods
 
 ### get() → {charging, docked, buffer, capacity}

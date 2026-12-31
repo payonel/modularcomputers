@@ -94,6 +94,22 @@ kernel's own ioctl `setLabel` sets the card's label (see [/dev](/mcos/dev/)).
 The frames themselves are the kernel's, for its sockets: the card's `data` queue isn't offered through
 its file. Receive through sockets; sending by `send` and `broadcast` works alongside them.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each frame the card sends or gets, and how it went, until Ctrl+C:
+
+```
+$ evtest network0
+Device: network0, type network, id:7e3d1f00-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=arrived address=5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 broadcast=false bytes=5 distance=3.0 ok=true
+2 events event=send address=5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 bytes=42 distance=3.0 ok=true took=1
+```
+
+The fields are the ones in [the traffic log](#the-traffic-log). What's in a frame isn't printed: only the kernel reads
+the card's `data` queue, for its [sockets](/mcos/networking/). `cat /dev/network0` prints the same log, shorter.
+
 ## Methods
 
 ### address() → string

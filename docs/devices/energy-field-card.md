@@ -92,6 +92,23 @@ Its ioctls are its methods, by name, and `read`, which gives the next result or 
 `sys.poll`'s `PRI` says there's one to read.
 `ls /sys/class/field/field0/methods` lists its methods.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints how each `move` went, and when the field lets go by itself, until Ctrl+C. Here a move is
+stopped by a stone ceiling, then the computer runs out of power:
+
+```
+$ evtest field0
+Device: field0, type field, id:d81f3e67-...
+Queues: actions (lossless), events (lossy)
+Testing ... (interrupt to exit)
+2 actions event=move action=1 call.args.1=0 call.args.2=0 call.args.3=5 call.progress.1=0 call.progress.2=0 call.progress.3=2 face=up name=minecraft:stone ok=false why=blocked
+3 events event=notice condition=missing message="power required" part=power why=fault
+```
+
+The fields are the ones in [Results and notices](#results-and-notices). A `capture` and a `release` answer whoever calls
+them, so they aren't printed.
+
 ## Methods
 
 `scan`, `capture` and `move` need something to project its field from: a card with none (not in a

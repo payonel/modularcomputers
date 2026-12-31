@@ -20,7 +20,6 @@ local fs = require("fs")
 local devices = {}
 
 local CLASS = "/sys/class"
-local MODE = {sound = "r+"} -- how a type's file is opened, if not to read (a sound card's plays, and gives its events; it doesn't record)
 
 -- A small file's text, or nil.
 local function slurp(path)
@@ -89,7 +88,7 @@ function devices.open(name)
   if not kind then
     return nil, "no such device: " .. name
   end
-  local fd, why = sys.open("/dev/" .. name, MODE[kind] or "r")
+  local fd, why = sys.open("/dev/" .. name, "r")
   if not fd then
     return nil, why
   end

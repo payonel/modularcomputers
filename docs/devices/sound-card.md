@@ -45,10 +45,11 @@ The card is OSS's `/dev/dsp` (`/dev/dsp1` for the next card), as on Linux.
   so a program never runs ahead of the sound. Each open starts at OSS's defaults (8000 a second,
   unsigned 8-bit, mono), so a raw file plays as written; what another program left queued in that
   same format plays on first.
-- **Read:** the card plays; it does not record. Opening the file only to read fails with `EACCES`.
-  Opened to write and to read (`"r+"`), it gives the card's [events](#events):
-  `sys.ioctl(dsp, "read", "events")` waits for the next one.
-- **Poll:** it is always ready for `OUT` (a write waits by itself). Opened `"r+"`, it is ready for `PRI`
+- **Read:** the card plays; it does not record, so there are no bytes to read. Opened to read (`"r"`, or
+  `"r+"` to write too), the file gives the card's [events](#events):
+  `sys.ioctl(dsp, "read", "events")` waits for the next one. Opened only to read, it changes nothing: the
+  card's format stays, and what's playing goes on.
+- **Poll:** it is always ready for `OUT` (a write waits by itself). Opened to read, it is ready for `PRI`
   while an event waits to be read.
 
 ```sh
@@ -79,6 +80,22 @@ sys.ioctl(dsp, "setFormat", {block = 1024})
 A method's ioctl answers what the method does (`true` for one that answers nothing); its failure is
 `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "bad_argument", ...}`: see
 [/dev](/mcos/dev/)). `setLabel` sets the card's label, as on every device file.
+
+## With evtest
+
+[`evtest`](/programs/evtest/) prints how full the card's buffer is at the two moments the card says it, down to half and run out,
+until Ctrl+C. Started with `&`, then `cat clip.raw > /dev/dsp`, a sound longer than half the buffer:
+
+```
+$ evtest dsp &
+Device: dsp, type sound, id:5c1be740-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=buffer capacity=8000 used=3800
+2 events event=buffer capacity=8000 used=0
+```
+
+Watching changes nothing: the sound playing goes on, in its own format. The fields are the ones in [Events](#events).
 
 ## Methods
 

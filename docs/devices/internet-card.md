@@ -84,6 +84,23 @@ GET http://10.0.0.1/ - 2ms 0 denied private 10.0.0.1
 An ioctl's answer is the method's (`true` for `close`, which answers nothing). A method's failure is
 `nil`, its why, `EINVAL` (`EIO` for a `fault`), and the failure itself (below); a card that has gone is `ENODEV`.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each request as it ends, any program's, until Ctrl+C. Here one that worked, and one the card
+refused:
+
+```
+$ evtest internet0
+Device: internet0, type internet, id:b4c871e3-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=request method=GET ok=true result.bytes=1256 result.millis=143 result.status=200 url=https://example.com/
+2 events event=request call.args.1=http://127.0.0.1/ call.progress.bytes=0 call.progress.millis=1 call.progress.sent=0 call.progress.status=0 method=GET ok=false reason=loopback url=http://127.0.0.1/ value=127.0.0.1 why=denied
+```
+
+The fields are the ones in [the access log](#the-access-log). What a request brings isn't printed: a request belongs
+to the program that made it. `cat /dev/internet0` prints the same log, shorter.
+
 ## Failures
 
 Every failure is a table, `{why, ...}`: a word, and its own fields, every one always there (`""`

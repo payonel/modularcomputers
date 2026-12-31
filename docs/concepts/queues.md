@@ -248,7 +248,15 @@ $ cat /sys/class/robotics/robotics0/queues/events/used
 
 Each queue is a directory with a file for its `lossless`, `capacity`, `used` and `doc`. A device whose
 file reads as its queues (a sensor, a piston, a card's log) can just be watched: `cat /dev/motion0`
-prints each item as it comes.
+prints each item as it comes. [`evtest`](/programs/evtest/) does it for any device, every queue at once:
+
+```
+$ evtest robotics0
+Device: robotics0, type robotics, id:4f0c2a9e-...
+Queues: actions (lossless), events (lossy)
+Testing ... (interrupt to exit)
+2 actions event=walk action=1 ok=true
+```
 
 A [network card](/devices/network-card/)'s frames are the exception: the kernel's sockets read them, so
 its file offers only its log.

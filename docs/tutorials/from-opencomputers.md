@@ -51,7 +51,8 @@ input), sockets and timers at once.
 | `os.sleep(1)` | `sys.sleep(1)`, or `sleep 1` in the shell |
 | `event.listen(...)` (callbacks) | one loop around `sys.poll`, or a [service](/mcos/services/) |
 | `component_added` | inotify on `/dev`, or `devices.wait` (below) |
-| `key_down` | read standard input: in raw mode (`stty raw`) each key comes as typed |
+| `key_down` | read standard input: in raw mode (`stty raw`) each key comes as typed ([an example](/mcos/dev/#the-keyboard)) |
+| `dmesg`, to see every signal | [`evtest`](/programs/evtest/): what one device, or the keyboard, gives |
 
 ### Waiting for a device to arrive (component_added)
 

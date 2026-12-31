@@ -69,6 +69,32 @@ and works from a program with no terminal of its own (a service). Every terminal
 group, so what the console writes shows there too. Its file has the `read` ioctl on its `data`
 [queue](/concepts/queues/), but read keys through the tty: the kernel reads the console for it.
 
+## With evtest
+
+Watch the keys at `/dev/tty`, the terminal you're at. [`evtest`](/programs/evtest/) prints the bytes a program gets for each key, until
+Ctrl+C. Here `a`, Shift+`a`, Enter and the up arrow:
+
+```
+$ evtest /dev/tty
+Device: /dev/tty, a terminal line
+Testing ... (interrupt to exit)
+data "a"
+data "A"
+data "\r"
+data "\27[A"
+```
+
+Each is a Lua string, so it can be copied into a program. [/dev](/mcos/dev/#the-keyboard) has the same in Lua, and says what to
+expect coming from OpenComputers.
+
+A terminal's own file can't be watched: a key goes to whoever reads it first, and the console reads them all, so `evtest`
+sends you to the tty:
+
+```
+$ evtest /dev/terminal0
+evtest: /dev/terminal0: the console reads its keys; watch them with evtest /dev/tty
+```
+
 ## Methods
 
 ### write(text) → nothing

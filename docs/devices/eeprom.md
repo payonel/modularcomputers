@@ -123,6 +123,18 @@ file) puts a label on the chip's item; a chip with no item to keep it on refuses
 local image = sys.ioctl(sys.fileno(io.open("/dev/eeprom")), "get")
 ```
 
+## With evtest
+
+It gives nothing by itself, so there's nothing to watch: it has no [queues](/concepts/queues/), and
+[`evtest`](/programs/evtest/) says so and ends, with exit status 1:
+
+```
+$ evtest eeprom
+evtest: /dev/eeprom: a device with no queues, which gives nothing to watch
+```
+
+`cat /dev/eeprom` gives what's on it now.
+
 ## Methods
 
 ### get() → string

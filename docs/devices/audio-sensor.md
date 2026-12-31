@@ -56,6 +56,21 @@ all). Within one file, its lines and `read` take from the same events, in order:
 is gone from that file's `read`, and the other way round. To wait for a limited time, `sys.poll` first
 (`PRI`).
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each sound the sensor hears, with where it came from, until Ctrl+C. It's the easy way to
+learn a sound's name:
+
+```
+$ evtest hearing0
+Device: hearing0, type hearing, id:81d2c07b-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=sound at.forward=1.5 at.right=-3.0 at.up=0.0 name=minecraft:entity.pig.ambient
+```
+
+The fields are the ones in [Events](#events).
+
 ## Methods
 
 None of its own beyond [every device's](/devices/).

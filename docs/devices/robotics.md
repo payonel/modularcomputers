@@ -201,6 +201,26 @@ echo "swing front" > /dev/robotics0
 
 Its scan, its hand and containers are ioctls: `sys.ioctl(fd, "scan")`, `sys.ioctl(fd, "take", "front")`.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints how each of the robot's actions went, and what happens to it that no program asked for, until
+Ctrl+C. Start it with `&` to drive the robot from the same shell:
+
+```
+$ evtest robotics0 &
+Device: robotics0, type robotics, id:4f0c2a9e-...
+Queues: actions (lossless), events (lossy)
+Testing ... (interrupt to exit)
+2 actions event=walk action=1 ok=true
+4 actions event=turn action=3 ok=true
+6 actions event=walk action=5 call.args.1=5 call.args.2=0 call.args.3=0 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked
+7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove
+```
+
+That's a walk and a turn done, a walk stopped by stone in front of it, and a shove a block to its left that
+turned it to its right. The fields are the ones in [Results](#results) and [Notices](#notices). It takes nothing from
+the program driving the robot. [/dev](/mcos/dev/#a-robot) explains the sample and has the same in Lua.
+
 ## Its hand
 
 The golem holds one item in its hand, in the hand slot of [its view](/hardware/bot-golem/) (right

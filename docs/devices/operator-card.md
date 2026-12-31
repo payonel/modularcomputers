@@ -53,6 +53,20 @@ echo command time set day > /dev/operator0
 
 The `tail` shows the command as it runs: `time set day: 1 1000 Set the time to 1000`.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each command the card runs, any program's, and what the game answered, until Ctrl+C:
+
+```
+$ evtest operator0
+Device: operator0, type operator, id:0a6d92be-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=command command="time set day" key=commands.time.set.absolute message="Set the time to 1000\n" result=1000 successes=1
+```
+
+The fields are the ones [`command`](#methods) answers with. `cat /dev/operator0` prints the same, shorter.
+
 ## Methods
 
 ### command(text) → {successes, result, message, key}

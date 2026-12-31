@@ -56,4 +56,18 @@ class ChargerExamplesTest extends McosHarness {
 		untilFile(root().resolve("log"), "docked golem-a (charging golem-a 1200/26400)\nundocked golem-a (idle - 1200/26400)\n");
 		assertThat(Files.exists(root().resolve("log"))).isTrue();
 	}
+
+	/** The manual's lines of evtest at a pad (docs/devices/charger.md). */
+	@Test
+	void evtestSaysWhatDocksAndLeaves() {
+		devices.put(Motherboard.exp(1), pad);
+		boot();
+		type("evtest charger0 | head -n 5 > /out &\r");
+		untilIdle();
+		server.add(() -> pad.docked("golem-a"));
+		server.add(() -> pad.undocked("golem-a"));
+		settle(() -> Files.exists(root().resolve("out")) && !read(root().resolve("out")).isEmpty());
+		assertThat(read(root().resolve("out")).lines().skip(1).toList()).containsExactly("Queues: events (lossy)", "Testing ... (interrupt to exit)",
+			"1 events event=docked id=golem-a", "2 events event=undocked id=golem-a");
+	}
 }

@@ -79,7 +79,8 @@ an abort (`dmesg`), and `/sys/firmware/last_shutdown/` has it (`cause`, `message
 ## Watching a boot
 
 `dmesg` shows the kernel's log: the devices that joined the bus, mounts, and the kernel's own
-messages. See [dmesg](/programs/dmesg/). What a device reports isn't there: read its file (`cat /dev/motion0`).
+messages. See [dmesg](/programs/dmesg/). What a device reports isn't there:
+[`evtest`](/programs/evtest/) shows it (`evtest motion0`).
 
 ## The computer after a save
 

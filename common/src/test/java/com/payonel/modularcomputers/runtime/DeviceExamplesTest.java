@@ -171,6 +171,34 @@ class DeviceExamplesTest extends McosHarness {
 	}
 
 	@Test
+	void theKeysProgramSaysTheBytesOfEachKeyUntilQ() {
+		boot();
+		file("keys.lua", example("terminal-keys"));
+		type("lua /keys.lua > /out 2> /err; stty > /line; touch /done\r");
+		untilIdle();
+		for (String key : List.of("a", "A", "\r", "\u001b[A", "\u0003", "q")) { // (^C too: raw, it's a byte)
+			screen.press(key);
+			untilIdle(); // (each on its own, as a hand types)
+		}
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("out")).split("\r\n")).containsExactly("\"a\"", "\"A\"", "\"\\13\"", "\"\\27[A\"", "\"\\3\"", "\"q\"");
+	}
+
+	/** The manual's lines of evtest at a piston (docs/devices/robotic-piston.md). */
+	@Test
+	void evtestSaysAPistonsMoves() {
+		piston("piston", Face.NORTH, Collections.synchronizedList(new ArrayList<>()));
+		boot();
+		type("evtest actuator0 | head -n 4 > /out &\r");
+		untilIdle();
+		type("lua -e 'local sys = require(\"sys\"); sys.ioctl(sys.open(\"/dev/actuator0\", \"w\"), \"push\", \"front\")'\r");
+		settle(() -> java.nio.file.Files.exists(root().resolve("out")) && !read(root().resolve("out")).isEmpty());
+		assertThat(read(root().resolve("out")).lines().skip(1).toList()).containsExactly("Queues: actions (lossless)", "Testing ... (interrupt to exit)",
+			"2 actions event=push action=1 ok=true");
+	}
+
+	@Test
 	void theMouseProgramReportsEachClickWhereItWasUntilQ() {
 		boot();
 		file("mouse.lua", example("terminal-mouse"));

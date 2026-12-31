@@ -1,0 +1,223 @@
+-- evtest [device]: prints what a device gives as it comes, a line an item, until ^C: evtest(1), which
+-- prints a Linux input device's events. Any device with queues (/dev/robotics0, or robotics0), or a
+-- terminal line (/dev/tty: the keys typed, as the bytes a program reads). With no device it lists those
+-- there are and asks for one.
+-- First what the device is and its queues, then each item from now on: its seq (its number on the
+-- device), the queue it came in, and its fields: its event, then the rest by name, a table's after its own
+-- (drift.forward=1). Bytes, which have no number or fields, are a Lua string. It only reads: a device's
+-- every reader gets everything. Exits 1 when the device can't be watched, or goes.
+local sys = require("sys")
+local fs = require("fs")
+
+local CLASS = "/sys/class/" -- a directory a type, in it one a device, in it queues/, one a queue
+local TTY = "/dev/tty"
+local KEYS = "data" -- what a terminal calls the queue of what's typed
+local READ_SIZE = 4096
+local STDOUT = 1
+
+local function die(...)
+  io.stderr:write("evtest: ", ...)
+  io.stderr:write("\n")
+  os.exit(1)
+end
+
+-- A string as Lua source: control characters and bytes that aren't UTF-8 as escapes ("\27[A"), so it can
+-- go into a program as it is.
+local NAMED = {["\r"] = "\\r", ["\n"] = "\\n", ["\t"] = "\\t", ['"'] = '\\"', ["\\"] = "\\\\"}
+local function quote(text)
+  local escaped = utf8.len(text) and '()([%c"\\\127])' or '()([%c"\\\127-\255])'
+  return '"' .. text:gsub(escaped, function(at, c)
+    -- (three digits only before a digit, which would read as part of it)
+    return NAMED[c] or string.format(text:find("^%d", at + 1) and "\\%03d" or "\\%d", c:byte())
+  end) .. '"'
+end
+
+-- A field's value: a word as it is, any other string quoted (one with spaces, or empty).
+local function shown(value)
+  if type(value) == "string" and not value:match("^[%w_:./%-]+$") then
+    return quote(value)
+  end
+  return tostring(value)
+end
+
+-- A table's fields by name, 'event' first; a table in it by its own fields' names after its own.
+local function fields(item, prefix, out)
+  local keys = {}
+  for key in pairs(item) do
+    keys[#keys + 1] = key
+  end
+  table.sort(keys, function(a, b)
+    if (a == "event") ~= (b == "event") then
+      return a == "event"
+    elseif type(a) == type(b) then
+      return a < b
+    end
+    return type(a) == "number"
+  end)
+  for _, key in ipairs(keys) do
+    local value = item[key]
+    if type(value) == "table" then
+      fields(value, prefix .. key .. ".", out)
+    elseif prefix ~= "" or key ~= "seq" then
+      out[#out + 1] = prefix .. key .. "=" .. shown(value)
+    end
+  end
+  return out
+end
+
+local function say(...)
+  io.write(...)
+  io.write("\n")
+  io.flush() -- (each line as it comes, into a pipe or a file too)
+end
+
+-- The queues of the device 'name' (a sys.devices entry): {name, lossless} each, by name; none: {}.
+local function queuesof(device)
+  local dir = CLASS .. device.type .. "/" .. device.name .. "/queues"
+  local found = {}
+  for i, queue in ipairs(fs.list(dir) or {}) do
+    local file = io.open(dir .. "/" .. queue.name .. "/lossless")
+    found[i] = {name = queue.name, lossless = file ~= nil and file:read("l") == "true"}
+    if file then
+      file:close()
+    end
+  end
+  table.sort(found, function(a, b) return a.name < b.name end)
+  return found
+end
+
+local function testing()
+  say("Testing ... (interrupt to exit)")
+end
+
+-- The keys typed at a terminal line, a key a line: an escape sequence (an arrow's "\27[A") and a UTF-8
+-- character whole.
+local function keys(fd)
+  local saved = sys.ioctl(fd, "TCGETS")
+  local raw = {}
+  for flag, on in pairs(saved) do
+    raw[flag] = on
+  end
+  raw.icanon, raw.echo, raw.icrnl = false, false, false -- (isig stays: ^C ends it)
+  sys.signal("SIGINT", function()
+    sys.ioctl(fd, "TCSETS", saved)
+    os.exit(130) -- (128 + SIGINT, as if ended by it)
+  end)
+  sys.ioctl(fd, "TCSETS", raw)
+  testing()
+  while true do
+    local typed, why = sys.read(fd, READ_SIZE)
+    if not typed or typed == "" then
+      sys.ioctl(fd, "TCSETS", saved)
+      die(TTY, ": ", why or "hung up")
+    end
+    while typed ~= "" do
+      local key = typed:match("^\27%[[0-?]*[ -/]*[@-~]") or typed:match("^\27O.") or typed:match("^\27?" .. utf8.charpattern) or typed:sub(1, 1)
+      say(KEYS, " ", quote(key))
+      typed = typed:sub(#key + 1)
+    end
+  end
+end
+
+-- A device's queues, each through a file of its own, so what's read is known by its queue; what they
+-- have is given in the order it came (seq).
+local function watch(path, device, queues)
+  local names, heads = {}, {} -- by descriptor: its queue; its oldest item, not said yet
+  for _, queue in ipairs(queues) do
+    local fd, why = sys.open(path, "r")
+    if not fd then
+      die(path, ": ", why)
+    end
+    local ok, err = sys.ioctl(fd, "listen", queue.name)
+    if not ok then
+      die(path, ": ", err)
+    end
+    names[fd] = queue.name
+  end
+  testing()
+  while true do
+    local wanted = {[STDOUT] = {}} -- (nobody reading it any more ends this, as tail -f: "evtest motion0 | head -n 4")
+    for fd in pairs(names) do
+      if not heads[fd] then
+        wanted[fd] = {PRI = true}
+      end
+    end
+    local ready = sys.poll(wanted, next(heads) and 0 or nil)
+    if ready[STDOUT] then
+      os.exit(0)
+    end
+    for fd in pairs(ready) do
+      local item, why = sys.ioctl(fd, "read", names[fd])
+      if item == nil then
+        die(path, ": ", why)
+      end
+      heads[fd] = item
+    end
+    local first
+    for fd, item in pairs(heads) do
+      if type(item) == "string" or not first or type(heads[first]) == "table" and item.seq < heads[first].seq then
+        first = fd
+      end
+    end
+    if first then
+      local item = heads[first]
+      heads[first] = nil
+      say(type(item) == "string" and names[first] .. " " .. quote(item)
+        or item.seq .. " " .. names[first] .. " " .. table.concat(fields(item, "", {}), " "))
+    end
+  end
+end
+
+if #arg > 1 or (arg[1] or ""):sub(1, 1) == "-" then
+  io.stderr:write("usage: evtest [device]\n")
+  return 1
+end
+
+local path = arg[1]
+if not path then
+  print("Available devices:")
+  print(TTY .. "\tthe keys typed here")
+  for _, device in ipairs(sys.devices()) do
+    if device.type ~= "terminal" and #queuesof(device) > 0 then
+      print("/dev/" .. device.name .. "\t" .. device.type)
+    end
+  end
+  io.write("Select the device: ")
+  io.flush()
+  path = io.read("l")
+  if not path or path == "" then
+    return 1
+  end
+end
+if not path:find("/", 1, true) then
+  path = "/dev/" .. path
+end
+
+local fd, why = sys.open(path, "r")
+if not fd then
+  die(path, ": ", why)
+elseif sys.isatty(fd) then
+  say("Device: ", path, ", a terminal line")
+  keys(fd)
+end
+sys.close(fd)
+local device
+for _, each in ipairs(sys.devices()) do
+  device = "/dev/" .. each.name == path and each or device
+end
+if not device then
+  die(path, ": not a device")
+elseif device.type == "terminal" then
+  die(path, ": the console reads its keys; watch them with evtest ", TTY)
+end
+local queues = queuesof(device)
+if #queues == 0 then
+  die(path, ": a device with no queues, which gives nothing to watch")
+end
+local list = {}
+for i, queue in ipairs(queues) do
+  list[i] = queue.name .. " (" .. (queue.lossless and "lossless" or "lossy") .. ")"
+end
+say("Device: ", device.name, ", type ", device.type, ", ", device.id)
+say("Queues: ", table.concat(list, ", "))
+watch(path, device, queues)

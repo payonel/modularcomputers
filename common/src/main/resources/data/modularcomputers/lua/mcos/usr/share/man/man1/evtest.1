@@ -1,0 +1,98 @@
+.TH EVTEST 1 "" "" "mcos Manual"
+.SH NAME
+evtest \- print what a device gives, as it comes
+.SH SYNOPSIS
+.B evtest
+.RI [ device ]
+.SH DESCRIPTION
+.B evtest
+prints each thing a device tells its computer, a line each, as it happens:
+a robot's finished walk, a creature a motion sensor saw, a lever pulled. It
+goes on until ^C.
+.PP
+.I device
+is a file in
+.IR /dev ,
+as
+.BR lsdev (1)
+names it
+.RB ( /dev/robotics0 ,
+or just
+.BR robotics0 ),
+of any device that has queues. With
+.B /dev/tty
+it prints the keys you type instead. With no
+.I device
+it lists what it can watch here, and asks for one.
+.PP
+It says what the device is and which queues it has, then a line an item, from
+when it began (never what came before):
+.TP
+.B seq
+Its number on its device: they only grow, with gaps.
+.TP
+.B queue
+The queue it came in:
+.B actions
+for how the actions you gave it went,
+.B events
+for what happened.
+.TP
+.B fields
+What it says, as
+.IR name = value :
+.B event
+first, then the rest in order of name. A field that's a table is its own
+fields, after its name and a dot
+.RB ( drift.right=1 ).
+.PP
+At
+.B /dev/tty
+a line is
+.B data
+and a key: the bytes a program reads for it, as a Lua string, so it can be
+copied into one. An arrow is an escape sequence
+(\fB"\e27[A"\fR);
+Enter is
+\fB"\er"\fR.
+Nothing typed goes to the shell.
+.PP
+It only reads, and every reader of a device is given everything, so it can run
+beside a program using the same device.
+.SH EXIT STATUS
+0 when nobody reads what it prints any more
+.RB ( head
+had its lines);
+1 when the device can't be watched (it isn't there, or has no queues), or
+leaves the bus; 130 when ^C ends it.
+.SH EXAMPLES
+.nf
+evtest /dev/tty
+evtest /dev/robotics0
+evtest motion0 | grep zombie
+evtest redstone0 > /tmp/log &
+.fi
+.SH NOTES
+Linux's
+.B evtest
+watches input devices (keyboards, mice) by their event codes; mcos's
+watches any device, by its queues.
+.PP
+A terminal's own file
+.RB ( /dev/terminal0 )
+can't be watched: the console reads its keys. Use
+.BR /dev/tty .
+.PP
+A key is what the terminal sends as it's pressed: there's nothing for its
+release, nor for Shift or Ctrl alone.
+.PP
+A results' queue is lossless: if
+.BR evtest 's
+output goes to a program that stops reading it, its device takes no more
+actions once the queue is full, until
+.B evtest
+ends.
+.SH SEE ALSO
+.BR lsdev (1),
+.BR cat (1),
+.BR dmesg (1)

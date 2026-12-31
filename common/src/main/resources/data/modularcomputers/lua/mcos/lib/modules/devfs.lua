@@ -715,13 +715,16 @@ end
 -- (AFMT_U8, AFMT_S16_LE, AFMT_IMA_ADPCM), SNDCTL_DSP_CHANNELS (1 or 2), each answering what it's
 -- set to; SNDCTL_DSP_GETODELAY (bytes queued), SNDCTL_DSP_RESET (they're dropped), SNDCTL_DSP_SYNC
 -- (waits until they've played). The card's own settings beyond OSS's (an ADPCM block's bytes) are its
--- methods, as any device file's ioctls (setFormat). Open to write and to read (r+), it's a reader of the
--- card's events (how full its buffer is), by the read ioctl; it doesn't record.
-local function dspfile(device)
+-- methods, as any device file's ioctls (setFormat). Open to read, it's a reader of the card's events (how
+-- full its buffer is), by the read ioctl; it records nothing, so read(2) is EBADF. Open only to read
+-- ('plays' false) it sets nothing: who watches a card leaves what it plays alone.
+local function dspfile(device, plays)
   local id = device.id
-  local ok, why, failure = k.invoke(id, "setFormat", {rate = 8000, encoding = "u8", channels = 1})
-  if not ok then
-    return failed(why, nil, failure)
+  if plays then
+    local ok, why, failure = k.invoke(id, "setFormat", {rate = 8000, encoding = "u8", channels = 1})
+    if not ok then
+      return failed(why, nil, failure)
+    end
   end
   local function set(field, value, answer)
     local done, err, failure = k.invoke(id, "setFormat", {[field] = value})
@@ -1237,10 +1240,7 @@ function fs:open(path, mode, process)
   if device.type == DISK then
     d = diskfile(device)
   elseif device.type == SOUND then
-    if mode:sub(1, 1) == "r" and not mode:find("+", 1, true) then
-      return fail("EACCES") -- (it plays; it doesn't record)
-    end
-    d, why, errno = dspfile(device)
+    d, why, errno = dspfile(device, mode ~= "r")
   else
     d, why, errno = devicefile(device, mode, reader)
   end

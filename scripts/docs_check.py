@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 LINK = re.compile(r'\]\((/[^)\s#]*)(?:#[^)]*)?\)|(?:href|src)="(/[^"#]*)')
+# What every device's page has: what evtest prints for it.
+EVTEST = "\n## With evtest\n"
 # Names that must never appear in a published page.
 FORBIDDEN = [r"\bpopo\b"]
 
@@ -52,6 +54,8 @@ def main():
             errors.append(f"{rel}: section {fm['section']!r} is not one of {sections}")
         if fm.get("order") and not re.fullmatch(r"-?\d+", fm["order"]):
             errors.append(f"{rel}: order {fm['order']!r} is not a number")
+        if rel.parent.name == "devices" and rel.name != "index.md" and EVTEST not in text:
+            errors.append(f"{rel}: a device's page lacks {EVTEST.strip()!r} (what evtest shows for it)")
         for pat in FORBIDDEN:
             if re.search(pat, text, re.I):
                 errors.append(f"{rel}: contains forbidden text /{pat}/")

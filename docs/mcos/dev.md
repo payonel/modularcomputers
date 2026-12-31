@@ -77,6 +77,112 @@ the line has gone, as Linux's exit closes its files (a `kill -9` drops it). Its 
 idle, no action of its own under way, as OSS's `SNDCTL_DSP_SYNC` waits for a sound card's: `true`,
 reading nothing (its results say how its actions went).
 
+## Watching what a device gives: evtest
+
+[`evtest`](/programs/evtest/) prints everything a device gives, a line each, as it comes, until Ctrl+C. It's how to
+learn what a device says, before writing a program for it. Give it a file here, or just its name; with
+nothing, it lists what it can watch and asks. Each device's page has a section on what it shows for that
+device. (Linux has a program of the same name, for keyboards and mice; this one takes any device.)
+
+After three lines about the device, a line is:
+
+- the item's number on its device (`seq`): it only grows;
+- the [queue](/concepts/queues/) it came in: `actions` (how what a program asked for went) or `events` (what
+  happened);
+- its fields, `event` first. A table's fields come after its name and a dot: `drift.right` is `item.drift.right`.
+
+### The keyboard
+
+A program reads keys from its terminal, `/dev/tty`. This shows what it gets for each one. Here the keys are
+`a`, Shift+`a`, Enter, the up arrow, then Ctrl+C to end:
+
+```
+$ evtest /dev/tty
+Device: /dev/tty, a terminal line
+Testing ... (interrupt to exit)
+data "a"
+data "A"
+data "\r"
+data "\27[A"
+```
+
+If you know OpenComputers and OpenOS, this takes the place of watching for `key_down`, and it's different in
+three ways:
+
+- **A key is bytes, not a code.** A letter is itself, Enter is `"\r"`, and keys with no character send a short
+  sequence that starts with escape (`"\27"`), as every Linux terminal does. There's no `keyboard.keys` table:
+  compare strings.
+- **There's no `key_up`,** and nothing for Shift or Ctrl alone: Shift+`a` is `"A"`, Ctrl+`a` is `"\1"`.
+- **There's no `/dev/keyboard0`.** The screen and its keyboard are one device, a [terminal](/devices/terminal/), and
+  the console reads its keys for whichever program is in front. That's why you watch `/dev/tty`, not
+  `/dev/terminal0`.
+
+The same in a program of your own:
+
+```lua
+{% include terminal-keys.lua %}
+```
+
+With the same keys, then `q`:
+
+```
+$ lua terminal-keys.lua
+"a"
+"A"
+"\13"
+"\27[A"
+"q"
+```
+
+(`"\13"` and `"\r"` are the same string: Lua's `%q` writes the byte's number.)
+
+### A robot
+
+Start `evtest` with `&`, so it goes on while you drive the [robot](/devices/robotics/) from the same shell. Here it
+walks, turns, and walks into a stone; then something shoves it a block to its left, turning it to its right:
+
+```
+$ evtest robotics0 &
+Device: robotics0, type robotics, id:4f0c2a9e-...
+Queues: actions (lossless), events (lossy)
+Testing ... (interrupt to exit)
+$ echo walk 3 > /dev/robotics0
+2 actions event=walk action=1 ok=true
+$ echo turn left > /dev/robotics0
+4 actions event=turn action=3 ok=true
+$ echo walk 5 > /dev/robotics0
+6 actions event=walk action=5 call.args.1=5 call.args.2=0 call.args.3=0 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked
+7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove
+```
+
+- `action=1` is the number `walk` answered with when it was given, and the result has the next number, 2. So a
+  program knows which walk a result is for.
+- The second walk is `blocked`: `call.args` is what was asked for (5 forward), `call.progress` how far it got.
+- Nobody asked for the shove, so it's in `events`, with how far the robot is now from where its last
+  action left it.
+
+The same in a program of your own, picking out the fields it cares about:
+
+```lua
+{% include robotics-watch.lua %}
+```
+
+```
+$ lua robotics-watch.lua &
+$ echo walk 3 > /dev/robotics0
+walk: done
+$ echo turn left > /dev/robotics0
+turn: done
+$ echo walk 5 > /dev/robotics0
+walk: blocked by minecraft:stone at its front
+notice: shove
+  forward 0.0, right -1.0, turned 90
+```
+
+Neither takes anything from the program driving the robot: every file open on a device is given everything. To
+end one started with `&`, use [`kill`](/programs/kill/) with the number the shell said as it started (Ctrl+C is for
+the program in front).
+
 ## /sys: what a device is and can do
 
 So a device can be learned in the game, without this manual, `/sys/class` has a directory for each
@@ -240,10 +346,10 @@ with `EROFS`.
 ## Sound
 
 A [sound card](/devices/sound-card/)'s file is OSS's `/dev/dsp` (`dsp`, then `dsp1`). What you write
-plays, and a write waits while the card's buffer (one second) is full. An open starts at OSS's
+plays, and a write waits while the card's buffer (one second) is full. An open to write starts at OSS's
 defaults (8000 samples a second, unsigned 8-bit, mono), so `cat file.raw > /dev/dsp` plays a raw
-file. The card does not record, so its file is not opened only to read; opened `"r+"`, it also gives the
-card's [events](/devices/sound-card/#events), how full its buffer is. Its `ioctl`s are OSS's names:
+file. The card does not record, so reading the file's bytes fails (`EBADF`); opened to read, it gives the
+card's [events](/devices/sound-card/#events), how full its buffer is, and opened only to read it leaves what's playing alone. Its `ioctl`s are OSS's names:
 
 | ioctl | Argument | Does |
 |---|---|---|

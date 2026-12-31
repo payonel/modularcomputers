@@ -15,7 +15,7 @@ hidden: true
 
 ## Description
 
-<strong>dmesg</strong> prints the kernel's log, oldest first: devices joining and leaving the bus, mounts, a process that crashed (past its own error handler: a program's error is reported by the program, as an exit), and the kernel's own messages. It keeps the last 200. What a device gives (a motion, a result, a frame) isn't in it: read the device's file, as <strong>cat /dev/motion0</strong>.
+<strong>dmesg</strong> prints the kernel's log, oldest first: devices joining and leaving the bus, mounts, a process that crashed (past its own error handler: a program's error is reported by the program, as an exit), and the kernel's own messages. It keeps the last 200. What a device gives (a motion, a result, a frame) isn't in it: read the device's queues, with <strong>evtest</strong>(1).
 
 Each line is an entry: the time by the world's clock, in brackets; where it came from (a device's name as <strong>lsdev</strong>(1) gives it, or <strong>mount</strong>, <strong>kernel</strong>, a process as its path and pid); the device's id; and what happened. On a terminal they're in color, as OpenOS's <strong>dmesg</strong> was: the time red, where green, the id yellow.
 
@@ -48,6 +48,6 @@ Linux's <strong>dmesg</strong> shows seconds since boot and the kernel's subsyst
 
 ## See also
 
-<strong>lsdev</strong>(1)
+<strong>lsdev</strong>(1), <strong>evtest</strong>(1)
 
 {% endraw %}

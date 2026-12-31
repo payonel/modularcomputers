@@ -67,6 +67,23 @@ print(sys.ioctl(card, "setStrength", 16))  -- 16: how far it reaches now
 print(sys.ioctl(card, "getStrength"))
 ```
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each frame the card sends or gets, how far away the other card is, and how it went, until
+Ctrl+C. It shows whether a signal reaches:
+
+```
+$ evtest network0
+Device: network0, type network, id:a17c5d28-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=arrived address=5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 broadcast=true bytes=9 distance=12.5 ok=true
+2 events event=broadcast bytes=9 ok=true took=2
+```
+
+The fields are the ones in a network card's [traffic log](/devices/network-card/#the-traffic-log). What's in a frame isn't
+printed: only the kernel reads the card's `data` queue.
+
 ## Methods
 
 The methods of a [network card](/devices/network-card/): `address`, `send`, `broadcast`,

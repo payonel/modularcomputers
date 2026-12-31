@@ -56,6 +56,21 @@ all). Within one file, its lines and `read` take from the same events, in order:
 is gone from that file's `read`, and the other way round. To wait for a limited time, `sys.poll` first
 (`PRI`).
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each creature the sensor sees move, with where it is, until Ctrl+C:
+
+```
+$ evtest motion0
+Device: motion0, type motion, id:4f0c2a9e-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=motion at.forward=1.5 at.right=-3.0 at.up=0.0 name=minecraft:pig
+2 events event=motion at.forward=2.1 at.right=-3.0 at.up=0.0 name=minecraft:pig
+```
+
+The fields are the ones in [Events](#events).
+
 ## Methods
 
 None of its own beyond [every device's](/devices/).

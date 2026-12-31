@@ -95,4 +95,5 @@ raw, as the editor `edit` and readline do while you type.
 
 [`man`](/programs/man/) shows a manual page; every program has one, and they are the same text as
 the [Programs](/programs/) pages. `lsdev` lists devices, `ps` processes, `dmesg` the kernel's log,
+`evtest` what a device or the keyboard gives,
 `free` memory and `uptime` the time since boot.

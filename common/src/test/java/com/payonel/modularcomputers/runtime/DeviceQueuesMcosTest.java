@@ -1029,6 +1029,27 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("8000 0");
 	}
 
+	/** Open only to read, a sound card's file gives its events and leaves what it plays alone: its format, and what's queued in it. */
+	@Test
+	void aSoundCardsFileOpenOnlyToReadGivesItsEventsAndLeavesItsSoundAlone() {
+		boolean[] plays = {false};
+		var card = sound(plays);
+		boot();
+		run("look", """
+			local dsp = assert(sys.open("/dev/dsp", "w"))
+			assert(sys.ioctl(dsp, "setFormat", {rate = 11025}))
+			assert(sys.ioctl(dsp, "write", ("\\128"):rep(11025)) == 11025)
+			local fd = assert(sys.open("/dev/dsp", "r"))
+			local rate, queued = sys.ioctl(fd, "getFormat").rate, sys.ioctl(fd, "getDelay")
+			local wrote, read = select(3, sys.write(fd, "x")), select(3, sys.read(fd, 1))
+			mark("full")
+			out(rate, queued, wrote, read, sys.ioctl(fd, "read", "events").event)
+			""");
+		marked("full");
+		plays[0] = true;
+		says("11025 11025 EBADF EBADF buffer");
+	}
+
 	/** Open to write and to read, a sound card's file gives its events, with a time limit too; the devices library opens it so. */
 	@Test
 	void aSoundCardsFileOpenBothWaysGivesItsEvents() {
@@ -1045,11 +1066,10 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local half = sys.ioctl(fd, "read", "events")
 			local same = dsp.read("events")
 			local last = devices.event(dsp, 60)
-			local none, _, errno = sys.open("/dev/dsp", "r")
-			out(tostring(before), half.event, half.used, half.capacity, same.seq - half.seq, last.used, tostring(none), errno)
+			out(tostring(before), half.event, half.used, half.capacity, same.seq - half.seq, last.used)
 			""");
 		marked("full");
 		plays[0] = true;
-		says("false buffer 4000 8000 0 0 nil EACCES");
+		says("false buffer 4000 8000 0 0");
 	}
 }

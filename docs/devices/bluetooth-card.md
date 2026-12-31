@@ -60,6 +60,18 @@ A method that fails answers `nil`, its why, `EINVAL` (`EIO` for a `fault`) and t
 a card that is gone, `ENODEV`.
 `setLabel` labels the card, as for any device (see [The sys library](/mcos/sys-api/)).
 
+## With evtest
+
+It gives nothing by itself, so there's nothing to watch: it has no [queues](/concepts/queues/), and
+[`evtest`](/programs/evtest/) says so and ends, with exit status 1:
+
+```
+$ evtest bluetooth0
+evtest: /dev/bluetooth0: a device with no queues, which gives nothing to watch
+```
+
+`cat /dev/bluetooth0` says what it's linked to now.
+
 ## Methods
 
 ### getLink() → id or nil

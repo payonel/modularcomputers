@@ -49,7 +49,7 @@ class DeviceInterruptsTest {
 	private static final Object WORLD = new Object();
 
 	/** Gives a device of each type something for its program, as the world would. */
-	private static final Map<Class<?>, Consumer<Device>> STIMULI = Map.ofEntries(
+	static final Map<Class<?>, Consumer<Device>> STIMULI = Map.ofEntries(
 		Map.entry(RedstoneCard.class, device -> ((RedstoneCard) device).sense(0, 7)),
 		Map.entry(WeatherCard.class, device -> {
 			((WeatherCard) device).sense("clear");
@@ -137,7 +137,7 @@ class DeviceInterruptsTest {
 			.flatMap(entry -> Stream.of(BY_ID, BY_SLOT).map(by -> Arguments.of(name(entry.getValue().get()), by, entry.getKey(), entry.getValue())));
 	}
 
-	private static Path folder() {
+	static Path folder() {
 		try {
 			Path folder = java.nio.file.Files.createTempDirectory("disk");
 			folder.toFile().deleteOnExit();

@@ -59,7 +59,8 @@ order: 10                   # place within the section (lower first)
   with its quirks, e.g. a disk in a recipe loses its files); *Notes*.
 - **Device (card, sensor, disk...):** summary; infobox (slot, tier, power); *In mcos* (its `/dev`
   file's name, what a read gives, with a sample, what a write does or that it's refused, how it
-  polls, and that its ioctls are its methods); *Methods* (every method the device has, none
+  polls, and that its ioctls are its methods); *With evtest* (the user's, 2026-12-31: what `evtest` prints for it, a
+  real sample, or that it has no queues; `docs_check.py` requires it); *Methods* (every method the device has, none
   missing, checked against its `@Method`s: each as a `### name(args) → results` heading, a
   sentence, then the notes and failures); *Events* (each event's fields, and its interrupt); *Faces*
   if it takes them; *Examples* (several complete programs, the user's ask: through its file and

@@ -92,6 +92,21 @@ The last drops 16 items from slot 12 (the third of its storage) above it.
 Its file's ioctls are its methods, by name, and `read`, which gives the next craft's result, waiting for
 it; `sys.poll`'s `PRI` says there's one to read.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints how each craft went, any program's, until Ctrl+C:
+
+```
+$ evtest crafting0
+Device: crafting0, type crafting, id:96c3b8fd-...
+Queues: actions (lossless)
+Testing ... (interrupt to exit)
+2 actions event=craft action=1 ok=true result.count=4 result.name=minecraft:stick
+```
+
+The fields are the ones in [Results](#results).
+What's crafted by hand in the card's tab isn't printed, as no program asked for it.
+
 ## Methods
 
 Faces are the robot's own: `front`, `back`, `left`, `right`, `up`, `down`; anything else fails with

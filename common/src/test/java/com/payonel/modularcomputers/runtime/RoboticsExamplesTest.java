@@ -113,6 +113,47 @@ class RoboticsExamplesTest extends McosHarness {
 		devices.put(Motherboard.exp(GolemLayout.ROBOTICS_LANE), robotics); // (soldered, a golem's)
 	}
 
+	/** A shove, as its body says one: a block to its left, turned a quarter. */
+	private void shoved() {
+		robotics.drifted(java.util.Map.of("forward", 0.0, "right", -1.0, "up", 0.0, "heading", 90L));
+	}
+
+	/** The manual's sample of evtest at a robot (docs/mcos/dev.md): results and notices, in order, beside the shell that moves it. */
+	@Test
+	void evtestSaysARobotsResultsAndItsShoves() {
+		wallAfter = 1;
+		boot();
+		type("evtest robotics0 | head -n 7 > /out &\r");
+		untilIdle();
+		type("echo walk 3 > /dev/robotics0; echo turn left > /dev/robotics0; echo walk 5 > /dev/robotics0\r");
+		settle(() -> asked.size() == 3);
+		untilIdle();
+		server.add(this::shoved);
+		settle(() -> Files.exists(root().resolve("out")) && !read(root().resolve("out")).isEmpty());
+		assertThat(read(root().resolve("out")).lines().skip(1).toList()).containsExactly(
+			"Queues: actions (lossless), events (lossy)",
+			"Testing ... (interrupt to exit)",
+			"2 actions event=walk action=1 ok=true",
+			"4 actions event=turn action=3 ok=true",
+			"6 actions event=walk action=5 call.args.1=5 call.args.2=0 call.args.3=0 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked",
+			"7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove");
+	}
+
+	@Test
+	void theWatchProgramSaysWhatTheRobotDoesAndWhatHappensToIt() {
+		wallAfter = 1;
+		boot();
+		file("watch.lua", example("robotics-watch"));
+		type("clear; lua /watch.lua &\r");
+		untilIdle();
+		type("echo walk 3 > /dev/robotics0; echo turn left > /dev/robotics0; echo walk 5 > /dev/robotics0\r");
+		settle(() -> asked.size() == 3);
+		untilIdle();
+		server.add(this::shoved);
+		settle(() -> screen().contains("turned 90"));
+		assertThat(screen()).containsSubsequence("walk: done", "turn: done", "walk: blocked by minecraft:stone at its front", "notice: shove", "  forward 0.0, right -1.0, turned 90");
+	}
+
 	@Test
 	void theGotoProgramWalksThroughTheFileAndSaysItArrived() {
 		boot();

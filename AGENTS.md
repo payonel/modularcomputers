@@ -1006,7 +1006,13 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   tick).
 - **The kernel's log** (`k.log`, `sys.klog`; `dmesg`, in OpenOS's colors and columns, `-w`): devices
   joining and leaving, mounts, crashes, `printk`, and nothing a device gives (the user's, 2026-12-31, as Linux's:
-  the queues are too busy for a log, and OpenOS's showed every signal; a device's file shows what it gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
+  the queues are too busy for a log, and OpenOS's showed every signal; `evtest` shows what a device gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
+- **`evtest [device]`** (the user's, 2026-12-31, for what people used OpenOS's `dmesg` for) prints what any device's
+  queues give, a line an item in `seq` order: Linux's, which is for input devices, made for every device. Keys are
+  watched at `/dev/tty`: each goes to whoever reads first, and the console reads every terminal's, so a terminal's own
+  file would show none. A watcher changes nothing it watches: `/dev/dsp` opened only to read gives the card's
+  events and leaves its format and sound alone. Every device's page in the manual has a *With evtest* section
+  (`docs_check.py`).
 - **A device type costs no memory until used:** devfs looks for a type's driver the first time one
   of its files is opened; nothing in the kernel lists types. **A process's syscall wrappers are made
   at its first use of each** (a metatable on `sys`), so a new syscall costs nothing at boot.

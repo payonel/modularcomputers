@@ -89,6 +89,23 @@ isn't at once, so a `set` has its result once it's applied. A
 `set` or a `get` given while a `set` waits is held, in mcos its thread only, until it's applied: a
 `get` after a `set` always sees it. A line written to the file waits the same way.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each change of a face's signal that comes from the world, and the result of each `set`, any
+program's, until Ctrl+C. Started with `&`, a lever on the north side is pulled, then `echo "set up 15" > /dev/redstone0`:
+
+```
+$ evtest redstone0 &
+Device: redstone0, type redstone, id:7be1d4a2-...
+Queues: actions (lossless), events (lossy)
+Testing ... (interrupt to exit)
+1 events event=change face=north level=15 powered=0
+3 actions event=set action=2 ok=true result.down.level=0 result.down.powered=0 result.east.level=0 result.east.powered=0 result.north.level=15 result.north.powered=0 result.south.level=0 result.south.powered=0 result.up.level=15 result.up.powered=15 result.west.level=0 result.west.powered=0
+```
+
+The fields are the ones in [Changes and results](#changes-and-results).
+The faces as they are when it starts aren't printed: `cat /dev/redstone0` says them.
+
 ## Methods
 
 ### get([sides]) → table

@@ -259,7 +259,11 @@ sys.ioctl(fd, "listen", "events")                 -- only events from now on
 - _(mine)_ `sys.devices()` lists no queues: `/sys` does.
 - _(mine)_ A read that fails for its device's reason is `EIO` with the failure beside it, a call that
   asks for what can't be (`bad_state`, an unknown queue) `EINVAL`.
-- `dmesg` shows nothing a device gives (the user's, 2026-12-31, as Linux's; it showed every item): a device's file does.
+- `dmesg` shows nothing a device gives (the user's, 2026-12-31, as Linux's; it showed every item): `evtest` does.
+- **`evtest [device]`** (the user's, 2026-12-31) prints what any device's queues give, a line an item, in `seq`
+  order; at `/dev/tty`, the keys typed. Linux's is for input devices only. _(mine)_ It ends when nobody reads its output
+  (as `tail -f`), and lists the devices when none is named (as Linux's does). _(mine)_ `/dev/dsp` opens only to read, so
+  that a sound card can be watched: it gives its events and leaves its format and sound alone (it was `EACCES`).
 - _(mine)_ **A device gone and back:** a file on it polls `HUP` while it's gone, and its calls fail; what
   waited on it (an action held up by a full queue, a read) ends. Back, the same open file goes on: what
   it hadn't read yet comes first, though the device's `seq` began again.

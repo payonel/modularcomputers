@@ -53,6 +53,21 @@ its opening on. The `read` ioctl gives the next as a table, waiting for one; wit
 file, its lines and `read` take from the same events, in order: a change read as a line isn't there
 for `read`. To wait for a limited time, `sys.poll` first (`PRI`).
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each change of the weather, what it was and what it is now, until Ctrl+C:
+
+```
+$ evtest weather0
+Device: weather0, type weather, id:c3a9410d-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=change new=rain old=clear
+```
+
+The fields are the ones in [Events](#events).
+The weather when it starts isn't a change, so nothing is printed for it.
+
 ## Methods
 
 ### getWeather() → string

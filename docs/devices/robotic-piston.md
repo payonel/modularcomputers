@@ -66,6 +66,22 @@ local action, why = sys.ioctl(piston, "push", "front")
 local done = sys.ioctl(piston, "read", "actions")
 ```
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints how each move went, any program's, until Ctrl+C. Here a push that worked, then one against
+obsidian:
+
+```
+$ evtest actuator0
+Device: actuator0, type actuator, id:e05a6c91-...
+Queues: actions (lossless)
+Testing ... (interrupt to exit)
+2 actions event=push action=1 ok=true
+4 actions event=push action=3 call.args.1=east call.progress=0 face=east name=minecraft:obsidian ok=false why=blocked
+```
+
+The fields are the ones in [Results](#results).
+
 ## Methods
 
 A face is named as every device names one: `north`, `south`, `east`, `west`, `up`, `down`, or `front`, `back`, `left`,

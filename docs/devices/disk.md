@@ -110,6 +110,25 @@ programs as [inotify](/mcos/sys-api/) notices, and to a file open on the disk as
 queue, `sys.ioctl(fd, "read", "events")`: named, always, as a `read` with a number is the raw disk's. Through an ioctl, `stat` of a path with nothing there gives
 `nil`, and so does `read` at the end of a raw disk.
 
+## With evtest
+
+[`evtest`](/programs/evtest/) prints each change made to the disk, by path, whoever made it, until Ctrl+C. Started
+with `&`, then `echo hello > /note; mv /note /old; rm /old`:
+
+```
+$ evtest storage0 &
+Device: storage0, type storage, id:9a02c3e1-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=create path=/note
+2 events event=modify path=/note
+3 events event=rename from=/note path=/old
+4 events event=remove path=/old
+```
+
+Paths are the disk's own, from its top, not where it's mounted. The fields are the ones in [Events](#events). To keep what
+it prints, write it to `/tmp`, which is in memory: a file on the disk being watched is a change to that disk too.
+
 ## Methods, both formats
 
 ### getCapacity() → bytes

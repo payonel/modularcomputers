@@ -1,6 +1,6 @@
 -- dmesg [-w] [-c | -C]: the kernel's log (sys.klog): devices joining and leaving the bus,
--- mounts, a process that crashed, the kernel's messages. What devices give is their files' to show, as on
--- Linux (cat /dev/motion0). A line an entry, in OpenOS's dmesg's colors and columns: [time] (the world's clock) in red, where it
+-- mounts, a process that crashed, the kernel's messages. What devices give isn't there, as on Linux: evtest
+-- shows it. A line an entry, in OpenOS's dmesg's colors and columns: [time] (the world's clock) in red, where it
 -- came from (a device's name, mount, kernel, a process) in green, the device's id in yellow, then
 -- what happened; plain into a pipe or a file. -w follows it (as Linux's --follow, and OpenOS's,
 -- which always did) until ^C; -c clears it after printing it; -C clears it, printing nothing.

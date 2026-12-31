@@ -72,6 +72,19 @@ refused, as a write cannot: the ioctl gives `nil`, its why (`fault`, `limit`), `
 local ok, why = sys.ioctl(sys.fileno(io.open("/dev/diskstation0")), "install")
 ```
 
+## With evtest
+
+It gives nothing by itself, so there's nothing to watch: it has no [queues](/concepts/queues/), and
+[`evtest`](/programs/evtest/) says so and ends, with exit status 1:
+
+```
+$ evtest diskstation0
+evtest: /dev/diskstation0: a device with no queues, which gives nothing to watch
+```
+
+`cat /dev/diskstation0` says what's in it now. The disks in it are devices of their own, and `evtest` watches
+each: a format or a clone is an event of the [disk](/devices/disk/#with-evtest).
+
 ## Methods
 
 Every action fails with a fault, `condition = "missing"`, when it can't be done: `part = "destination"`
