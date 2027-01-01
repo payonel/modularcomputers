@@ -23,7 +23,7 @@ import javax.net.ssl.SSLSocketFactory;
  * host. Connecting, TLS's handshake with it, is over within {@code internet.connect_timeout} in all
  * (looking the name up isn't in it).
  */
-final class Dialer {
+class Dialer {
 	/** What ends what takes too long: one thread, a daemon; each task only closes a socket. */
 	private static final ScheduledThreadPoolExecutor TIMER = timer();
 	/** The card's part, as an internal error names it (its device's type). */

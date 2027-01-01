@@ -32,14 +32,17 @@ public final class TcpConnection implements Runnable {
 		/** What came: returns once it's all taken (it waits for room); false: nobody reads it any more. */
 		boolean data(byte[] bytes) throws InterruptedException;
 
-		/** The other end sends nothing more. */
+		/** The other end sends nothing more. It can't wait. */
 		void end();
 
 		/** What's unsent fell to half its room, or to none (sent, or dropped as it broke: {@link #failed} first). */
 		void unsent(int bytes);
 
-		/** It couldn't connect, or it broke: nothing more comes or goes. */
-		void failed(Failure why);
+		/**
+		 * It couldn't connect, or it broke: nothing more comes or goes. {@code cut}: the {@link #end} said
+		 * before was the break's own, and not the other end's.
+		 */
+		void failed(Failure why, boolean cut);
 
 		/** It's closed, as asked: {@code sent} bytes went in all; {@code why} what was left couldn't, or null. */
 		void closed(Failure why, long sent);
@@ -58,12 +61,19 @@ public final class TcpConnection implements Runnable {
 	private boolean closing;
 	/** Nothing more happens on it. */
 	private boolean over;
+	/** A piece is being given to the host. */
+	private boolean sending;
+	/**
+	 * What came ended while a piece was: that's the other end's, or a reset the host told the sending of
+	 * alone (it says one once; who reads then finds an end). How that piece goes says which.
+	 */
+	private boolean endedSending;
 	/** All that was unsent has gone, and its socket's closing: the reader's error is that. */
 	private volatile boolean finishing;
 	/** The other end took nothing for too long after its close. */
 	private volatile boolean stuck;
 
-	private TcpConnection(Dialer dialer, InternetLimits limits, Listener listener) {
+	TcpConnection(Dialer dialer, InternetLimits limits, Listener listener) {
 		this.dialer = dialer;
 		this.limits = limits;
 		this.listener = listener;
@@ -92,7 +102,7 @@ public final class TcpConnection implements Runnable {
 		} catch (IOException | RuntimeException e) {
 			if (end()) {
 				dialer.abort();
-				listener.failed(Dialer.why(e));
+				listener.failed(Dialer.why(e), false);
 			}
 			return;
 		}
@@ -116,7 +126,12 @@ public final class TcpConnection implements Runnable {
 			for (int got; (got = in.read(buffer)) >= 0; ) { // (read on when nobody wants it, or a close could wait on the other end for ever)
 				wanted = wanted && listener.data(Arrays.copyOf(buffer, got));
 			}
-			listener.end();
+			synchronized (this) { // (before it breaks, or never: a break's end isn't the other end's)
+				if (!over) {
+					endedSending = sending;
+					listener.end();
+				}
+			}
 		} catch (IOException e) {
 			broke(e);
 		} catch (InterruptedException e) {
@@ -162,6 +177,7 @@ public final class TcpConnection implements Runnable {
 		if (over) {
 			return 0;
 		}
+		sending = used > 0;
 		int count = Math.min(piece.length, used);
 		for (int i = 0; i < count; i++) {
 			piece[i] = unsent[(start + i) % unsent.length];
@@ -178,6 +194,7 @@ public final class TcpConnection implements Runnable {
 			start = (start + count) % unsent.length;
 			used -= count;
 			sent += count;
+			sending = endedSending = false;
 			if (!said || closing) {
 				return;
 			}
@@ -267,12 +284,14 @@ public final class TcpConnection implements Runnable {
 	private void broke(IOException e) {
 		boolean asked;
 		boolean left;
+		boolean cut;
 		synchronized (this) {
 			if (finishing || !end()) {
 				return;
 			}
 			asked = closing;
 			left = used > 0;
+			cut = endedSending;
 			used = 0;
 		}
 		dialer.abort();
@@ -280,7 +299,7 @@ public final class TcpConnection implements Runnable {
 		if (asked) {
 			listener.closed(why, sent());
 		} else {
-			listener.failed(why);
+			listener.failed(why, cut);
 			if (left) {
 				listener.unsent(0); // (who waits for room hears: their next write says why)
 			}

@@ -1412,6 +1412,9 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **What breaks wakes whoever waits on it, in every queue of it:** a connection's reader hears from `data`, and
   one waiting for room hears from `events` alone, so a break said in only one leaves the other waiting for
   ever. (`oneThatBreaksWithMuchUnsentEndsItsWritersWait`, `anInternetSocketResetEndsTheWriteWaitingOnIt`)
+- **A host says a reset once, to whichever thread asks first:** a connection's writer told of it, its reader
+  finds a clean end, so what was cut off looks whole. An end that comes while a piece is being sent is
+  the other end's only if that piece goes. (`aResetTheSendingHearsAloneIsNoEnd`)
 - **A test never waits on its own thread for what its ticks bring:** nothing ticks a computer but the test, so a
   blocking `accept()` before the program has connected waits for ever. Settle on a file it writes first.
   (`anInternetSocketResetEndsTheWriteWaitingOnIt`)

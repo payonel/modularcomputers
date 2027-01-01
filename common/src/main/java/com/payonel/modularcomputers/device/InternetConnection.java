@@ -144,8 +144,9 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 	}
 
 	@Override
-	public void failed(Failure why) {
+	public void failed(Failure why, boolean cut) {
 		error = why;
+		ended &= !cut; // (after why: a read finds one or the other)
 		tried(why, false);
 		card.told();
 	}
