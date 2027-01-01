@@ -160,10 +160,15 @@ Ends a move under way at once, where the field is: its result, `move`, is `ok = 
 `why = "stopped"`, with its `call` (`{args, progress}`: the move's arguments as given, and how far
 it moved). The field holds on to what it holds. It never waits.
 
-### get() → {state, name, forward, right, up}
+### get() → {state, name, id, at}
 
-What it's doing (`idle`, `holding` or `moving`), and what it holds and where. Idle, it's
-`{state = "idle"}` alone.
+What it's doing (`idle`, `holding` or `moving`), and what it holds, as `scan` gives it: what it is
+(`name`), its own `id`, and where it is (`at`, `{forward, right, up}` in its computer's frame):
+
+```lua
+local holding = {state = "holding", name = "minecraft:pig", id = "003f7dcf-…", at = {forward = 2, right = 0, up = -0.1}}
+local idle = {state = "idle", name = "", id = "", at = {}} -- (holding nothing)
+```
 
 ### sync() → boolean
 

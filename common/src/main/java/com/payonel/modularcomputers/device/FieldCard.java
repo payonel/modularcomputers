@@ -84,7 +84,7 @@ public final class FieldCard extends Card implements Buffered {
 			return null;
 		}
 
-		/** What it holds and where, {name, forward, right, up}, or null while it holds nothing. */
+		/** What it holds and where, now: {name, id, at = {forward, right, up}} in its computer's frame, or null while it holds nothing. */
 		Map<String, Object> where();
 
 		/** Why it's lost what it held (its field gone: lost; out of reach: blocked), or null: asked each tick while it holds. */
@@ -243,18 +243,17 @@ public final class FieldCard extends Card implements Buffered {
 		return Result.ok();
 	}
 
-	@Method(doc = "get(): {state, name, forward, right, up}: what it's doing (idle, holding or moving), and what it holds and where, in its computer's frame")
+	@Method(doc = "get(): {state, name, id, at}: what it's doing (idle, holding or moving), and what it holds: what it is, its own id, and where it is, {forward, right, up} in its computer's frame, as scan gives them; holding nothing, name and id are \"\" and at is {}")
 	public Result get(Arguments args) {
 		Map<String, Object> now = new LinkedHashMap<>();
 		now.put("state", state);
-		if (projector != null && !state.equals(IDLE)) {
-			Map<String, Object> where = projector.where();
-			if (where != null) {
-				now.putAll(where);
-			}
-		}
+		Map<String, Object> held = projector != null && !state.equals(IDLE) ? projector.where() : null;
+		now.putAll(held != null ? held : NOTHING);
 		return Result.ok(now);
 	}
+
+	/** What get says it holds while it holds nothing: every field there. */
+	private static final Map<String, Object> NOTHING = Map.of("name", "", "id", "", "at", Map.of());
 
 	/** Its field got where it was moving. */
 	public void arrived() {
@@ -335,7 +334,7 @@ public final class FieldCard extends Card implements Buffered {
 	}
 
 	private Object moved(Map<String, Object> now, String axis) {
-		double by = ((Number) now.get(axis)).doubleValue() - ((Number) movedFrom.get(axis)).doubleValue();
+		double by = ((Number) ((Map<?, ?>) now.get("at")).get(axis)).doubleValue() - ((Number) ((Map<?, ?>) movedFrom.get("at")).get(axis)).doubleValue();
 		double kept = Math.rint(by * 10) / 10; // (to a tenth, as its positions are)
 		return kept == Math.rint(kept) ? (Object) (long) kept : kept;
 	}

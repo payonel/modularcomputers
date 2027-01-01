@@ -102,6 +102,8 @@ public class FieldCardGameTest {
 				Result caught = card.capture(args(pig.getStringUUID()));
 				same(helper, caught.first(), "minecraft:pig", "what it holds: " + caught.error());
 				helper.assertTrue(EnergyField.held(pig), "the pig is held");
+				Map<?, ?> scanned = (Map<?, ?>) ((List<?>) card.scan(args()).first()).getFirst();
+				same(helper, card.get(args()).first(), Map.of("state", "holding", "name", "minecraft:pig", "id", pig.getStringUUID(), "at", scanned.get("at")), "what it holds, as its scan gives it");
 				helper.assertTrue(!card.move(args(0.0, 0.0, LIFT)).failed(), "it moves");
 			})
 			.thenWaitUntil(() -> same(helper, events.isEmpty() ? null : events.getLast(), Map.of("event", "move", "ok", true), "its event"))

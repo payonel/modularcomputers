@@ -18,6 +18,8 @@ class FieldCardTest {
 	private String beyond;
 	private String outOfReach;
 	private String lost;
+	/** How far up what it holds is. */
+	private double up;
 
 	FieldCardTest() {
 		card.projectorIn(new FieldCard.Projector() {
@@ -51,7 +53,7 @@ class FieldCardTest {
 
 			@Override
 			public Map<String, Object> where() {
-				return null;
+				return holding ? Map.of("name", "minecraft:pig", "id", "p", "at", Map.of("forward", 2.0, "right", 0.0, "up", up)) : null;
 			}
 
 			@Override
@@ -77,6 +79,19 @@ class FieldCardTest {
 
 	private static Arguments args(Object... values) {
 		return new Arguments(List.of(values));
+	}
+
+	/** A stopped move's call says how far what it holds went, from where its get said it was. */
+	@Test
+	void aStoppedMovesProgressIsHowFarItWent() {
+		assertThat(card.get(args()).first()).isEqualTo(Map.of("state", "idle", "name", "", "id", "", "at", Map.of()));
+		card.capture(args("p"));
+		card.called("move", List.of(0L, 0L, 5L));
+		card.move(args(0.0, 0.0, 5.0));
+		up = 1.5;
+		card.stop(args());
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "move", "ok", false, "why", "stopped",
+			"call", Map.of("args", List.of(0L, 0L, 5L), "progress", List.of(0L, 0L, 1.5))));
 	}
 
 	/**

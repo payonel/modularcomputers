@@ -18,15 +18,14 @@ kept by this document and the test that checks the code against it.
    have to cut up is two fields. A `message` is a person's words, never parsed.
 4. **Every field of a shape is always there** (the user's, 2026-11-18). A table's shape may depend
    on the one field that says what it is (`event`, `why`, `kind`, `state`): each value has its own
-   shape, every field of it always there (a field card's `get` idle is `{state}`, holding
-   `{state, name, forward, right, up}`). Within a shape:
+   shape, every field of it always there. Within a shape:
    - **a string is never nil**: `""` when there's nothing to say (a disk with no label);
    - **a number's "none" is its own documented value** (`status = 0`, `distance = -1`);
    - **a flag may be left out for false** (nil is false in Lua, and false is never special: a
      frame's `broadcast` is there only when true);
    - **a field whose value is a thing (a table) is left out while that thing doesn't exist**: a
      Disk Station's slot with no disk has no `source`, a result with nothing to give has no
-     `result`.
+     `result`. A place with nothing there is `{}` (the field card's `at`, holding nothing).
 5. **`event` is what caused it.** An event a method caused carries that method's name, literally,
    always; a device's own news (no method caused it) has its own word, listed below, never a
    method's name (the user's, 2026-11-06). So an `event` naming a method means that method caused it.
@@ -110,7 +109,7 @@ reads this table and the Fields below and checks the code against them.
 | `amount` | how much fluid, in the game's units | number | a scan's fluid |
 | `args` | an action's arguments, as the program gave them | list | `call` |
 | `argument` | which argument, from 1 | number | `bad_argument` |
-| `at` | where, `{forward, right, up}` in the computer's frame (blocks); a link's path on a disk (`symbolic_link`) | table / string | things, sightings, `lost`, `symbolic_link` |
+| `at` | where, `{forward, right, up}` in the computer's frame (blocks); a link's path on a disk (`symbolic_link`) | table / string | things, sightings, `lost`, the field card's `get` (`{}`: it holds nothing), `symbolic_link` |
 | `below` | what a fall has under it | string | robotics' `fall` notice |
 | `block` | an IMA ADPCM block's size, bytes (WAV's block align) | number | sound card's format |
 | `broadcast` | whether a frame was a broadcast | boolean | received frames, `arrived` |

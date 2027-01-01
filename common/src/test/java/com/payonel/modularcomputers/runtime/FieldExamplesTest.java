@@ -18,9 +18,11 @@ class FieldExamplesTest extends McosHarness {
 	private final FieldCard card = new FieldCard();
 	/** What the projector was asked, in order. */
 	private final List<String> asked = new ArrayList<>();
-	private List<Object> near = List.of(Map.of("id", "a", "name", "minecraft:pig", "forward", 1.0, "right", 0.0, "up", 0.0, "distance", 1.0),
-		Map.of("id", "b", "name", "minecraft:player", "forward", 2.0, "right", 1.0, "up", 0.0, "distance", 2.2));
+	private List<Object> near = List.of(Map.of("kind", "entity", "id", "a", "name", "minecraft:pig", "at", Map.of("forward", 1.0, "right", 0.0, "up", 0.0)),
+		Map.of("kind", "entity", "id", "b", "name", "minecraft:player", "at", Map.of("forward", 2.0, "right", 1.0, "up", 0.5)));
 	private boolean ceiling;
+	/** What it holds (null: nothing). */
+	private Map<String, Object> held;
 
 	FieldExamplesTest() {
 		card.projectorIn(new FieldCard.Projector() {
@@ -32,6 +34,7 @@ class FieldExamplesTest extends McosHarness {
 			@Override
 			public Result capture(String id, double[] at) {
 				asked.add("capture " + id);
+				held = Map.of("name", "minecraft:player", "id", "b", "at", Map.of("forward", 2.0, "right", 1.0, "up", 0.5));
 				return Result.ok(id.equals("a") ? "minecraft:pig" : "minecraft:player");
 			}
 
@@ -54,7 +57,7 @@ class FieldExamplesTest extends McosHarness {
 
 			@Override
 			public Map<String, Object> where() {
-				return null;
+				return held;
 			}
 
 			@Override
@@ -63,6 +66,30 @@ class FieldExamplesTest extends McosHarness {
 			}
 		});
 		devices.put(Motherboard.exp(1), card);
+	}
+
+	/** Its file says what it holds and where, or only that it's idle; its get, every field, a place in at as scan's things (the user's). */
+	@Test
+	void itsFileAndItsGetSayWhatItHoldsAndWhere() {
+		file("get.lua", """
+			local field = assert(require("devices").open("field0"))
+			local function put(name, now)
+			  local out = io.open(name, "w")
+			  out:write(table.concat({now.state, now.name, now.id, tostring(now.at.forward), tostring(now.at.right), tostring(now.at.up)}, ","))
+			  out:close()
+			end
+			put("/idle", field.get())
+			assert(field.capture("b"))
+			put("/held", field.get())
+			""");
+		boot();
+		type("cat /dev/field0 > /one; lua /get.lua 2> /err; cat /dev/field0 > /two; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("idle"))).isEqualTo("idle,,,nil,nil,nil");
+		assertThat(read(root().resolve("held"))).isEqualTo("holding,minecraft:player,b,2.0,1.0,0.5");
+		assertThat(read(root().resolve("one"))).isEqualTo("idle\n");
+		assertThat(read(root().resolve("two"))).isEqualTo("holding minecraft:player 2.0 1.0 0.5\n");
 	}
 
 	@Test

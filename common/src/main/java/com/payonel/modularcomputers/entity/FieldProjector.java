@@ -304,15 +304,7 @@ public final class FieldProjector implements FieldCard.Projector {
 
 	@Override
 	public Map<String, Object> where() {
-		FieldHolds.Hold record = record();
-		if (record == null) {
-			return null;
-		}
-		EnergyField field = field();
-		Map<String, Object> where = new LinkedHashMap<>();
-		where.put("name", record.name());
-		where.putAll(frame.get().local(field != null && field.holding() != null ? field.center() : record.at()));
-		return where;
+		return record() == null ? null : lastKnown();
 	}
 
 	@Override

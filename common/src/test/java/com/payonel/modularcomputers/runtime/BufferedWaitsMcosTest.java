@@ -509,7 +509,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 
 			@Override
 			public Map<String, Object> where() {
-				return holding[0] ? Map.of("name", "minecraft:pig", "forward", 0.0, "right", 0.0, "up", 0.0) : null;
+				return holding[0] ? Map.of("name", "minecraft:pig", "id", "pig", "at", Map.of("forward", 0.0, "right", 0.0, "up", 0.0)) : null;
 			}
 
 			@Override
