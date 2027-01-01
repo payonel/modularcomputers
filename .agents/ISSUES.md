@@ -37,7 +37,10 @@ None known.
   written to a `/dev` file as a method's call (`echo "walk 3"`, the user's, 2026-11-18) stays only if it fits that
   (the user's), and it doesn't: a robot has no bytes, and its actions are ioctls. A setting's file in
   `/sys` takes writes, one that can't be set is read only, and there's no program for giving devices commands: a
-  program does, by ioctl or `devices`. Open: whether a file in `/sys` gives an action from the shell, and which. The manual and the code say what an ioctl does
+  program does, by ioctl or `devices`. `/sys` is
+  for convenience and needn't do all a device's API does (the user's). Proposed: a line written to
+  `/sys/class/<type>/<name>/methods/<method>` calls it with the line's words, as SCSI's `scan` takes its
+  arguments; a method that wants a table refuses them (`EINVAL`), its file still saying what it does. The manual and the code say what an ioctl does
   today, and change together. The code
   today: a socket has no read, write or accept that doesn't wait: Linux's are
   `O_NONBLOCK` and `MSG_DONTWAIT`, failing with `EAGAIN` (`EWOULDBLOCK`, the same number). Polling for 0
