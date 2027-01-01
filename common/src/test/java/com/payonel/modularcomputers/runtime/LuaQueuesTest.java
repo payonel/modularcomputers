@@ -378,9 +378,17 @@ class LuaQueuesTest {
 			park()
 			""");
 		untilWaitingOn("console");
-		dev.newsBurst(RingDepths.of(dev.type()) + 3);
+		int depth = RingDepths.of(dev.type());
+		dev.newsBurst(depth + 3);
+		assertThat(news()).as("a tick's are all kept").isEqualTo(depth + 3);
+		machine.tick();
+		assertThat(news()).as("its program had its turn").isEqualTo(depth);
 		screen.press("k");
 		assertThat(said()).containsExactly("512 3 515");
+	}
+
+	private long news() {
+		return dev.queues().stream().filter(queue -> queue.name().equals("events")).findFirst().orElseThrow().used();
 	}
 
 	@Test

@@ -83,7 +83,7 @@ public final class DeviceQueues {
 		return queue;
 	}
 
-	/** A lossy queue of its own: its oldest goes. */
+	/** A lossy queue of its own: its oldest go, a tick's at a time. */
 	public Lossy lossy(String name, String doc) {
 		Lossy queue = new Lossy(name, doc, 0);
 		add(queue);
@@ -184,11 +184,14 @@ public final class DeviceQueues {
 	}
 
 	/**
-	 * A lossy queue: full, its oldest goes, whatever it is, and the next item read says how many did
-	 * ({@code lost}), as evdev's SYN_DROPPED comes where the gap is.
+	 * A lossy queue: past its capacity its oldest go, whatever they are, and the next item read says how
+	 * many did ({@code lost}), as evdev's SYN_DROPPED comes where the gap is. They go once a tick, after
+	 * its program's turn ({@link #trim}, its machine's), so nothing of a burst is gone before its program
+	 * could read any; at once when nobody has a turn to come (its program's saved, its computer not
+	 * loaded), and when only its last means anything.
 	 */
 	public final class Lossy extends Items {
-		/** Gone since the last item read: what the next one says. More than 0 only while it's full. */
+		/** Gone since the last item read: what the next one says. */
 		private long lost;
 
 		/** The most it holds, its own (0: its device's ring depth). */
@@ -216,11 +219,28 @@ public final class DeviceQueues {
 		}
 
 		private void push(Map<String, Object> item) {
-			while (full()) { // (a setting made smaller since: more than one goes)
+			Map<String, Object> numbered = numbered(item, 0);
+			if (depth > 0 || !accepting.getAsBoolean()) {
+				drop(capacity() - 1);
+			}
+			keep(numbered);
+		}
+
+		/** Its oldest go till {@code left} are left: whether any did. */
+		private boolean drop(long left) {
+			long before = lost;
+			while (items.size() > left) {
 				items.removeFirst();
 				lost++;
 			}
-			keep(numbered(item, 0));
+			return lost > before;
+		}
+
+		@Override
+		public void trim() {
+			if (drop(capacity())) {
+				changed.run();
+			}
 		}
 
 		@Override
@@ -744,7 +764,7 @@ public final class DeviceQueues {
 			queue.empty();
 			Map<?, ?> one = kept.get(queue.name()) instanceof Map<?, ?> map ? map : Map.of();
 			if (one.get("items") instanceof java.util.List<?> items) {
-				for (Object item : items) { // (all of them: a setting made smaller since refuses, or drops, as the next comes)
+				for (Object item : items) { // (all of them: a setting made smaller since refuses, or drops, after its program's turn)
 					if (item instanceof Map<?, ?> map) {
 						queue.items.addLast((Map<String, Object>) map);
 					}

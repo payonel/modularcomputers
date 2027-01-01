@@ -322,7 +322,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   internet request's or connection's (bytes); what the world does, or a log of what was already answered, is lossy:
   `events`, and a terminal's `data` (bytes typed: a person sees what's lost). A lossless queue throws
   nothing away: full, whoever would add to it is refused, `limit {of = <the queue>, max}` (the next
-  action, a frame's sender), or paused (a download). A lossy one's oldest goes, and the next item says
+  action, a frame's sender), or paused (a download). A lossy one keeps all that comes in a tick,
+  in the device (the user's, 2027-01-01), then, its program's turn over (`Machine.tick`, `DeviceQueue.trim`), its oldest go, and the next item says
   how many (`lost`, evdev's `SYN_DROPPED`; left out when none). Three calls, the same for every
   device: `board.read(id, queue[, n])` (never waits), `board.queues(id)` (`lossless`, `capacity`,
   `used`, `prefetched`, `doc`) and `board.waitForInterrupt(seconds, id | {id, queue...}, ...)`,

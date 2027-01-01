@@ -232,8 +232,8 @@ public final class ModConfig {
 			""", List.of(
 			new Block("""
 				# How many items each of a device's queues holds for its computer's program. A lossy queue (a sensor's
-				# sightings, a card's changes, a log) then drops its oldest as more come, and the next one read says
-				# how many went. A lossless one (how each action a program gave went, a network card's frames) is
+				# sightings, a card's changes, a log) keeps all that comes within a tick, then drops its oldest down
+				# to this, and the next one read says how many went: raise it if programs lose too many. A lossless one (how each action a program gave went, a network card's frames) is
 				# never dropped from: full, it refuses more until the program reads some. device.ring_depth.all is
 				# every device's; a type sets its own with device.ring_depth.<type> (device.ring_depth.robotics,
 				# .redstone, .motion, .network...), which isn't set unless you add it. Each a whole count, 1 or more.

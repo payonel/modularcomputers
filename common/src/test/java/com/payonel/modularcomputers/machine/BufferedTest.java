@@ -64,6 +64,62 @@ class BufferedTest {
 		assertThat(seen).containsExactly(Map.of("why", "limit", "of", "actions", "max", (long) DEPTH), DEPTH * 2L + 1);
 	}
 
+	private long news() {
+		return slow.queues().stream().filter(queue -> queue.name().equals("events")).findFirst().orElseThrow().used();
+	}
+
+	/** A burst past what a lossy queue holds is its program's to read till its turn is over (the user's): nothing of it's lost. */
+	@Test
+	void aBurstReadInItsTickIsReadWhole() {
+		List<Object> seen = new ArrayList<>();
+		machine.setCallsPerTick(DEPTH * 3); // (all in its turn)
+		run(board -> {
+			slow.newsBurst(DEPTH * 2);
+			for (int i = 0; i < DEPTH * 2; i++) {
+				seen.add(((Map<?, ?>) board.read("id:slow", "events").first()).get("lost"));
+			}
+			Program.park(board);
+		});
+		assertThat(seen).hasSize(DEPTH * 2).containsOnlyNulls();
+		slow.newsBurst(DEPTH * 2);
+		machine.tick();
+		assertThat(news()).as("nobody read these: its newest").isEqualTo(DEPTH);
+	}
+
+	/** A computer loaded and not ticked (at the edge of what is) has no turn to come: a device that goes on never grows without end. */
+	@Test
+	void whatComesToAComputerThatIsntTickedIsTrimmedAsItComes() {
+		long[] time = {1};
+		machine.board().setChassis(new Chassis() {
+			@Override
+			public int tier() {
+				return BENCH.tier();
+			}
+
+			@Override
+			public com.payonel.modularcomputers.runtime.Board.PowerInfo power() {
+				return BENCH.power();
+			}
+
+			@Override
+			public List<com.payonel.modularcomputers.runtime.Board.MemoryInfo> memory() {
+				return BENCH.memory();
+			}
+
+			@Override
+			public long time() {
+				return time[0];
+			}
+		});
+		run(Program::park);
+		time[0]++; // (the next tick, which may not have come to it yet)
+		slow.newsBurst(DEPTH * 2);
+		assertThat(news()).as("its turn is to come").isEqualTo(DEPTH * 2);
+		time[0]++;
+		slow.newsBurst(DEPTH);
+		assertThat(news()).as("it had none").isEqualTo(DEPTH);
+	}
+
 	/** A refusal always names the device whose news ends the wait (the user's: one shape), its own too: false, why, its id. */
 	@Test
 	void aRefusalAlwaysNamesTheDeviceToWaitOnItsOwnToo() {

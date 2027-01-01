@@ -62,12 +62,19 @@ class DeviceQueuesTest {
 		assertThat(all(queues, "actions")).hasSize(1).first().satisfies(result -> assertThat(result).containsEntry("event", "work"));
 	}
 
+	/** A tick is over, its program's turn with it. */
+	private void trim() {
+		queues.list().forEach(DeviceQueue::trim);
+	}
+
 	@Test
-	void aFullLossyQueueDropsItsOldestAndTheNextItemSaysHowMany() {
+	void aLossyQueuePastItsCapacityDropsItsOldestAsTheTickEndsAndTheNextItemSaysHowMany() {
 		int over = 5;
 		for (int i = 0; i < DEPTH + over; i++) {
 			queues.add(Map.of("event", "news", "n", (long) i));
 		}
+		assertThat(queues.queue("events").used()).as("a tick's are all kept").isEqualTo(DEPTH + over);
+		trim();
 		List<Map<String, Object>> events = all(queues, "events");
 		assertThat(events).hasSize(DEPTH);
 		assertThat(events.getFirst().get("n")).as("its oldest went").isEqualTo((long) over);
@@ -81,12 +88,26 @@ class DeviceQueuesTest {
 		for (int i = 0; i < DEPTH + 2; i++) {
 			queues.add(Map.of("event", "news", "n", (long) i));
 		}
+		trim();
 		assertThat(queues.take("events")).containsEntry("n", 2L).containsEntry("lost", 2L);
 		for (int i = 0; i < 4; i++) { // (one fits in the room the read made: 3 go)
 			queues.add(Map.of("event", "news", "n", -1L));
 		}
+		trim();
 		assertThat(queues.take("events")).containsEntry("n", 6L).containsEntry("lost", 3L);
 		assertThat(queues.take("events")).doesNotContainKey("lost");
+	}
+
+	/** A program saved has no turn to come: what goes on in the world meanwhile keeps its newest alone. */
+	@Test
+	void whileItsProgramIsSavedItsOldestGoAtOnce() {
+		queues.suspend();
+		accepting = false;
+		for (int i = 0; i < DEPTH + 3; i++) {
+			queues.shove(Map.of("forward", 1L));
+		}
+		assertThat(queues.queue("events").used()).isEqualTo(DEPTH);
+		assertThat(queues.take("events")).containsEntry("lost", 3L);
 	}
 
 	/** What went before a save, not told yet, is told after the load. */
@@ -95,6 +116,7 @@ class DeviceQueuesTest {
 		for (int i = 0; i < DEPTH + 7; i++) {
 			queues.add(Map.of("event", "news"));
 		}
+		trim();
 		Map<String, Object> saved = new java.util.LinkedHashMap<>();
 		queues.save(saved);
 		DeviceQueues loaded = new DeviceQueues(null, new com.payonel.modularcomputers.bus.InterruptLine(), () -> {
@@ -158,6 +180,7 @@ class DeviceQueuesTest {
 		for (int i = 0; i < DEPTH + 2; i++) {
 			queues.add(Map.of("event", "news"));
 		}
+		trim();
 		long action = queues.begin();
 		Map<String, Object> saved = new LinkedHashMap<>();
 		queues.save(saved);

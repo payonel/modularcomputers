@@ -22,14 +22,13 @@ None known.
   config file's name, the world's `modularcomputers/disks` folder, the GitHub repo and the Pages URL:
   about 4,300 occurrences in 640 files, and the paths of about 880. No save compatibility is needed
   and nothing is published. Open: whether to rename, and the new mod id.
+- **Internet sockets that listen, and datagrams** (the user's: add `bind` and `listen`, a setting, off by
+  default). Open: which ports, who may connect, TLS, what a listening socket costs; `shutdown` with them;
+  UDP's shape on the card, its setting and its limits.
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
   change); the user said "watts for now, maybe not for good".
-- **A log's window loses lines in a burst.** A device log (a lossy `events` queue: the network card's
-  traffic, the internet card's requests) drops its oldest line past its depth, however fast its
-  program reads, as it reads only at its board calls' pace. The user's idea, if it matters: no bound
-  within a tick; at the server tick, once the program had its chance, drop the oldest back under it.
 - **Batteries.** Charging by crafting wastes what a nearly full battery can't take; whether to
   refuse the overcharge. A range or rate setting for the self-charging tier.
 - **Disks in expansion hubs.** Whether a hub takes disks.

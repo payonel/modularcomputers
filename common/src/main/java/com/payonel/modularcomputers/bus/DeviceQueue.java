@@ -8,7 +8,8 @@ import com.payonel.modularcomputers.runtime.Result;
  * name, read by {@code board.read(id, queue)} and waited for by {@code
  * board.waitForInterrupt(seconds, {id, queue})}. A queue is lossless or lossy, never a mix:
  * lossless, nothing in it is ever thrown away, so whoever would add an item is refused while it's
- * full; lossy, its oldest goes and the next item says how many did ({@code lost}).
+ * full; lossy, all that comes in a tick is kept, then its oldest goes past its capacity ({@link #trim}),
+ * and the next item says how many did ({@code lost}).
  */
 public interface DeviceQueue {
 	/** The names queues go by, the same on every device: results of what a program asked for; what happened, or a log; bytes or frames. */
@@ -21,7 +22,7 @@ public interface DeviceQueue {
 	/** Whether nothing in it is ever thrown away. */
 	boolean lossless();
 
-	/** The most it holds: items, or bytes for a queue of bytes. */
+	/** The most it holds: items, or bytes for a queue of bytes. A lossy one holds more within a tick ({@link #trim}). */
 	long capacity();
 
 	/** What it holds now, still in the device: how close it is to refusing (lossless) or losing (lossy). */
@@ -30,6 +31,13 @@ public interface DeviceQueue {
 	/** Whether there's no room in it: a lossless one refuses now. */
 	default boolean full() {
 		return used() >= capacity();
+	}
+
+	/**
+	 * A tick is over, and its program has had its turn: a lossy queue's oldest go, down to its
+	 * capacity (the user's: a burst stays in the device, whole, till then).
+	 */
+	default void trim() {
 	}
 
 	/** What it's for, in a sentence. */

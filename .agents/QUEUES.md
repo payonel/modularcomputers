@@ -24,7 +24,8 @@ found and changed.
   that's the whole rule: whoever would add an item to it is refused. A call that adds nothing
   (`position`, `stop`, `get`, `sync`) is never refused for it.
 - **`lossless = false` (lossy): the oldest goes, whatever it is,** and the next item says how many
-  went (`lost`; left out when none did).
+  went (`lost`; left out when none did). A tick's burst is kept whole in the device, and the oldest go
+  down to `capacity` once its program has had its turn (the user's), so `used` can be more for a while.
 - What a program asked for goes in a lossless queue. What the world does (a shove, a fall, a
   redstone face changing, a sighting) goes in a lossy one, as no program controls how much of it
   comes. A log of what a program was already answered is lossy too.

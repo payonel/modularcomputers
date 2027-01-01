@@ -80,6 +80,10 @@ public final class Machine {
 	private boolean executedThisTick;
 	/** In a turn: an interrupt raised by the program's own calls waits for its next wait. */
 	private boolean running;
+	/** Something came to a device's queue since they were last trimmed. */
+	private boolean news;
+	/** The world's time at its last tick (or its power-on). */
+	private long tickedAt;
 	/** What the machine's devices' interrupt lines call. */
 	private final Runnable wake = this::wake;
 	/** What the machine's devices' wake lines call (see {@link Device#wakeLine}). */
@@ -197,6 +201,8 @@ public final class Machine {
 		callsThisTick = 0;
 		executedThisTick = false;
 		run();
+		tickedAt = board.chassis().time();
+		trim();
 		if (runner != null && !executedThisTick) {
 			waitingTicks++; // it waited all through this tick
 		}
@@ -210,10 +216,28 @@ public final class Machine {
 	 * tick's calls, so waking it often buys no extra time.
 	 */
 	public void wake() {
+		news = true;
 		publishInterrupts(); // at once, whether it waits or not: its next wait sees the news
 		if (powered && runner != null && !running && runner.state() == Runner.State.WAITING) {
 			run();
 		}
+		if (board.chassis().time() > tickedAt + 1) {
+			trim(); // (it isn't ticked, loaded at the edge of what is: a device that is never grows without end)
+		}
+	}
+
+	/**
+	 * Its program has had its turn: what its devices' lossy queues hold past their capacity goes
+	 * ({@link com.payonel.modularcomputers.bus.DeviceQueue#trim}). Nothing came, nothing to do: a big
+	 * build at rest costs nothing here.
+	 */
+	private void trim() {
+		board.bus().queues().forEach(com.payonel.modularcomputers.bus.DeviceQueue::trim); // (its own news raises no line)
+		if (!news) {
+			return;
+		}
+		news = false;
+		board.bus().forEach((address, device) -> device.queues().forEach(com.payonel.modularcomputers.bus.DeviceQueue::trim));
 	}
 
 	/**
@@ -492,6 +516,7 @@ public final class Machine {
 		waitingTicks = 0;
 		callsThisTick = 0;
 		executedThisTick = false;
+		tickedAt = board.chassis().time();
 		board.bus().devices().forEach(this::supply);
 		memoryAtStart = board.chassis().memory();
 		cpuAtStart = cpu.get();

@@ -16,8 +16,9 @@ Every queue is one or the other, and that's the only thing about it a program mu
 - **A lossless queue never throws anything away.** When it's full, whoever would add to it is refused:
   a robot with its results unread refuses the next walk, a network card with its frames unread refuses
   the sender. What you asked for is never lost.
-- **A lossy queue drops its oldest when it's full**, and the item read after the gap says how many
-  went, with `lost`. What the world does (a creature walking by, a lever flipped, a shove) goes in one
+- **A lossy queue drops its oldest when it's too full**, and the item read after the gap says how many
+  went, with `lost`. All that comes within a tick stays in the device till your program has had its turn;
+  then the oldest go, down to the queue's `capacity`. What the world does (a creature walking by, a lever flipped, a shove) goes in one
   of these, as no program controls how much of it comes.
 
 A device never mixes the two in one queue, so a storm of sightings can't cost you the result of your
@@ -47,7 +48,7 @@ end
 - `capacity`: the most it holds, in items (in bytes, for a queue of bytes). It's a
   [server setting](/settings/#device), so read it, never assume it.
 - `used`: how much waits in the device now. Close to `capacity`, a lossless queue is about to refuse,
-  and a lossy one to drop.
+  and a lossy one to drop. In a burst a lossy one's is more than its `capacity`, till the tick ends.
 - `prefetched`: how much is in the computer's memory already, taken from the device ahead of your
   reads. Nothing can drop it there.
 - `doc`: what it's for, in a sentence.
@@ -231,8 +232,8 @@ for ever.
 
 `lost` is one number for all that went between an item and the one read before it: what the device
 dropped because its queue was full, and what the kernel dropped because your file's buffer was. Your
-program sees no difference, and there's nothing to do differently: it read too slowly for how much
-came.
+program sees no difference: it read too slowly for how much came. If that's too often, the server's
+operator can raise the device's depth ([Settings](/settings/#device)).
 
 ```lua
 local event = sensor.read("events")

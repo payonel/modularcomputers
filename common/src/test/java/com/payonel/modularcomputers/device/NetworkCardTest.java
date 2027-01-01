@@ -95,6 +95,7 @@ class NetworkCardTest {
 		for (int i = 0; i < RingDepths.of(com.payonel.modularcomputers.bus.DeviceType.NETWORK) + over; i++) {
 			a.send(args(nobody, "x"));
 		}
+		a.queues().forEach(com.payonel.modularcomputers.bus.DeviceQueue::trim); // (the tick's over)
 		int left = 0;
 		long lost = 0;
 		for (Object entry; (entry = Reads.event(a)) != null; left++) {
