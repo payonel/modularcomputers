@@ -57,6 +57,11 @@ class FieldCardTest {
 			}
 
 			@Override
+			public Map<String, Object> lastKnown() {
+				return Map.of("name", "minecraft:pig", "id", "p", "at", Map.of("forward", 2.0, "right", 0.0, "up", up));
+			}
+
+			@Override
 			public String beyondReach(double forward, double right, double up) {
 				return beyond;
 			}
@@ -81,10 +86,20 @@ class FieldCardTest {
 		return new Arguments(List.of(values));
 	}
 
+	/** What it held gone between its ticks, its get still gives every field, as it last was. */
+	@Test
+	void itsGetHasEveryFieldTillItsTickSaysWhatItHeldIsGone() {
+		card.capture(args("p"));
+		Object before = card.get(args()).first();
+		assertThat(before).isEqualTo(Map.of("state", "holding", "name", "minecraft:pig", "id", "p", "at", Map.of("forward", 2.0, "right", 0.0, "up", 0.0)));
+		holding = false; // (its hold's record gone)
+		assertThat(card.get(args()).first()).isEqualTo(before);
+	}
+
 	/** A stopped move's call says how far what it holds went, from where its get said it was. */
 	@Test
 	void aStoppedMovesProgressIsHowFarItWent() {
-		assertThat(card.get(args()).first()).isEqualTo(Map.of("state", "idle", "name", "", "id", "", "at", Map.of()));
+		assertThat(card.get(args()).first()).isEqualTo(Map.of("state", "idle"));
 		card.capture(args("p"));
 		card.called("move", List.of(0L, 0L, 5L));
 		card.move(args(0.0, 0.0, 5.0));

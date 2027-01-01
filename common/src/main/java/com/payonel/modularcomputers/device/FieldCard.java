@@ -243,17 +243,21 @@ public final class FieldCard extends Card implements Buffered {
 		return Result.ok();
 	}
 
-	@Method(doc = "get(): {state, name, id, at}: what it's doing (idle, holding or moving), and what it holds: what it is, its own id, and where it is, {forward, right, up} in its computer's frame, as scan gives them; holding nothing, name and id are \"\" and at is {}")
+	@Method(doc = "get(): {state, name, id, at}: what it's doing (idle, holding or moving), and what it holds: what it is, its own id, and where it is, {forward, right, up} in its computer's frame, as scan gives them; idle, it's {state} alone")
 	public Result get(Arguments args) {
 		Map<String, Object> now = new LinkedHashMap<>();
 		now.put("state", state);
-		Map<String, Object> held = projector != null && !state.equals(IDLE) ? projector.where() : null;
-		now.putAll(held != null ? held : NOTHING);
+		if (projector != null && !state.equals(IDLE)) {
+			Map<String, Object> held = projector.where();
+			if (held == null) {
+				held = projector.lastKnown(); // (gone since its last tick, which says so: as it last was, every field there)
+			}
+			if (held != null) {
+				now.putAll(held);
+			}
+		}
 		return Result.ok(now);
 	}
-
-	/** What get says it holds while it holds nothing: every field there. */
-	private static final Map<String, Object> NOTHING = Map.of("name", "", "id", "", "at", Map.of());
 
 	/** Its field got where it was moving. */
 	public void arrived() {

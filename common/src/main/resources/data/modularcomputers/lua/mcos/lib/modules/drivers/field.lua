@@ -30,7 +30,7 @@ end
 
 return {
   get = function(now)
-    if now.name ~= "" then -- (it holds something)
+    if now.name then -- (it holds something)
       return now.state .. " " .. now.name .. " " .. now.at.forward .. " " .. now.at.right .. " " .. now.at.up .. "\n"
     end
     return now.state .. "\n"

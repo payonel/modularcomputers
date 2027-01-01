@@ -163,11 +163,11 @@ it moved). The field holds on to what it holds. It never waits.
 ### get() → {state, name, id, at}
 
 What it's doing (`idle`, `holding` or `moving`), and what it holds, as `scan` gives it: what it is
-(`name`), its own `id`, and where it is (`at`, `{forward, right, up}` in its computer's frame):
+(`name`), its own `id`, and where it is (`at`, `{forward, right, up}` in its computer's frame). Idle, it's its `state` alone:
 
 ```lua
 local holding = {state = "holding", name = "minecraft:pig", id = "003f7dcf-…", at = {forward = 2, right = 0, up = -0.1}}
-local idle = {state = "idle", name = "", id = "", at = {}} -- (holding nothing)
+local idle = {state = "idle"}
 ```
 
 ### sync() → boolean

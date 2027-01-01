@@ -68,14 +68,14 @@ class FieldExamplesTest extends McosHarness {
 		devices.put(Motherboard.exp(1), card);
 	}
 
-	/** Its file says what it holds and where, or only that it's idle; its get, every field, a place in at as scan's things (the user's). */
+	/** Its file says what it holds and where, or only that it's idle; its get the same, a place in at as scan's things (the user's). */
 	@Test
 	void itsFileAndItsGetSayWhatItHoldsAndWhere() {
 		file("get.lua", """
 			local field = assert(require("devices").open("field0"))
 			local function put(name, now)
 			  local out = io.open(name, "w")
-			  out:write(table.concat({now.state, now.name, now.id, tostring(now.at.forward), tostring(now.at.right), tostring(now.at.up)}, ","))
+			  out:write(table.concat({now.state, tostring(now.name), tostring(now.id), now.at and now.at.forward .. " " .. now.at.right .. " " .. now.at.up or "nil"}, ","))
 			  out:close()
 			end
 			put("/idle", field.get())
@@ -86,8 +86,8 @@ class FieldExamplesTest extends McosHarness {
 		type("cat /dev/field0 > /one; lua /get.lua 2> /err; cat /dev/field0 > /two; touch /done\r");
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("err"))).isEmpty();
-		assertThat(read(root().resolve("idle"))).isEqualTo("idle,,,nil,nil,nil");
-		assertThat(read(root().resolve("held"))).isEqualTo("holding,minecraft:player,b,2.0,1.0,0.5");
+		assertThat(read(root().resolve("idle"))).isEqualTo("idle,nil,nil,nil");
+		assertThat(read(root().resolve("held"))).isEqualTo("holding,minecraft:player,b,2.0 1.0 0.5");
 		assertThat(read(root().resolve("one"))).isEqualTo("idle\n");
 		assertThat(read(root().resolve("two"))).isEqualTo("holding minecraft:player 2.0 1.0 0.5\n");
 	}
