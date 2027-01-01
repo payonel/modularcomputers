@@ -4,8 +4,8 @@ section: Devices
 order: 100
 ---
 
-An internet card makes HTTP and HTTPS requests to the real internet. The card speaks HTTP itself,
-because a program's Lua cannot do TLS.
+An internet card makes HTTP and HTTPS requests, and TCP connections, to the real internet. The card
+speaks HTTP and TLS itself, because a program's Lua cannot do TLS.
 
 <div class="infobox" markdown="1">
 
@@ -14,9 +14,9 @@ because a program's Lua cannot do TLS.
 |---|---|
 | Type | `internet` |
 | Address | An expansion slot path such as `exp:0` |
-| Queues | `events` (its access log; lossy); a request's own, `head` and `body` (lossless) |
-| Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each request, and each 4 KiB of a body read, costs power (a server setting: see [Settings](/settings/#power-cost)) |
-| Limits | How many requests are open per card and on the server, how much of a body waits unread per request, how big a request's body may be, and its timeouts: server settings ([Settings](/settings/#internet)) |
+| Queues | `events` (its access log; lossy); a request's own, `head` and `body` (lossless); a connection's own, `actions` and `data` (lossless), `events` (lossy) |
+| Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each request and connection, and each 4 KiB of a body read, or of a connection's data read or written, costs power (a server setting: see [Settings](/settings/#power-cost)) |
+| Limits | How many requests are open per card and on the server, how much of a body waits unread per request, how big a request's body may be, how much a connection holds, and the timeouts: server settings ([Settings](/settings/#internet)) |
 | Info | `kind` (`internet`) |
 
 </div>
@@ -25,7 +25,9 @@ because a program's Lua cannot do TLS.
 
 A card is a program running on the server's network, so it is kept to the **public internet**.
 Requests to loopback, private, link-local (cloud metadata), CGNAT, multicast and reserved ranges are
-refused, in IPv4 and IPv6. Every address a name resolves to is judged, and the connection opens to
+refused, in IPv4 and IPv6, and so are some ports. Whether IPv6 is used at all, and whether the server's
+own network is reached, are server settings ([Settings](/settings/#internet)). Connections are judged as
+requests are. Every address a name resolves to is judged, and the connection opens to
 the address that was judged (so a name cannot change its answer between the check and the
 connection). Redirects are the program's to follow, so each hop is judged again.
 
@@ -33,10 +35,11 @@ A request cannot set the headers that frame it (`Host`, `Content-Length`, `Conne
 cannot carry line breaks in a header, and cannot put credentials in its URL. The card sends no
 proxies, cookies or server details; it names itself `ModularComputers`.
 
-A server's operator can turn it off, allow or deny hosts and ranges, and set how much of a
+A server's operator can turn it off, or its connections alone, allow or deny hosts, ranges and ports, and set how much of a
 response's body each request holds unread before its download waits for the program (server
 settings: see [Settings](/settings/#internet)). When it is off, `request` fails with
-`{why = "denied", reason = "disabled", value = ""}`.
+`{why = "denied", reason = "disabled", value = ""}`; with only connections off, `connect` does, its
+`value` `"connect"`.
 
 A request has timeouts: to connect, waiting with nothing read, and in all; and a response's status
 line and headers together have a most they may take. Each is a server setting (see
@@ -72,10 +75,14 @@ took and the bytes it brought. A request its program closed before its end is th
 GET https://example.com/ 200 143ms 1256
 POST https://example.com/paste 201 310ms 42
 GET http://10.0.0.1/ - 2ms 0 denied private 10.0.0.1
+CONNECT irc.libera.chat:6697 ok 210ms
 ```
 
+A connection has one line, as it connected or didn't: `CONNECT`, its host and port, `ok` (or `-`, and
+why after the time), and how long it took.
+
 - **Reading** gives the next line; with none waiting, a read waits for one. `cat /dev/internet0`
-  shows requests as they end (Ctrl+C stops it). The card keeps as many as its `events` queue holds:
+  shows them as they come (Ctrl+C stops it). The card keeps as many as its `events` queue holds:
   when more come, the oldest go, and the next one read says how many did (a `lost n` line
   before it). They go when the computer stops.
 - **Writing** is refused: opening it for writing fails with `EACCES`.
@@ -98,7 +105,7 @@ Testing ... (interrupt to exit)
 2 events event=request call.args.1=http://127.0.0.1/ call.progress.bytes=0 call.progress.millis=1 call.progress.sent=0 call.progress.status=0 method=GET ok=false reason=loopback url=http://127.0.0.1/ value=127.0.0.1 why=denied
 ```
 
-The fields are the ones in [the access log](#the-access-log). What a request brings isn't printed: a request belongs
+The fields are the ones in [the access log](#the-access-log); a connection is a `connect` event. What a request brings isn't printed: a request belongs
 to the program that made it. `cat /dev/internet0` prints the same log, shorter.
 
 ## Failures
@@ -111,10 +118,10 @@ server's own error (Java's) never reaches a program; it goes to the server's log
 
 | why | fields | when |
 |---|---|---|
-| `bad_argument` | `argument` (its position), `value` (as given), `expected`: `url`, `http`, `host`, `method`, or `header` | a request can't be made of it |
-| `bad_state` | `of`, `value`, `expected` | a request already closed (`of = "handle"`, `expected = "open"`), or its `head` read a second time (`of = "head"`, `value = "read"`, `expected = "unread"`: there's only one) |
-| `denied` | `reason`, `value` (what was refused) | not allowed: `disabled` (the card is off, `""`), `credentials` (the URL), `reserved_header` (the header), or the address judged (`"127.0.0.1"`): `admin` (the operator's deny list), `loopback`, `private`, `link_local`, `shared`, `reserved`, `multicast`, `unspecified`, `documentation`, `teredo` |
-| `limit` | `of`, `max` | `open_requests` (the card's), `body` (its `max` in bytes), `server_requests` (every card's on the server); each `max` the server's setting as it is ([Settings](/settings/#internet)) |
+| `bad_argument` | `argument` (its position), `value` (as given), `expected`: `url`, `http`, `host`, `port`, `method`, or `header` | a request or a connection can't be made of it |
+| `bad_state` | `of`, `value`, `expected` | a request or a connection already closed (`of = "handle"`, `expected = "open"`), or its `head` read a second time (`of = "head"`, `value = "read"`, `expected = "unread"`: there's only one) |
+| `denied` | `reason`, `value` (what was refused) | not allowed: `disabled` (the card is off, `""`, or connections are, `"connect"`), `port` (a port the operator refuses, `"25"`), `credentials` (the URL), `reserved_header` (the header), or the address judged (`"127.0.0.1"`): `admin` (the operator's deny list), `loopback`, `private`, `link_local`, `shared`, `reserved`, `multicast`, `unspecified`, `documentation`, `teredo`, `ipv6` (the host has only IPv6 addresses, and the server doesn't use them) |
+| `limit` | `of`, `max` | `open_requests` (the card's), `body` (its `max` in bytes), `server_requests` (every card's on the server), `memory` (the computer's RAM has no room for a connection's buffers); each `max` the server's setting as it is ([Settings](/settings/#internet)) |
 | `network` | `reason`, `message` (that reason's words) | in transit: `unknown_host` ("host not found"), `connection_refused` ("connection refused"), `timed_out` ("timed out"), `tls` ("secure connection failed"), `connection_lost` ("connection lost"); or the answer was bad: `not_http` ("not an HTTP response"), `bad_content_length` ("bad Content-Length"), `bad_chunk` ("bad chunked encoding"), `closed_early` ("connection closed early"), `headers_too_long` ("response headers too long") |
 | `fault` | `condition`, `part`, `message` | the card itself failed: `internal_error`, part `internet` ("internal error") |
 
@@ -139,10 +146,22 @@ does, in mcos a new file descriptor. The method defaults to `GET`, or `POST`
 when there is a body. `headers` is a table of names and values. The body is a string. The URL must be
 `http` or `https` with a host. It fails when the request cannot be made: `bad_argument` (a URL that
 isn't one, isn't `http`, or has no host; a method or a header that isn't one), `denied`
-(`disabled`; `credentials`: they're never sent; `reserved_header`: one the card writes itself), or
+(`disabled`; `port`; `credentials`: they're never sent; `reserved_header`: one the card writes itself), or
 `limit` (`body`, `open_requests`, `server_requests`). Whether the address is allowed is judged as
 the request runs, and a refusal is the request's failure, `denied` with the address. A request
 costs power.
+
+### connect(host, port[, tls]) → handle
+
+Opens a TCP connection to `port` of `host` (a name or an address), and gives its **handle** at once, still
+connecting: its `actions` queue says how that went. With `tls` true the connection is TLS's, the
+host's certificate checked against its name; the program reads and writes the same bytes either way.
+It fails when the connection can't be tried: `bad_argument` (`host`, `port`), `denied` (`disabled`,
+`port`), or `limit` (`open_requests`, `server_requests`, `memory`). Whether the address is allowed is
+judged as it connects.
+
+It counts as one of the card's open requests only while it connects, so a card has as many
+connections as its computer's memory holds. Connecting costs power as a request does.
 
 ## A request
 
@@ -183,9 +202,71 @@ Stops the request: its connection closes and what it had waiting goes. A program
 it makes, finished or not: a card has only so many ([Settings](/settings/#internet)). In mcos that's
 `sys.close`, and a program that ends or crashes closes its requests, as it closes its sockets.
 
+## A connection
+
+Nothing of a connection waits: each step answers at once, and its queues say what came of it.
+
+### Its queues
+
+| Queue | Lossless | Holds |
+|---|---|---|
+| `actions` | yes | how connecting went, `{seq, event = "connect", ok = true}`, and later how its close did, `event = "close"`; one that failed has `ok = false`, its why's fields and its `call` |
+| `data` | yes | the bytes that come; `""` once the other end has closed; a failed or broken connection's reads say why, once they've given what came |
+| `events` | no | `{seq, event = "buffer", used, capacity}`: how many bytes are still to send, as they fall to half of what it holds, and to none. Only the last is kept |
+
+When `data` is full the other end is held back, as TCP does, so nothing is lost however slowly a program
+reads. At the board:
+
+<!-- lua-fragment -->
+```lua
+local _, irc = board.invoke(card, "connect", "irc.libera.chat", 6697, true)
+board.waitForInterrupt(nil, {irc, "actions"})
+local _, connected = board.read(irc, "actions")
+if connected.ok then
+  board.invoke(irc, "write", "NICK steve\r\n")
+  board.waitForInterrupt(nil, {irc, "data"})
+  local ok, bytes = board.read(irc, "data")  -- nil: none yet; "": the other end closed
+end
+board.invoke(irc, "close")
+```
+
+In mcos it's a file descriptor of the program's own, used as a request's is: its `read` ioctl waits for a
+queue's next item, `listen` says which queues `sys.poll` gives `PRI` for, and its methods are ioctls.
+
+<!-- lua-fragment -->
+```lua
+local irc = assert(sys.ioctl(card, "connect", "irc.libera.chat", 6697, true))
+local connected = sys.ioctl(irc, "read", "actions")  -- waits until it has, or couldn't
+sys.ioctl(irc, "write", "NICK steve\r\n")
+local bytes = sys.ioctl(irc, "read", "data")          -- waits for some
+sys.close(irc)
+```
+
+### write(data) → number
+
+Gives it bytes to send, and answers how many it took: all of them while there's room, fewer or 0 when
+there isn't, and 0 until it's connected. Its `events` say when there's room again. On a connection that
+failed or broke, it fails with why. Costs power by the 4 KiB.
+
+### close() → nothing
+
+Closes it. What's still to send goes first, and its `actions` queue says when it has (`ok = false`,
+`network`, `timed_out`, its `call.progress.sent` the bytes that went, when the other end stops taking
+it). What came and wasn't read is dropped. One still connecting gives up: its `connect` ends `stopped`.
+Once its close's result is read, the handle is gone.
+
+In mcos `sys.close` does the same and waits for nothing, as does the program's end: what it wrote still
+goes. To know it all went, call the `close` ioctl and read `actions` before `sys.close`.
+
+### When it's cut off
+
+A connection outlasts the world's autosaves. When its computer unloads, stops or loses power it's
+dropped at once, with whatever was still to send. A program that comes back with a load finds it lost:
+its reads and writes fail with `{why = "network", reason = "connection_lost"}`.
+
 ## The access log
 
-Each request as it ended, any program's, is an entry in the card's `events` queue: what its file reads
+Each request as it ended, and each connection as it connected or didn't, any program's, is an entry in the card's `events` queue: what its file reads
 as a line, and the file's `read` ioctl (at the board, `board.read(card, "events")`) gives as a table.
 Entries nobody has read yet are saved with the world. Its method and URL are always there; then how it
 went:
@@ -207,13 +288,24 @@ went:
          progress = {status = 0, millis = 410, bytes = 0, sent = 52311}}}
 ```
 
-`result` and `progress` are how far it got: `status` (0 when no response came), `millis`, the
+A connection's entry has its host, port and whether it's TLS's:
+
+<!-- lua-fragment -->
+```lua
+{event = "connect", ok = true, host = "irc.libera.chat", port = 6697, tls = true, result = {millis = 210}}
+
+{event = "connect", ok = false, host = "irc.libera.chat", port = 6697, tls = true,
+ why = "network", reason = "timed_out", message = "timed out",
+ call = {args = {"irc.libera.chat", 6697, true}, progress = {millis = 2003}}}
+```
+
+A request's `result` and `progress` are how far it got: `status` (0 when no response came), `millis`, the
 `bytes` its body brought, and, when it didn't end done, `sent`, its body's whole size. `call.args`
 are its arguments as given, a body cut to its first 16 bytes: it says which request, for working out
 what went wrong. Its `method` and `url` are what a program reads, always there (a URL longer than 2 KiB is
 cut to that).
 
-Everything stops when the computer loses power or no program runs: requests close.
+Everything stops when the computer loses power or no program runs: requests and connections close.
 
 ## Examples
 
@@ -255,6 +347,16 @@ With the `http` library, following redirects:
 {% include internet-post.lua %}
 ```
 [Download internet-post.lua](/examples/internet-post.lua)
+
+### Chat on IRC
+
+A connection's three queues, with what's typed, in one poll:
+`lua internet-irc.lua irc.libera.chat 6697 steve '#craft'`.
+
+```lua
+{% include internet-irc.lua %}
+```
+[Download internet-irc.lua](/examples/internet-irc.lua)
 
 ### Keep the access log
 

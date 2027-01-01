@@ -192,6 +192,9 @@ public final class LuaRunner implements Runner {
 		});
 		com.payonel.lungolua.object.Lnames.lua_registerobjectkind(com.payonel.modularcomputers.device.InternetCard.REQUEST_KIND,
 			(L, ints, count, bytes) -> new HandleObject(com.payonel.modularcomputers.device.InternetCard.lostRequest())); // (a connection doesn't outlast a load)
+		com.payonel.lungolua.object.Lnames.lua_registerobjectkind(com.payonel.modularcomputers.device.InternetConnection.KIND, (L, ints, count, bytes) ->
+			new HandleObject(com.payonel.modularcomputers.device.InternetCard.lostConnection(
+				java.util.Arrays.copyOfRange(bytes.array(), bytes.offset(), bytes.offset() + bytes.size()))));
 	}
 
 	/** One of an id's queues, by the name the program gave the id. */

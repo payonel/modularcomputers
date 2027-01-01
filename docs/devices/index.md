@@ -184,7 +184,7 @@ printable characters. A device with no item to keep it on cannot have one.
 | [WLAN cards](/devices/wlan-card/) | Frames through the air, with a tier's range |
 | [Bluetooth card](/devices/bluetooth-card/) | Reads and sets the board a card is linked to |
 | [Sound card](/devices/sound-card/) | Plays samples written to it |
-| [Internet card](/devices/internet-card/) | HTTP and HTTPS requests to the real internet |
+| [Internet card](/devices/internet-card/) | HTTP and HTTPS requests, and TCP connections, to the real internet |
 | [Operator card](/devices/operator-card/) | Runs server commands (creative only) |
 | [Motion sensor](/devices/motion-sensor/) | Reports living things moving nearby |
 | [Audio sensor](/devices/audio-sensor/) | Reports sounds a player there would hear |

@@ -657,6 +657,101 @@ class LuaQueuesTest {
 		});
 	}
 
+	/** A server on the loopback that says back what it hears, for a connection. */
+	private static java.net.ServerSocket echo() throws java.io.IOException {
+		java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+		Thread.ofVirtual().start(() -> {
+			while (!server.isClosed()) {
+				try (java.net.Socket peer = server.accept()) {
+					peer.getInputStream().transferTo(peer.getOutputStream());
+				} catch (java.io.IOException e) {
+					// (reset, or the test's over)
+				}
+			}
+		});
+		return server;
+	}
+
+	/** A connection's handle too: nothing of it waits, its queues say how each step went, and its last item read, it's gone. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aConnectionsHandleSaysEachStepInItsQueues() throws Exception {
+		InternetCard card = new InternetCard();
+		bus.cable("id:net", card);
+		TestInternet.local();
+		try (java.net.ServerSocket server = echo()) {
+			boot("""
+				local _, c = board.invoke("id:net", "connect", "127.0.0.1", %d)
+				local q = board.queues(c)
+				say(q.actions.lossless, q.data.lossless, q.events.lossless, q.events.capacity)
+				say(names(board.waitForInterrupt(nil, {c, "actions"})[c]))
+				local _, it = board.read(c, "actions")
+				say(it.event, it.ok, math.type(it.seq))
+				say(board.invoke(c, "write", "a\\0\\xff"))
+				board.waitForInterrupt(nil, {c, "events"})
+				local _, room = board.read(c, "events")
+				say(room.event, room.used, room.capacity == q.data.capacity)
+				local came = ""
+				while #came < 3 do
+				  board.waitForInterrupt(nil, {c, "data"})
+				  came = came .. (select(2, board.read(c, "data")) or "")
+				end
+				say(came == "a\\0\\xff")
+				say((board.invoke(c, "close")))
+				board.waitForInterrupt(nil, c)
+				_, it = board.read(c, "actions")
+				say(it.event, it.ok, board.queues(c))
+				park()
+				""".formatted(server.getLocalPort()));
+			untilParkedTicking(card);
+			assertThat(said(machine)).containsExactly("true true false 1", "[actions]", "connect true integer", "true 3", "buffer 0 true", "true", "true",
+				"close true nil");
+		} finally {
+			TestInternet.restore();
+		}
+	}
+
+	/** A connection isn't kept across a save: what its program waits for after the load says it's lost. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void aConnectionSavedSaysItsLostAfterTheLoad() throws Exception {
+		InternetCard card = new InternetCard();
+		bus.cable("id:net", card);
+		TestInternet.local();
+		try (java.net.ServerSocket server = echo()) {
+			boot("""
+				local _, c = board.invoke("id:net", "connect", "127.0.0.1", %d)
+				board.waitForInterrupt(nil, {c, "actions"})
+				board.read(c, "actions")
+				say("connected")
+				say(names(board.waitForInterrupt(nil, c)[c]))
+				local ok, why = board.read(c, "data")
+				say(ok, why.why, why.reason)
+				ok, why = board.invoke(c, "write", "x")
+				say(ok, why.reason)
+				say((board.invoke(c, "close")))
+				say(names(board.waitForInterrupt(nil, c)[c]))
+				ok, why = board.read(c, "actions")
+				say(ok, why.reason, board.queues(c))
+				park()
+				""".formatted(server.getLocalPort()));
+			settle(() -> {
+				card.tick();
+				return said(machine).size() == 1 && machine.runner().orElseThrow().state() == Runner.State.WAITING;
+			});
+			byte[] saved = machine.persistProgram().orElseThrow();
+			machine.unload();
+			Machine again = reloaded(new SlowDevice());
+			again.resumeProgram(saved);
+			settle(again, () -> Parked.parked(again));
+			assertThat(said(again)).containsExactly("[data]", "false network connection_lost", "false connection_lost", "true", "[actions]",
+				"false connection_lost nil");
+			again.pressPower();
+		} finally {
+			TestInternet.restore();
+		}
+	}
+
 	/** What the program knew of the bus is told as it changes: a device come, one gone, each once. */
 	@Test
 	void theBusesEventsSayWhatCameAndWhatWent() {

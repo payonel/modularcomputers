@@ -262,13 +262,16 @@ class InternetCardTest {
 			set.setProperty("internet.read_timeout", "0"); // (it runs till it's closed)
 			assertThat(com.payonel.modularcomputers.config.ModConfig.apply(set)).isEmpty();
 			String url = "http://127.0.0.1:" + quiet.getLocalPort() + "/";
-			var first = card.request(args(url)); // (running, or refused if another's still is: either way, one runs now)
+			Result started;
+			do {
+				started = card.request(args(url)); // (refused while one of those before still runs)
+				Thread.onSpinWait();
+			} while (started.failed());
+			var first = started;
 			var next = card.request(args(url));
 			assertThat(next.failed()).isTrue();
 			assertThat(next.failure().table()).isEqualTo(Map.of("why", "limit", "of", "server_requests", "max", 1L));
-			if (!first.failed()) {
-				((Request) first.first()).close(args());
-			}
+			((Request) first.first()).close(args());
 
 			set.setProperty("internet.requests_per_card", "0");
 			set.setProperty("internet.requests_per_server", "0");

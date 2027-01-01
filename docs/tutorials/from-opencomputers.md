@@ -116,7 +116,8 @@ OpenComputers' modem sent messages on ports. Here [network cards](/devices/netwo
 and TCP sockets (`sys.socket`, `sys.sendto`, `sys.connect`; see [networking](/mcos/networking/)),
 and [`rsh`](/programs/rsh/) and [`rcp`](/programs/rcp/) run commands and copy files between computers.
 A wake message is a card's method, `setWake`, on its `/dev` file. The internet card is
-`wget`, `curl`, or the `http` library.
+`wget`, `curl`, or the `http` library; its TCP `connect` is a method too
+([a connection](/devices/internet-card/#a-connection)).
 
 ## Robots
 

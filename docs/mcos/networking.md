@@ -145,7 +145,7 @@ $ echo hi | nc <the first computer's card id> 7000
 
 ## The internet
 
-The [internet card](/devices/internet-card/) reaches the real internet, over HTTP and HTTPS only. It
-is not a socket: a program uses the card itself, through its methods on `/dev/internet0`. See the
-[internet card](/devices/internet-card/); [`wget`](/programs/wget/) and [`curl`](/programs/curl/)
+The [internet card](/devices/internet-card/) reaches the real internet: HTTP and HTTPS requests, and
+TCP connections. They aren't sockets: a program uses the card itself, through its methods on
+`/dev/internet0` (`request`, `connect`); [`wget`](/programs/wget/) and [`curl`](/programs/curl/)
 use it.

@@ -63,7 +63,7 @@ local done = sys.ioctl(robot, "read", "actions")  -- waits for its result
 print(done.action == action, done.ok)
 ```
 
-A method whose answer is a handle (an internet card's `request`) gives a new file descriptor, the
+A method whose answer is a handle (an internet card's `request` or `connect`) gives a new file descriptor, the
 program's own: its queues are read with the same `read` and `listen`, the queue always named, and
 `sys.close` ends it, as does the program's end.
 
@@ -339,7 +339,7 @@ out broadcast - 4 2 took it
 ```
 
 **Internet card.** Read-only: its access log, a line a request as it ended (method, URL, status,
-time, bytes). See the [internet card](/devices/internet-card/).
+time, bytes) and a line a connection as it connected, or didn't. See the [internet card](/devices/internet-card/).
 
 **Motion sensor, audio sensor, weather sensor.** Read-only; an event a line, from the file's open
 on, and a read with none waiting waits for one, as a keyboard does.

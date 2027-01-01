@@ -472,7 +472,9 @@ public final class DeviceQueues {
 		Map<String, Object> ended = new java.util.LinkedHashMap<>();
 		ended.put("event", event);
 		ended.put("ok", true);
-		ended.put("result", com.payonel.modularcomputers.runtime.Values.normalize(result));
+		if (result != null) {
+			ended.put("result", com.payonel.modularcomputers.runtime.Values.normalize(result));
+		}
 		return ended;
 	}
 

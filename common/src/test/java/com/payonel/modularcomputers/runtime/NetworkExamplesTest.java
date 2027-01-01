@@ -395,4 +395,40 @@ class NetworkExamplesTest extends McosHarness {
 			assertThat(lines.get(1)).matches("GET " + java.util.regex.Pattern.quote(url) + "/missing 404 \\d+ms 0");
 		});
 	}
+
+	/** The chat program, against a server that plays an IRC server's part: it joins, answers a ping, says what's typed, and quits. */
+	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
+	void theIrcProgramJoinsTalksAnswersPingsAndQuits() throws Exception {
+		var heard = new java.util.concurrent.LinkedBlockingQueue<String>();
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				try (java.net.Socket peer = server.accept()) {
+					var lines = new java.io.BufferedReader(new java.io.InputStreamReader(peer.getInputStream()));
+					for (String line; (line = lines.readLine()) != null; ) {
+						String answer = line.startsWith("USER ") ? ":irc.test 001 steve :Welcome\r\nPI" // (a line cut anywhere)
+							: line.startsWith("JOIN ") ? "NG :abc\r\n:alex!a@b PRIVMSG #craft :hi steve\r\n" : "";
+						peer.getOutputStream().write(answer.getBytes());
+						heard.add(line);
+					}
+				} catch (java.io.IOException e) {
+					heard.add(e.toString());
+				}
+				heard.add("end");
+			});
+			withWeb(url -> {
+				file("irc.lua", example("internet-irc"));
+				type("lua /irc.lua 127.0.0.1 " + server.getLocalPort() + " steve '#craft' > /said 2> /err; touch /done\r");
+				settle(() -> heard.contains("PONG :abc"));
+				type("hello there\r");
+				settle(() -> heard.stream().anyMatch(line -> line.startsWith("PRIVMSG")));
+				type("/quit\r");
+				untilFile(root().resolve("done"), "");
+				settle(() -> heard.contains("end"));
+				assertThat(read(root().resolve("err"))).isEmpty();
+				assertThat(heard).containsExactly("NICK steve", "USER steve 0 * :steve", "JOIN #craft", "PONG :abc", "PRIVMSG #craft :hello there", "QUIT", "end");
+				assertThat(read(root().resolve("said"))).isEqualTo(":irc.test 001 steve :Welcome\n<alex> hi steve\n");
+			});
+		}
+	}
 }

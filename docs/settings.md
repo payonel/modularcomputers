@@ -111,8 +111,8 @@ What devices' actions cost, in running CPU ticks.
 | `power.cost.disk_station.action` | `20` | A [Disk Station](/devices/disk-station/): each action (a format, wipe, clone, install or update). | a number, 0 or more |
 | `power.cost.network.wired_send` | `0.1` | A [network card](/devices/network-card/): each frame it sends. | a number, 0 or more |
 | `power.cost.network.wireless_send_per_block` | `0.0625` | A [WLAN card](/devices/wlan-card/): each frame it sends, for each block of its strength, so a farther signal costs more. | a number, 0 or more |
-| `power.cost.internet.request` | `1` | An [internet card](/devices/internet-card/): each request. | a number, 0 or more |
-| `power.cost.internet.data` | `0.1` | An internet card: each 4 KiB of a body read (a part of 4 KiB costs it whole). | a number, 0 or more |
+| `power.cost.internet.request` | `1` | An [internet card](/devices/internet-card/): each request, and each connection. | a number, 0 or more |
+| `power.cost.internet.data` | `0.1` | An internet card: each 4 KiB of a body read, or of a connection's data read or written (a part of 4 KiB costs it whole). | a number, 0 or more |
 | `power.cost.terminal.write` | `0.01` | A [screen](/devices/terminal/): each write to it, whatever its length. | a number, 0 or more |
 
 ## device {#device}
@@ -132,24 +132,31 @@ by its kind as `/sys/class` names it (`device.ring_depth.robotics`, `device.ring
 
 ## internet {#internet}
 
-[Internet cards](/devices/internet-card/) make HTTP and HTTPS requests from the server. By default
+[Internet cards](/devices/internet-card/) make HTTP and HTTPS requests, and TCP connections, from the
+server. These settings are both's unless they say a request's or a connection's. By default
 they reach only the public internet: never the server itself (localhost), its network (10.x,
 192.168.x...), link-local addresses (169.254.x, where a cloud machine keeps its metadata), or other
 private and reserved ranges.
 
 | Setting | Default | What it does | Values |
 |---|---|---|---|
-| `internet.enabled` | `true` | Whether internet cards work at all. Off, every request fails. | `true` or `false` |
+| `internet.enabled` | `true` | Whether internet cards work at all. Off, every request and connection is refused. | `true` or `false` |
+| `internet.tcp` | `true` | Whether programs may open raw TCP connections (an IRC client, say), not only make HTTP requests. Off, `connect` is refused. | `true` or `false` |
+| `internet.lan` | `false` | Whether the server's own network is reached (10.x, 172.16-31.x, 192.168.x). Never the server itself, nor link-local addresses. | `true` or `false` |
+| `internet.ipv6` | `false` | Whether IPv6 addresses are used. Off, a host is reached by its IPv4 addresses; one with none is refused: `denied`, `reason = "ipv6"`. | `true` or `false` |
 | `internet.allow` | nothing | Hosts, domains or ranges reached though they'd be refused: a LAN service you mean computers to use. | a comma-separated list: hosts, domains (`.example.com`), ranges (`203.0.113.0/24`) |
 | `internet.deny` | nothing | Hosts, domains or ranges also refused. A deny wins over an allow. | a comma-separated list, as `internet.allow` |
+| `internet.deny_ports` | `25` | Ports refused on any host. 25 is where mail servers take mail: no spam from this server. | a comma-separated list of ports |
 | `internet.response_buffer_kib` | `64` | How much of a response's body each request holds unread, in KiB, before its download waits for the program to read it. | a whole number, 1 or more |
-| `internet.connect_timeout` | `2` | How long a request may take to connect, in seconds. Past it, the request fails, `timed_out`. | a number, 0 or more; 0 is no limit |
+| `internet.connection_buffer_kib` | `16` | How much a connection holds each way, in KiB: what came and waits for the program, and what the program wrote and waits to go. Both are the computer's own memory; without room for them, `connect` is refused: `limit`, `of = "memory"`. | a whole number, 1 or more |
+| `internet.connect_timeout` | `2` | How long connecting may take, in seconds, TLS included. Past it, the request or the connection fails, `timed_out`. | a number, 0 or more; 0 is no limit |
 | `internet.read_timeout` | `2` | How long a request may wait with nothing read from the server, in seconds. Past it, the request fails, `timed_out`. | a number, 0 or more; 0 is no limit |
+| `internet.write_timeout` | `2` | How long a closed connection may go on with the other end taking nothing of what's left to send, in seconds. Past it, the rest is dropped, and its close ends `timed_out`. | a number, 0 or more; 0 is no limit |
 | `internet.request_timeout` | `600` | How long a request may take in all, from its start to its end, in seconds, the time its download waits for the program to read counted. Past it, the request fails, `timed_out`. | a number, 0 or more; 0 is no limit |
 | `internet.max_header_kib` | `64` | The most a response's status line and headers may take together, in KiB. Past it, the request fails, `headers_too_long`. | a whole number, 1 or more |
 | `internet.max_upload_kib` | `1024` | The most a request's own body (what it sends) may be, in KiB. Past it, the request isn't made: `limit`, `of = "body"`, its `max` this in bytes. | a whole number, 1 or more |
-| `internet.requests_per_card` | `2` | How many requests a card has open at once; a computer that wants more takes another card. Past it, a request isn't made: `limit`, `of = "open_requests"`. | a whole number, 0 or more; 0 is no limit |
-| `internet.requests_per_server` | `64` | How many requests run at once on the whole server, every card's (each runs on a thread of its own). Past it, a request isn't made: `limit`, `of = "server_requests"`. | a whole number, 0 or more; 0 is no limit |
+| `internet.requests_per_card` | `2` | How many requests a card has open at once, a connection counted while it connects and never once it has; a computer that wants more takes another card. Past it, neither is made: `limit`, `of = "open_requests"`. | a whole number, 0 or more; 0 is no limit |
+| `internet.requests_per_server` | `64` | How many requests run at once on the whole server, every card's, connections counted while they connect (each runs on a thread of its own). Past it, neither is made: `limit`, `of = "server_requests"`. | a whole number, 0 or more; 0 is no limit |
 
 ## robot {#robot}
 

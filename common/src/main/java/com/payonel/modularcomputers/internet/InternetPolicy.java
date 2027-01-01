@@ -1,5 +1,6 @@
 package com.payonel.modularcomputers.internet;
 
+import com.payonel.modularcomputers.config.Defaults;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -16,22 +17,56 @@ import java.util.Locale;
  * forbidden address forbids it (a name can't smuggle a private address in among public ones).
  * Admins can deny more hosts or ranges, and allow some that would be refused (a LAN service they
  * mean computers to use); a deny wins.
+ *
+ * @param enabled whether cards work at all
+ * @param allow hosts, domains and ranges reached though they'd be refused
+ * @param deny hosts, domains and ranges refused
+ * @param denyPorts ports refused, on any host
+ * @param tcp whether programs may open raw connections, not only make requests
+ * @param lan whether the server's own network (the private ranges) is reached; never the server itself
+ * @param ipv6 whether IPv6 addresses are used; else a host's are as if it had none
  */
-public record InternetPolicy(boolean enabled, List<String> allow, List<String> deny) {
+public record InternetPolicy(boolean enabled, List<String> allow, List<String> deny, List<Integer> denyPorts, boolean tcp, boolean lan, boolean ipv6) {
 	/** The default: on, the public internet only. */
-	public static final InternetPolicy DEFAULT = new InternetPolicy(true, List.of(), List.of());
+	public static final InternetPolicy DEFAULT = new InternetPolicy(Defaults.Internet.ENABLED, List.of(), List.of());
+	/** What an address of the server's own network is refused as. */
+	private static final String PRIVATE = "private";
+
+	/** One with the defaults for what isn't given. */
+	public InternetPolicy(boolean enabled, List<String> allow, List<String> deny) {
+		this(enabled, allow, deny, ports(List.of(Defaults.Internet.DENY_PORTS.split(","))), Defaults.Internet.TCP, Defaults.Internet.LAN, Defaults.Internet.IPV6);
+	}
+
+	/** Ports as a setting lists them; not a number: a NumberFormatException. */
+	public static List<Integer> ports(List<String> listed) {
+		return listed.stream().map(String::strip).filter(port -> !port.isEmpty()).map(Integer::valueOf).toList();
+	}
+
+	/** Why a port can't be reached on any host, or null: it can. */
+	public com.payonel.modularcomputers.runtime.Failure portRefused(int port) {
+		return denyPorts.contains(port) ? com.payonel.modularcomputers.runtime.Failure.denied("port", String.valueOf(port)) : null;
+	}
+
+	/** Those of a host's addresses it may use: all, or with IPv6 off, its IPv4 ones. */
+	public List<InetAddress> usable(List<InetAddress> addresses) {
+		return ipv6 ? addresses : addresses.stream().filter(address -> !(address instanceof Inet6Address)).toList();
+	}
 
 	/**
 	 * Why a host can't be reached at these addresses, or null: it can. Denied (the user's, one shape):
 	 * its reason ({@code disabled}, {@code admin}: an admin's deny, or what the address is), and the
 	 * address judged; a name with no address: the network's {@code unknown_host}.
 	 */
-	public com.payonel.modularcomputers.runtime.Failure refused(String host, List<InetAddress> addresses) {
+	public com.payonel.modularcomputers.runtime.Failure refused(String host, List<InetAddress> found) {
 		if (!enabled) {
 			return com.payonel.modularcomputers.runtime.Failure.denied("disabled", "");
 		}
-		if (addresses.isEmpty()) {
+		if (found.isEmpty()) {
 			return com.payonel.modularcomputers.runtime.Failure.network("unknown_host", null);
+		}
+		List<InetAddress> addresses = usable(found);
+		if (addresses.isEmpty()) {
+			return com.payonel.modularcomputers.runtime.Failure.denied("ipv6", found.getFirst().getHostAddress());
 		}
 		for (InetAddress address : addresses) {
 			if (listed(deny, host, address)) {
@@ -40,7 +75,7 @@ public record InternetPolicy(boolean enabled, List<String> allow, List<String> d
 		}
 		for (InetAddress address : addresses) {
 			String why = forbidden(address);
-			if (why != null && !listed(allow, host, address)) {
+			if (why != null && !(lan && why.equals(PRIVATE)) && !listed(allow, host, address)) {
 				return com.payonel.modularcomputers.runtime.Failure.denied(why, address.getHostAddress());
 			}
 		}
@@ -61,7 +96,7 @@ public record InternetPolicy(boolean enabled, List<String> allow, List<String> d
 			} else if (six.isLinkLocalAddress() || six.isSiteLocalAddress()) {
 				return "link_local";
 			} else if ((first & 0xFE) == 0xFC) {
-				return "private";
+				return PRIVATE;
 			} else if (six.isMulticastAddress()) {
 				return "multicast";
 			} else if (first == 0x20 && (bytes[1] & 0xFF) == 0x01 && (bytes[2] & 0xFF) == 0x0D && (bytes[3] & 0xFF) == 0xB8) {
@@ -79,7 +114,7 @@ public record InternetPolicy(boolean enabled, List<String> allow, List<String> d
 		} else if (a0 == 127) {
 			return "loopback"; // (the server itself)
 		} else if (a0 == 10 || a0 == 172 && a1 >= 16 && a1 <= 31 || a0 == 192 && a1 == 168) {
-			return "private"; // (the server's network)
+			return PRIVATE; // (the server's network)
 		} else if (a0 == 169 && a1 == 254) {
 			return "link_local"; // (a cloud's metadata lives here)
 		} else if (a0 == 100 && a1 >= 64 && a1 <= 127) {

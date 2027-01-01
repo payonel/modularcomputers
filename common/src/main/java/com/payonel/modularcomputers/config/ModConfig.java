@@ -111,6 +111,12 @@ public final class ModConfig {
 	public static final Setting INTERNET_ENABLED = new Setting("internet.enabled", Defaults.Internet.ENABLED);
 	public static final Setting INTERNET_ALLOW = new Setting("internet.allow", Defaults.Internet.ALLOW);
 	public static final Setting INTERNET_DENY = new Setting("internet.deny", Defaults.Internet.DENY);
+	public static final Setting INTERNET_DENY_PORTS = new Setting("internet.deny_ports", Defaults.Internet.DENY_PORTS);
+	public static final Setting INTERNET_LAN = new Setting("internet.lan", Defaults.Internet.LAN);
+	public static final Setting INTERNET_IPV6 = new Setting("internet.ipv6", Defaults.Internet.IPV6);
+	public static final Setting INTERNET_TCP = new Setting("internet.tcp", Defaults.Internet.TCP);
+	public static final Setting INTERNET_CONNECTION_BUFFER = new Setting("internet.connection_buffer_kib", Defaults.Internet.CONNECTION_BUFFER_KIB);
+	public static final Setting INTERNET_WRITE_TIMEOUT = new Setting("internet.write_timeout", Defaults.Internet.WRITE_TIMEOUT);
 	public static final Setting INTERNET_RESPONSE_BUFFER = new Setting("internet.response_buffer_kib", Defaults.Internet.RESPONSE_BUFFER_KIB);
 	public static final Setting INTERNET_CONNECT_TIMEOUT = new Setting("internet.connect_timeout", Defaults.Internet.CONNECT_TIMEOUT);
 	public static final Setting INTERNET_READ_TIMEOUT = new Setting("internet.read_timeout", Defaults.Internet.READ_TIMEOUT);
@@ -215,7 +221,8 @@ public final class ModConfig {
 				# its strength (a farther signal costs more).
 				""", List.of(WIRED_SEND, WIRELESS_SEND)),
 			new Block("""
-				# An internet card: each request, and each 4 KiB of a body read.
+				# An internet card: each request or connection, and each 4 KiB of a body read, or of a connection's
+				# data read or written.
 				""", List.of(INTERNET_REQUEST, INTERNET_DATA)),
 			new Block("""
 				# A screen: each write to it, whatever its length.
@@ -238,8 +245,8 @@ public final class ModConfig {
 				# look an event, moved or not). A creature it didn't see at its last look is always one.
 				""", List.of(MOTION_SENSOR_INTERVAL, MOTION_SENSOR_THRESHOLD)))),
 		new Group("""
-			# internet: internet cards, HTTP and HTTPS requests from computers, made by this server. By default
-			# they reach only the public internet: never this machine (localhost), its network (10.x,
+			# internet: internet cards, HTTP and HTTPS requests and TCP connections from computers, made by this
+			# server. By default they reach only the public internet: never this machine (localhost), its network (10.x,
 			# 192.168.x...), link-local addresses (169.254.x: a cloud's metadata), or other private and reserved
 			# ranges.
 			""", List.of(
@@ -247,19 +254,39 @@ public final class ModConfig {
 				# false turns them off.
 				""", List.of(INTERNET_ENABLED)),
 			new Block("""
+				# Whether programs may open raw TCP connections (an IRC client, say), not only make HTTP requests.
+				""", List.of(INTERNET_TCP)),
+			new Block("""
+				# What cards may use, requests and connections alike, true or false: lan, this server's own network
+				# (10.x, 172.16-31.x, 192.168.x; never this machine itself); ipv6, IPv6 addresses (false: a host
+				# is reached by its IPv4 addresses, or not at all).
+				""", List.of(INTERNET_LAN, INTERNET_IPV6)),
+			new Block("""
 				# Hosts, domains (.example.com) or ranges (203.0.113.0/24), comma-separated: allow, ones reached
 				# though they'd be refused (a LAN service you mean computers to use); deny, ones also refused.
 				# A deny wins.
 				""", List.of(INTERNET_ALLOW, INTERNET_DENY)),
 			new Block("""
+				# Ports refused on any host, comma-separated (25 is mail servers': no spam from this server).
+				""", List.of(INTERNET_DENY_PORTS)),
+			new Block("""
+				# How much a connection holds each way, in KiB, in the computer's own memory: what came and waits
+				# for the program, and what the program wrote and waits to go. A whole count, 1 or more.
+				""", List.of(INTERNET_CONNECTION_BUFFER)),
+			new Block("""
+				# How long connecting may take, a request's or a connection's, in seconds; and how long a closed
+				# connection may go on with nothing of what's left to send taken. Each 0 or more, 0 for no limit;
+				# fractions work.
+				""", List.of(INTERNET_CONNECT_TIMEOUT, INTERNET_WRITE_TIMEOUT)),
+			new Block("""
 				# How much of a response's body each request holds unread, in KiB, before its download waits for
 				# the program to read it. A whole count, 1 or more.
 				""", List.of(INTERNET_RESPONSE_BUFFER)),
 			new Block("""
-				# How long a request may take, in seconds: to connect; waiting with nothing read; and in all, from
-				# its start to its end, the time its download waits for the program counted. Each 0 or
-				# more, 0 for no limit; fractions work. A request past one fails, timed out.
-				""", List.of(INTERNET_CONNECT_TIMEOUT, INTERNET_READ_TIMEOUT, INTERNET_REQUEST_TIMEOUT)),
+				# How long a request may take, in seconds: waiting with nothing read; and in all, from its start to
+				# its end, the time its download waits for the program counted. Each 0 or more, 0 for no limit;
+				# fractions work. A request past one fails, timed out.
+				""", List.of(INTERNET_READ_TIMEOUT, INTERNET_REQUEST_TIMEOUT)),
 			new Block("""
 				# How big, in KiB: the most a response's status line and headers may take together (past it, the
 				# request fails); the most a request's own body may be (an upload: past it, the request isn't
@@ -267,8 +294,8 @@ public final class ModConfig {
 				""", List.of(INTERNET_MAX_HEADER, INTERNET_MAX_UPLOAD)),
 			new Block("""
 				# How many requests may be open at once: on one card, and running on the whole server (every
-				# card's: each runs on a thread of its own). Past either, a request isn't made. Each a whole
-				# number, 0 or more, 0 for no limit.
+				# card's: each runs on a thread of its own). A connection is one while it connects, never once it
+				# has. Past either, a request isn't made. Each a whole number, 0 or more, 0 for no limit.
 				""", List.of(INTERNET_REQUESTS_PER_CARD, INTERNET_REQUESTS_PER_SERVER)))),
 		new Group("""
 			# robot: the bot golem (what its robotics costs is power.cost.robot).
@@ -285,7 +312,7 @@ public final class ModConfig {
 				# angle in five ticks. More than 0; 90 or more turns a right angle in one tick.
 				""", List.of(TURN_SPEED)))));
 
-	/** The internet's settings, as last loaded (the server's: clients never use them). */
+	/** What the internet cards may reach, as last loaded (the server's: clients never use it). */
 	private static volatile InternetPolicy internet = InternetPolicy.DEFAULT;
 	/** Internet cards' timeouts, sizes and counts, as last loaded (the server's). */
 	private static volatile InternetLimits internetLimits = internetLimits(new Values(new Properties()));
@@ -401,7 +428,8 @@ public final class ModConfig {
 		motionSensorThreshold = values.number(MOTION_SENSOR_THRESHOLD, "a number of blocks, 0 or more");
 		InternetCard.responseBuffer(values.count(INTERNET_RESPONSE_BUFFER));
 		internetLimits = internetLimits(values);
-		internet = new InternetPolicy(values.flag(INTERNET_ENABLED), values.list(INTERNET_ALLOW), values.list(INTERNET_DENY));
+		internet = new InternetPolicy(values.flag(INTERNET_ENABLED), values.list(INTERNET_ALLOW), values.list(INTERNET_DENY),
+			values.ports(INTERNET_DENY_PORTS), values.flag(INTERNET_TCP), values.flag(INTERNET_LAN), values.flag(INTERNET_IPV6));
 		costs = costs(values);
 		draws = draws(values);
 		values.unknown();
@@ -423,7 +451,8 @@ public final class ModConfig {
 		String seconds = "a number of seconds, 0 or more (0: no limit)";
 		String requests = "a whole number of requests, 0 or more (0: no limit)";
 		return InternetLimits.of(values.number(INTERNET_CONNECT_TIMEOUT, seconds), values.number(INTERNET_READ_TIMEOUT, seconds),
-			values.number(INTERNET_REQUEST_TIMEOUT, seconds), values.count(INTERNET_MAX_HEADER), values.count(INTERNET_MAX_UPLOAD),
+			values.number(INTERNET_WRITE_TIMEOUT, seconds), values.number(INTERNET_REQUEST_TIMEOUT, seconds), values.count(INTERNET_MAX_HEADER),
+			values.count(INTERNET_MAX_UPLOAD), values.count(INTERNET_CONNECTION_BUFFER),
 			values.whole(INTERNET_REQUESTS_PER_CARD, requests), values.whole(INTERNET_REQUESTS_PER_SERVER, requests));
 	}
 
@@ -556,6 +585,16 @@ public final class ModConfig {
 		List<String> list(Setting setting) {
 			return Arrays.stream(properties.getProperty(setting.key(), (String) setting.fallback()).split(",")).map(String::strip)
 				.filter(entry -> !entry.isEmpty()).toList();
+		}
+
+		/** Ports, separated by commas, or the default (with a warning) if one isn't a number. */
+		List<Integer> ports(Setting setting) {
+			try {
+				return InternetPolicy.ports(list(setting));
+			} catch (NumberFormatException e) {
+				bad(setting, "port numbers, comma-separated");
+				return InternetPolicy.ports(List.of(((String) setting.fallback()).split(",")));
+			}
 		}
 
 		/** Warns of every key that's no setting (misspelled, say): it's ignored. */

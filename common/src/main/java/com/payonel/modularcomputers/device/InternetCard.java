@@ -6,6 +6,7 @@ import com.payonel.modularcomputers.bus.InterruptLine;
 import com.payonel.modularcomputers.internet.HttpExchange;
 import com.payonel.modularcomputers.internet.InternetLimits;
 import com.payonel.modularcomputers.internet.InternetPolicy;
+import com.payonel.modularcomputers.internet.TcpConnection;
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Failure;
 import com.payonel.modularcomputers.runtime.Handle;
@@ -35,6 +36,8 @@ import java.util.function.Supplier;
  * finds no room waits (the handshake: nothing dropped), so a download goes at the program's pace.
  * At most so many requests at a time, a card and on the server ({@code internet.requests_per_card},
  * {@code internet.requests_per_server}: {@link InternetLimits}, the server's settings).
+ * {@link #connect} gives a raw TCP connection's handle ({@link InternetConnection}), TLS's too; it's a
+ * request while it connects, and counted as one only then.
  * <p>
  * Its own queue, {@code events}, is its access log, as a web server's: each request as it ends, as a
  * command's end (the user's, 2026-11-05: a request is a command over time), its method and URL
@@ -42,6 +45,7 @@ import java.util.function.Supplier;
  * millis, bytes}}}, or {@code {event = "request", ok = false, method, url, why, ...its fields, call
  * = {args, progress = {status, millis, bytes, sent}}}} (its why flat, as an end's; stopped when its
  * program closed it first; its call the arguments as given, a body cut to {@link #BODY_KEPT} bytes).
+ * A connection's entry is its {@code connect}'s end, with its host, port and tls.
  */
 public final class InternetCard extends Card {
 	/** Requests running on the whole server, every card's (bounded by {@link InternetLimits#perServer}: their threads). */
@@ -60,12 +64,14 @@ public final class InternetCard extends Card {
 
 	/** Its access log's event: a request's end. */
 	public static final String REQUEST = "request";
+	/** And a connection's: how connecting went. */
+	public static final String CONNECT = "connect";
 	/** A body's bytes a failed request's call keeps (the user's: its start, enough to tell which; its size is the progress's sent). */
 	public static final int BODY_KEPT = 16;
 	/** How many bytes of a body cost its data cost ({@code power.cost.internet.data}; a part of them costs it whole): 4 KiB. */
 	public static final int DATA_UNIT = 4096;
 	/** How long what's downloaded waits for room before looking again whether its request was closed, in milliseconds. */
-	private static final long ROOM_MILLIS = 100;
+	static final long ROOM_MILLIS = 100;
 	/** The servers' settings, as loaded (a test's own). */
 	private static volatile Supplier<InternetPolicy> policy = () -> InternetPolicy.DEFAULT;
 	/** Its requests' threads: daemons, so a stopping server never waits on the internet. */
@@ -76,14 +82,17 @@ public final class InternetCard extends Card {
 	});
 	private final InterruptLine line = new InterruptLine();
 	private final BusPower power = new BusPower(() -> com.payonel.modularcomputers.config.ModConfig.draws().internetCard());
-	private final Set<Request> open = ConcurrentHashMap.newKeySet();
+	/** Under way: its requests, and its connections while they connect. */
+	private final Set<Started> open = ConcurrentHashMap.newKeySet();
+	/** Its connections, from their connect till they're over and have said so. */
+	private final Set<InternetConnection> connections = ConcurrentHashMap.newKeySet();
 	/**
 	 * Its access log, kept as a device's events are (the user's): a window, its oldest going past its
 	 * capacity, the next entry saying how many as lost. Server thread only: entries made on a
 	 * request's thread wait in {@link #ending} for the next tick.
 	 */
 	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.INTERNET, line, this::changed, this::isAccepting)
-		.withEvents("its access log: each request as it ended, a program's or another's: {event = \"request\", ok = true, method, url, result = {status, millis, bytes}}, or {event = \"request\", ok = false, method, url, why (network, denied, stopped: closed first, or a fault), its why's fields, call = {args (a body cut to its first 16 bytes), progress = {status (0: no response), millis, bytes, sent}}}");
+		.withEvents("its access log: each request as it ended and each connection as it connected or didn't, a program's or another's: {event = \"connect\", ok = true, host, port, tls, result = {millis}}; {event = \"request\", ok = true, method, url, result = {status, millis, bytes}}, or {event = \"request\", ok = false, method, url, why (network, denied, stopped: closed first, or a fault), its why's fields, call = {args (a body cut to its first 16 bytes), progress = {status (0: no response), millis, bytes, sent}}}");
 	/**
 	 * Requests' ends made on their threads, for the next tick to put in the log, in order. Its lock is held
 	 * as a request is marked logged and its entry put here, and as a save looks at both: between the two, a
@@ -107,18 +116,42 @@ public final class InternetCard extends Card {
 	/** Why a request under way at a save failed, after the load: a connection doesn't outlast one. */
 	private static final Failure LOST = Failure.network("connection_lost", null);
 
+	/** What the card does on a thread of its own, and logs as it ends: a request, a connection's connect. */
+	abstract static class Started {
+		/** Its arguments as given (a body cut to its start). */
+		final List<Object> given;
+		private final long started = System.nanoTime();
+		/** Its end is in the log (once: a close and its thread's end can meet). */
+		final java.util.concurrent.atomic.AtomicBoolean logged = new java.util.concurrent.atomic.AtomicBoolean();
+
+		Started(List<Object> given) {
+			this.given = given;
+		}
+
+		long millis() {
+			return (System.nanoTime() - started) / 1_000_000;
+		}
+
+		/** Its end: why it failed, or null: done, or {@code stopped} by its program. */
+		abstract Map<String, Object> entry(Failure error, boolean stopped);
+
+		/** Its connection ends at once, saying nothing: its program's gone, or its card. */
+		abstract void cut();
+	}
+
+	/** A connection a saved program held, after a load: it's gone, and says so. */
+	public static InternetConnection lostConnection(byte[] kept) {
+		return new InternetConnection(kept, LOST);
+	}
+
 	/** A request: what's come of it, as its thread fills it in, for the program to read as any id's queues. */
-	public static final class Request implements Handle {
+	public static final class Request extends Started implements Handle {
 		/** Its card (null: a load left it, and it never comes to anything). */
 		private final InternetCard card;
 		final String method;
 		final String url;
-		/** Its arguments as given, its body cut to its start; and its body's whole size. */
-		final List<Object> given;
+		/** Its own body's whole size. */
 		final long sent;
-		final long started = System.nanoTime();
-		/** Its end is in the log (once: a close and its thread's end can meet). */
-		final java.util.concurrent.atomic.AtomicBoolean logged = new java.util.concurrent.atomic.AtomicBoolean();
 		private final int capacity = bodyBytes; // (the setting as the request starts)
 		final BodyBuffer body = new BodyBuffer(capacity);
 		volatile Map<String, Object> response;
@@ -131,11 +164,33 @@ public final class InternetCard extends Card {
 		HttpExchange exchange;
 
 		private Request(InternetCard card, String method, String url, List<Object> given, long sent) {
+			super(given);
 			this.card = card;
 			this.method = method;
 			this.url = url;
-			this.given = given;
 			this.sent = sent;
+		}
+
+		@Override
+		void cut() {
+			closed = true;
+			exchange.close();
+		}
+
+		@Override
+		Map<String, Object> entry(Failure error, boolean stopped) {
+			Object status = response != null ? response.get("status") : null;
+			Map<String, Object> measures = new LinkedHashMap<>();
+			measures.put("status", status != null ? status : 0L); // (0: no response came)
+			measures.put("millis", millis());
+			measures.put("bytes", bytes);
+			Map<String, Object> progress = new LinkedHashMap<>(measures);
+			progress.put("sent", sent);
+			Map<String, Object> who = new LinkedHashMap<>();
+			who.put("method", method); // (what it is, always: never only in its call, the user's)
+			who.put("url", DeviceQueues.logged(url));
+			return InternetCard.entry(error != null ? DeviceQueues.failed(REQUEST, error, DeviceQueues.call(given, progress))
+				: stopped ? DeviceQueues.stoppedEnd(REQUEST, DeviceQueues.call(given, progress)) : DeviceQueues.done(REQUEST, measures), who);
 		}
 
 		/** Its thread has something for its program: its card's interrupt, at the next tick. */
@@ -179,7 +234,7 @@ public final class InternetCard extends Card {
 				card.open.remove(this);
 				exchange.close();
 				if (!ended && error == null) {
-					card.logged(this, true); // (closed before its end: stopped, as an action its program stopped)
+					card.logged(this, null, true); // (closed before its end: stopped, as an action its program stopped)
 				}
 			}
 		}
@@ -262,7 +317,7 @@ public final class InternetCard extends Card {
 				Failure why = error;
 				String data = body.take(max);
 				if (data != null) {
-					card.power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetData() * (int) Math.ceilDiv(data.length(), DATA_UNIT));
+					card.chargeData(data.length());
 					return Result.ok(data);
 				}
 				return why != null ? Result.fail(why) : Result.ok(over ? "" : null);
@@ -297,10 +352,9 @@ public final class InternetCard extends Card {
 			return Result.fail(Failure.denied("disabled", ""));
 		}
 		InternetLimits limits = com.payonel.modularcomputers.config.ModConfig.internetLimits(); // (the settings as the request starts)
-		if (InternetLimits.reached(open.size(), limits.perCard())) {
-			return Result.fail(Failure.limit("open_requests", limits.perCard()));
-		} else if (InternetLimits.reached(RUNNING.get(), limits.perServer())) {
-			return Result.fail(Failure.limit("server_requests", limits.perServer())); // (the server's, every card's: no device's news ends it, so not busy)
+		Failure full = full(limits);
+		if (full != null) {
+			return Result.fail(full);
 		}
 		String url = args.checkString(0);
 		String method = args.get(1) instanceof String verb ? verb : null;
@@ -321,16 +375,90 @@ public final class InternetCard extends Card {
 			return Result.fail(e.failure());
 		}
 		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetRequest());
-		open.add(request);
+		start(request, request.exchange);
+		return Result.ok(request);
+	}
+
+	@Method(doc = "connect(host, port[, tls]): opens a TCP connection (tls true: TLS, the host's certificate checked); returns its handle at once, or false and why, {why, ...}: bad_argument, denied or limit. Its actions queue says how connecting went; write and read its data; close it when done")
+	public Result connect(Arguments args) {
+		InternetPolicy policy = InternetCard.policy.get();
+		if (!policy.enabled() || !policy.tcp()) {
+			return Result.fail(Failure.denied("disabled", policy.enabled() ? CONNECT : ""));
+		}
+		InternetLimits limits = com.payonel.modularcomputers.config.ModConfig.internetLimits(); // (the settings as it starts)
+		Failure full = full(limits);
+		if (full != null) {
+			return Result.fail(full);
+		}
+		String host = args.checkString(0);
+		long port = args.checkInteger(1);
+		boolean tls = args.optBoolean(2, false);
+		InternetConnection connection = new InternetConnection(this, host, port, tls, DeviceQueues.given(args.values()), args.account(), limits);
+		try {
+			connection.tcp = TcpConnection.of(host, port, tls, policy, limits, resolver, connection);
+		} catch (HttpExchange.Refused e) {
+			return Result.fail(e.failure());
+		}
+		if (!connection.charge()) {
+			return Result.fail(Failure.limit("memory", args.account().limit()));
+		}
+		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetRequest());
+		connections.add(connection);
+		start(connection, connection.tcp);
+		return Result.ok(connection);
+	}
+
+	/** Why nothing more can start now (as many under way as its card or the server may have), or null. */
+	private Failure full(InternetLimits limits) {
+		if (InternetLimits.reached(open.size(), limits.perCard())) {
+			return Failure.limit("open_requests", limits.perCard());
+		} else if (InternetLimits.reached(RUNNING.get(), limits.perServer())) {
+			return Failure.limit("server_requests", limits.perServer()); // (the server's, every card's: no device's news ends it, so not busy)
+		}
+		return null;
+	}
+
+	/** Runs it on a thread of its own, one of those under way. */
+	private void start(Started started, Runnable run) {
+		open.add(started);
 		RUNNING.incrementAndGet();
 		THREADS.execute(() -> {
 			try {
-				request.exchange.run();
+				run.run();
 			} finally {
 				RUNNING.decrementAndGet();
 			}
 		});
-		return Result.ok(request);
+	}
+
+	/** How a connection's connect ended: done, its result {@code done} (null: none); why it failed; or {@code stopped} by its close. */
+	static Map<String, Object> connectEnd(Started connection, Failure error, boolean stopped, Object done) {
+		if (error == null && !stopped) {
+			return DeviceQueues.done(CONNECT, done);
+		}
+		Map<String, Object> call = DeviceQueues.call(connection.given, Map.of("millis", connection.millis()));
+		return error != null ? DeviceQueues.failed(CONNECT, error, call) : DeviceQueues.stoppedEnd(CONNECT, call);
+	}
+
+	/** A connection's connect ended: it's under way no more, and it's in the log. */
+	void connected(InternetConnection connection, Failure error, boolean stopped) {
+		logged(connection, error, stopped);
+		open.remove(connection);
+	}
+
+	/** One of its handles has something for its program: its interrupt, at the next tick. */
+	void told() {
+		news.set(true);
+	}
+
+	/** The next number of its counter, for an item of a handle's. */
+	long next() {
+		return queues.next();
+	}
+
+	/** What moving {@code bytes} costs. */
+	void chargeData(long bytes) {
+		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetData() * (int) Math.ceilDiv(bytes, DATA_UNIT));
 	}
 
 	/** What a request's thread tells it. */
@@ -358,51 +486,37 @@ public final class InternetCard extends Card {
 			@Override
 			public void end() {
 				request.ended = true;
-				logged(request, false);
+				logged(request, request.error, false);
 				request.told();
 			}
 
 			@Override
 			public void failed(Failure why) {
 				request.error = why;
-				logged(request, false);
+				logged(request, request.error, false);
 				request.told();
 			}
 		};
 	}
 
-	/** A request ended (done, failed, or {@code stopped} by its program): its entry in the access log, as a command's end. */
-	private void logged(Request request, boolean stopped) {
+	/** What was started ended (done, failed, or {@code stopped} by its program): its entry in the access log, as a command's end. */
+	private void logged(Started started, Failure error, boolean stopped) {
 		synchronized (ending) {
-			if (!request.logged.compareAndSet(false, true)) {
+			if (!started.logged.compareAndSet(false, true)) {
 				return;
 			}
-			ending.add(entry(request, request.error, stopped)); // (the log's, at the next tick: it's the server thread's)
+			ending.add(started.entry(error, stopped)); // (the log's, at the next tick: it's the server thread's)
 		}
 		news.set(true);
 	}
 
-	/** A request's entry in the access log, ended so. */
-	private static Map<String, Object> entry(Request request, Failure error, boolean stopped) {
-		Object status = request.response != null ? request.response.get("status") : null;
-		Map<String, Object> measures = new LinkedHashMap<>();
-		measures.put("status", status != null ? status : 0L); // (0: no response came)
-		measures.put("millis", (System.nanoTime() - request.started) / 1_000_000);
-		measures.put("bytes", request.bytes);
-		Map<String, Object> entry;
-		if (error == null && !stopped) {
-			entry = DeviceQueues.done(REQUEST, measures);
-		} else {
-			measures.put("sent", request.sent);
-			Map<String, Object> call = DeviceQueues.call(request.given, measures);
-			entry = error != null ? DeviceQueues.failed(REQUEST, error, call) : DeviceQueues.stoppedEnd(REQUEST, call);
-		}
+	/** An end, with who it was of (a request's method and URL, a connection's host) after its event and ok. */
+	static Map<String, Object> entry(Map<String, Object> end, Map<String, Object> who) {
 		Map<String, Object> said = new LinkedHashMap<>();
-		said.put("event", entry.remove("event"));
-		said.put("ok", entry.remove("ok"));
-		said.put("method", request.method); // (what it is, always: never only in its call, the user's)
-		said.put("url", DeviceQueues.logged(request.url));
-		said.putAll(entry);
+		said.put("event", end.remove("event"));
+		said.put("ok", end.remove("ok"));
+		said.putAll(who);
+		said.putAll(end);
 		return said;
 	}
 
@@ -411,6 +525,7 @@ public final class InternetCard extends Card {
 		for (Map<String, Object> ended; (ended = ending.poll()) != null; ) {
 			queues.record(ended);
 		}
+		connections.removeIf(InternetConnection::settled);
 		if (news.getAndSet(false)) {
 			line.raise();
 		}
@@ -441,9 +556,9 @@ public final class InternetCard extends Card {
 		List<Map<String, Object>> coming;
 		synchronized (ending) {
 			coming = new java.util.ArrayList<>(ending);
-			for (Request request : open) {
-				if (!request.logged.get()) {
-					coming.add(entry(request, LOST, false));
+			for (Started started : open) {
+				if (!started.logged.get()) {
+					coming.add(started.entry(LOST, false));
 				}
 			}
 		}
@@ -456,7 +571,7 @@ public final class InternetCard extends Card {
 		queues.restore(saved);
 	}
 
-	/** Everything stops: its requests close, what they had goes. */
+	/** Everything stops: its requests and connections end, what they had goes. */
 	private void closeAll() {
 		closeOpen();
 		synchronized (ending) {
@@ -465,26 +580,27 @@ public final class InternetCard extends Card {
 		queues.clear();
 	}
 
-	/** Its requests close, saying nothing in the log: whoever closes them has said it, or has nobody to tell. */
+	/** Its requests and connections end at once, saying nothing in the log: whoever ends them has said it, or has nobody to tell. */
 	private void closeOpen() {
-		open.forEach(request -> {
-			request.logged.set(true); // (its thread may still be ending: never in the next program's log)
-			request.closed = true;
-			request.exchange.close();
+		open.forEach(started -> {
+			started.logged.set(true); // (its thread may still be ending: never in the next program's log)
+			started.cut();
 		});
 		open.clear();
+		connections.forEach(InternetConnection::cut);
+		connections.clear();
 	}
 
-	/** Its computer unloads: a connection doesn't outlast that, so each request under way is lost, as {@link #saved} says it, and its log stays. */
+	/** Its computer unloads: a connection doesn't outlast that (reset at once, what's unsent dropped), so each request under way is lost, as {@link #saved} says it, and its log stays. */
 	@Override
 	public void suspend() {
 		synchronized (ending) {
 			for (Map<String, Object> ended; (ended = ending.poll()) != null; ) {
 				queues.record(ended);
 			}
-			for (Request request : open) {
-				if (request.logged.compareAndSet(false, true)) {
-					queues.record(entry(request, LOST, false));
+			for (Started started : open) {
+				if (started.logged.compareAndSet(false, true)) {
+					queues.record(started.entry(LOST, false));
 				}
 			}
 		}

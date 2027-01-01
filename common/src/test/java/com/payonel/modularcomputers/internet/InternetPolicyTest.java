@@ -38,6 +38,43 @@ class InternetPolicyTest {
 		assertThat(InternetPolicy.DEFAULT.refused("nowhere", List.of()).table()).isEqualTo(java.util.Map.of("why", "network", "reason", "unknown_host", "message", "host not found"));
 	}
 
+	private static InternetPolicy policy(List<String> deny, boolean lan, boolean ipv6) {
+		return new InternetPolicy(true, List.of(), deny, List.of(25), true, lan, ipv6);
+	}
+
+	/** The LAN's setting opens the private ranges, and nothing else of the server's. */
+	@Test
+	void theLanIsReachedOnlyWhenSetAndNeverTheServerItself() throws Exception {
+		for (String address : List.of("10.1.2.3", "172.16.0.1", "192.168.1.1", "fd12:3456::1")) {
+			assertThat(policy(List.of(), false, true).refused("nas", List.of(at(address))).table()).as(address).containsEntry("reason", "private");
+			assertThat(policy(List.of(), true, true).refused("nas", List.of(at(address)))).as(address).isNull();
+		}
+		for (String address : List.of("127.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "fe80::1")) {
+			assertThat(policy(List.of(), true, true).refused("nas", List.of(at(address)))).as(address).isNotNull();
+		}
+		assertThat(policy(List.of("192.168.1.0/24"), true, false).refused("nas", List.of(at("192.168.1.1"))).table()).as("a deny wins").containsEntry("reason", "admin");
+	}
+
+	/** IPv6 off, a host's IPv6 addresses are as if it hadn't them; one with no other is refused, saying so. */
+	@Test
+	void ipv6IsUsedOnlyWhenSet() throws Exception {
+		InetAddress six = at("2606:4700:4700::1111");
+		InetAddress four = at("1.1.1.1");
+		InternetPolicy off = policy(List.of(), false, false);
+		assertThat(off.refused("one.example", List.of(six, four))).isNull();
+		assertThat(off.usable(List.of(six, four))).containsExactly(four);
+		assertThat(off.refused("six.example", List.of(six)).table()).isEqualTo(java.util.Map.of("why", "denied", "reason", "ipv6", "value", six.getHostAddress()));
+		InternetPolicy on = policy(List.of(), false, true);
+		assertThat(on.refused("six.example", List.of(six))).isNull();
+		assertThat(on.usable(List.of(six, four))).containsExactly(six, four);
+	}
+
+	@Test
+	void aPortDeniedIsRefusedOnAnyHost() {
+		assertThat(InternetPolicy.DEFAULT.portRefused(25).table()).isEqualTo(java.util.Map.of("why", "denied", "reason", "port", "value", "25"));
+		assertThat(InternetPolicy.DEFAULT.portRefused(443)).isNull();
+	}
+
 	@Test
 	void anAdminAllowsSomeAndDeniesMoreADenyWinning() throws Exception {
 		InternetPolicy policy = new InternetPolicy(true, List.of("192.168.5.0/24", "nas.lan"), List.of(".evil.example", "1.1.1.1", "192.168.5.9"));

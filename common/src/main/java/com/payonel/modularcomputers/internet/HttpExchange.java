@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -17,16 +16,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import javax.net.ssl.SNIHostName;
-import javax.net.ssl.SSLParameters;
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
 
 /**
  * One HTTP/1.1 request, as an internet card makes it, on a thread of its own (never the server's).
- * Its own small client, not Java's, for one reason: it connects to exactly the address it checked.
- * It resolves the host, has its {@link InternetPolicy} judge every address, and opens the socket to
- * the one it judged, so a name can't resolve to a public address for the check and a private one
+ * Its own small client, not Java's, for one reason: it connects to exactly the address it checked
+ * ({@link Dialer}), so a name can't resolve to a public address for the check and a private one
  * for the connection (DNS rebinding). HTTPS is TLS on that socket, the server's certificate checked
  * against the host's name (SNI and hostname verification), as a browser does.
  * <p>
@@ -52,6 +46,7 @@ public final class HttpExchange implements Runnable {
 	public static final Set<String> METHODS = Set.of("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS");
 	private static final int HTTP_PORT = 80;
 	private static final int HTTPS_PORT = 443;
+	private static final int PORT_MAX = 65535;
 
 	/** What the exchange tells its card. Called on the exchange's thread. */
 	public interface Listener {
@@ -100,14 +95,15 @@ public final class HttpExchange implements Runnable {
 	private final String method;
 	private final Map<String, String> headers;
 	private final byte[] body;
-	private final InternetPolicy policy;
 	private final InternetLimits limits;
-	private final Resolver resolver;
 	private final Listener listener;
-	private volatile Socket socket;
+	private final String host;
+	private final int port;
+	private final boolean tls;
+	private final Dialer dialer;
 	private volatile boolean closed;
-	/** When it started (System.nanoTime): it must be done within its limits' time in all from then. */
-	private long started;
+	/** It took longer than it may in all: its connection's closed. */
+	private volatile boolean late;
 
 	private HttpExchange(URI uri, String method, Map<String, String> headers, byte[] body, InternetPolicy policy, InternetLimits limits,
 		Resolver resolver, Listener listener) {
@@ -115,10 +111,17 @@ public final class HttpExchange implements Runnable {
 		this.method = method;
 		this.headers = headers;
 		this.body = body;
-		this.policy = policy;
 		this.limits = limits;
-		this.resolver = resolver;
 		this.listener = listener;
+		this.host = uri.getHost().startsWith("[") ? uri.getHost().substring(1, uri.getHost().length() - 1) : uri.getHost();
+		this.port = port(uri);
+		this.tls = uri.getScheme().equalsIgnoreCase("https");
+		this.dialer = new Dialer(host, port, tls, policy, limits, resolver);
+	}
+
+	/** The port it connects to: its URL's, or its scheme's. */
+	private static int port(URI uri) {
+		return uri.getPort() >= 0 ? uri.getPort() : uri.getScheme().equalsIgnoreCase("https") ? HTTPS_PORT : HTTP_PORT;
 	}
 
 	/** A request, checked before any thread starts: why it can't be made, as an exception. */
@@ -135,6 +138,12 @@ public final class HttpExchange implements Runnable {
 			throw new Refused(com.payonel.modularcomputers.runtime.Failure.badArgument(1, url, "http"));
 		} else if (uri.getHost() == null || uri.getRawUserInfo() != null) {
 			throw new Refused(uri.getRawUserInfo() != null ? com.payonel.modularcomputers.runtime.Failure.denied("credentials", url) : com.payonel.modularcomputers.runtime.Failure.badArgument(1, url, "host")); // (credentials in a URL aren't sent)
+		}
+		int port = port(uri);
+		com.payonel.modularcomputers.runtime.Failure portRefused = port < 1 || port > PORT_MAX
+			? com.payonel.modularcomputers.runtime.Failure.badArgument(1, url, "port") : policy.portRefused(port);
+		if (portRefused != null) {
+			throw new Refused(portRefused);
 		}
 		String verb = method == null ? (body == null ? "GET" : "POST") : method.toUpperCase(Locale.ROOT);
 		if (!METHODS.contains(verb)) {
@@ -156,97 +165,50 @@ public final class HttpExchange implements Runnable {
 		return new HttpExchange(uri, verb, checked, body, policy, limits, resolver, listener);
 	}
 
-	/** Stops it: its connection closes, and its thread ends. */
+	/** Stops it: its connection closes, and its thread ends. Any thread: it never waits. */
 	public void close() {
 		closed = true;
-		Socket open = socket;
-		if (open != null) {
-			try {
-				open.close();
-			} catch (IOException e) {
-				// (closing)
-			}
-		}
+		dialer.abort();
 	}
 
 	@Override
 	public void run() {
+		java.util.concurrent.Future<?> timer = limits.requestNanos() == InternetLimits.NONE ? null : Dialer.after(limits.requestNanos(), () -> {
+			late = true;
+			dialer.abort(); // (whatever it waits on: a server taking none of an upload too)
+		});
 		try {
 			exchange();
 		} catch (InterruptedException e) {
 			Thread.currentThread().interrupt();
 		} catch (IOException | RuntimeException e) {
 			if (!closed) {
-				listener.failed(why(e));
+				listener.failed(late ? com.payonel.modularcomputers.runtime.Failure.network("timed_out", e)
+					: e instanceof Bad bad ? com.payonel.modularcomputers.runtime.Failure.network(bad.reason, null) : Dialer.why(e));
 			}
 		} finally {
-			close();
+			if (timer != null) {
+				timer.cancel(false);
+			}
 		}
 	}
 
-	/**
-	 * Why it failed (the network's, one shape: its reason and that reason's words; Java's text only in
-	 * the log, never the program's: it could tell of the server): anything not the network's (the
-	 * card's own bug) is an internal error.
-	 */
-	private static com.payonel.modularcomputers.runtime.Failure why(Exception e) {
-		return switch (e) {
-			case Bad bad -> com.payonel.modularcomputers.runtime.Failure.network(bad.reason, null);
-			case java.net.UnknownHostException unknown -> com.payonel.modularcomputers.runtime.Failure.network("unknown_host", e);
-			case java.net.SocketTimeoutException timeout -> com.payonel.modularcomputers.runtime.Failure.network("timed_out", e);
-			case java.net.ConnectException refused -> com.payonel.modularcomputers.runtime.Failure.network("connection_refused", e);
-			case javax.net.ssl.SSLException tls -> com.payonel.modularcomputers.runtime.Failure.network("tls", e);
-			case IOException lost -> com.payonel.modularcomputers.runtime.Failure.network("connection_lost", e); // (reset, broken pipe: it broke mid-exchange)
-			default -> com.payonel.modularcomputers.runtime.Failure.internalError(PART, e);
-		};
-	}
-
-	/** The card's part, as an internal error names it (its device's type). */
-	private static final String PART = "internet";
-
-	/** Past its time in all: it ends. */
+	/** Past its time in all: it ends (what had come already may still be being read). */
 	private void inTime() throws IOException {
-		if (limits.requestNanos() != InternetLimits.NONE && System.nanoTime() - started > limits.requestNanos()) { // (elapsed, compared: a deadline added up could wrap round)
+		if (late) {
 			throw new java.net.SocketTimeoutException("timed out");
 		}
 	}
 
 	private void exchange() throws IOException, InterruptedException {
-		started = System.nanoTime();
-		String host = uri.getHost().startsWith("[") ? uri.getHost().substring(1, uri.getHost().length() - 1) : uri.getHost();
-		List<InetAddress> addresses = resolver.resolve(host);
-		com.payonel.modularcomputers.runtime.Failure refused = policy.refused(host, addresses);
-		if (refused != null) {
-			listener.failed(refused);
-			return;
+		try (Socket open = dialer.open()) {
+			open.setSoTimeout(limits.readMillis());
+			request(open.getOutputStream());
+			response(new BufferedInputStream(open.getInputStream()));
 		}
-		boolean tls = uri.getScheme().equalsIgnoreCase("https");
-		int port = uri.getPort() >= 0 ? uri.getPort() : tls ? HTTPS_PORT : HTTP_PORT;
-		Socket plain = new Socket();
-		socket = plain;
-		if (closed) {
-			return;
-		}
-		plain.connect(new InetSocketAddress(addresses.getFirst(), port), limits.connectMillis()); // (the address it judged: no second lookup)
-		plain.setSoTimeout(limits.readMillis());
-		Socket open = plain;
-		if (tls) {
-			SSLSocket secure = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(plain, host, port, true);
-			SSLParameters parameters = secure.getSSLParameters();
-			parameters.setEndpointIdentificationAlgorithm("HTTPS"); // the certificate must name the host
-			if (!host.matches("[0-9.]+|.*:.*")) {
-				parameters.setServerNames(List.of(new SNIHostName(host)));
-			}
-			secure.setSSLParameters(parameters);
-			secure.startHandshake();
-			open = secure;
-			socket = secure;
-		}
-		request(open.getOutputStream(), host, port, tls);
-		response(new BufferedInputStream(open.getInputStream()));
 	}
 
-	private void request(OutputStream out, String host, int port, boolean tls) throws IOException {
+	private void request(OutputStream out) throws IOException {
 		String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
 		if (uri.getRawQuery() != null) {
 			path += "?" + uri.getRawQuery();

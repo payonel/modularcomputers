@@ -24,7 +24,7 @@ Every device with [queues](/concepts/queues/), one for each: a [terminal](/devic
 [audio](/devices/audio-sensor/), [weather](/devices/weather-sensor/)), a
 [redstone card](/devices/redstone-card/) (a face changed, or a set was applied), a
 [robot](/devices/robotics/) (a walk done), a [disk](/devices/disk/) (a file changed), an
-[internet request](/devices/internet-card/) (part of a response), a
+[internet request](/devices/internet-card/) (part of a response) or connection (bytes came), a
 [sound card](/devices/sound-card/) (its buffer has played down to half, or run out) and so on. The bus
 itself has one, for the devices that join and leave.
 

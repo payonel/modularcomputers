@@ -32,6 +32,7 @@ class OneDoorTest {
 	void noDeviceHasAMethodThatReadsAQueue() {
 		for (Class<?> device : List.of(RoboticsDevice.class, FieldCard.class, CraftingCard.class, RedstoneCard.class, RoboticPiston.class, ChargingPad.class,
 			MotionSensorCard.class, AudioSensorCard.class, WeatherCard.class, NetworkCard.class, OperatorCard.class, InternetCard.class, InternetCard.Request.class,
+			InternetConnection.class,
 			Terminal.class, com.payonel.modularcomputers.console.ConsoleSplitter.class, Disk.class, SoundCard.class)) {
 			assertThat(methods(device)).as(device.getSimpleName()).doesNotContain("pull", "receive", "changes", "response");
 			if (device != Disk.class) { // (a raw disk's read is of its bytes, at an offset)

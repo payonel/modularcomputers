@@ -43,7 +43,7 @@ found and changed.
 | robotic piston | `actions` | yes | results: push, extend, retract (its file's text, a line each) |
 | motion, audio, weather sensors, charging pad | `events` | no | what they saw |
 | disk | `events` | no | changes to its files or bytes |
-| operator, internet card | `events` | no | a log: each command run, each request finished |
+| operator, internet card | `events` | no | a log: each command run, each request finished and connection made or not |
 | network card | `events` | no | a log: its traffic |
 | | `data` | yes | frames that came (a full card refuses the sender) |
 | sound card | `events` | no | how full its buffer is, `{event = "buffer", used, capacity}`: only the last (see below) |
@@ -51,6 +51,9 @@ found and changed.
 | `"bus"` | `events` | no | `{event = "joined"` or `"left", id, type}` |
 | an internet request's handle | `head` | yes | one item, `{status, message, headers}` |
 | | `body` | yes | bytes (a full one pauses the download) |
+| an internet connection's handle | `actions` | yes | results: connect, close |
+| | `data` | yes | bytes that came (a full one holds the other end back) |
+| | `events` | no | how full what it has to send is, as the sound card's: only the last |
 
 A device with nothing to give (an EEPROM) has no queues.
 
@@ -139,7 +142,7 @@ local _, action = board.invoke(robot, "walk", 3)               -- 42
 
 ### Handles
 
-- The internet card's `request` answers a **handle**, as a disk's `open` does. A
+- The internet card's `request` and `connect` answer a **handle**, as a disk's `open` does. A
   handle works wherever an id does.
 
 ```lua

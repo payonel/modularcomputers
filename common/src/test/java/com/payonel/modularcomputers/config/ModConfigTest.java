@@ -267,25 +267,50 @@ class ModConfigTest {
 	@Test
 	void theInternetCardsLimitsAreSettings() {
 		assertThat(ModConfig.internetLimits()).as("the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2000, 2000,
-			600_000_000_000L, 64 * 1024, 1024 * 1024, 2, 64));
-		assertThat(ModConfig.apply(props("internet.connect_timeout", "2.5", "internet.read_timeout", "5", "internet.request_timeout", "60",
+			2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 16 * 1024, 2, 64));
+		assertThat(ModConfig.apply(props("internet.connect_timeout", "2.5", "internet.read_timeout", "5", "internet.write_timeout", "4", "internet.request_timeout", "60",
+			"internet.connection_buffer_kib", "4",
 			"internet.max_header_kib", "8", "internet.max_upload_kib", "16", "internet.requests_per_card", "3", "internet.requests_per_server", "10")))
 			.isEmpty();
-		assertThat(ModConfig.internetLimits()).isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2500, 5000, 60_000_000_000L,
-			8 * 1024, 16 * 1024, 3, 10));
-		assertThat(ModConfig.apply(props("internet.connect_timeout", "0", "internet.read_timeout", "0", "internet.request_timeout", "0",
+		assertThat(ModConfig.internetLimits()).isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2500, 5000, 4000, 60_000_000_000L,
+			8 * 1024, 16 * 1024, 4 * 1024, 3, 10));
+		assertThat(ModConfig.apply(props("internet.connect_timeout", "0", "internet.read_timeout", "0", "internet.write_timeout", "0", "internet.request_timeout", "0",
 			"internet.requests_per_card", "0", "internet.requests_per_server", "0"))).isEmpty();
-		assertThat(ModConfig.internetLimits()).as("0: no limit").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(0, 0, 0,
-			64 * 1024, 1024 * 1024, 0, 0));
+		assertThat(ModConfig.internetLimits()).as("0: no limit").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(0, 0, 0, 0,
+			64 * 1024, 1024 * 1024, 16 * 1024, 0, 0));
 		List<String> warnings = ModConfig.apply(props("internet.connect_timeout", "-0.5", "internet.read_timeout", "-1", "internet.request_timeout", "soon",
 			"internet.max_header_kib", "0", "internet.max_upload_kib", "1.5", "internet.requests_per_card", "2.5", "internet.requests_per_server", "-3"));
 		assertThat(warnings).hasSize(7);
 		assertThat(warnings.subList(0, 3)).allSatisfy(warning -> assertThat(warning).contains("should be a number of seconds, 0 or more (0: no limit)"));
 		assertThat(ModConfig.internetLimits()).as("bad: the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2000,
-			2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 2, 64));
+			2000, 2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 16 * 1024, 2, 64));
 		ModConfig.apply(props("internet.request_timeout", "1e300", "internet.read_timeout", "0.0001"));
 		assertThat(ModConfig.internetLimits().requestNanos()).as("for ever, near enough: no deadline wraps round").isEqualTo(Long.MAX_VALUE / 2);
 		assertThat(ModConfig.internetLimits().readMillis()).as("never rounded to 0, no limit").isEqualTo(1);
+	}
+
+	/**
+	 * What the internet cards may reach is set by kind: raw connections on, the server's own network and
+	 * IPv6 off, mail's port refused; ports that aren't numbers are the default's, never none.
+	 */
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("InternetCard.policy")
+	void whatInternetCardsMayReachIsSet() {
+		ModConfig.apply(new Properties());
+		assertThat(ModConfig.internet()).isEqualTo(com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
+		assertThat(ModConfig.internet().tcp()).isTrue();
+		assertThat(ModConfig.internet().lan()).isFalse();
+		assertThat(ModConfig.internet().ipv6()).isFalse();
+		assertThat(ModConfig.internet().denyPorts()).containsExactly(25);
+		assertThat(ModConfig.apply(props("internet.tcp", "false", "internet.lan", "true", "internet.ipv6", "true", "internet.deny_ports", "25, 587")))
+			.isEmpty();
+		assertThat(ModConfig.internet()).isEqualTo(new com.payonel.modularcomputers.internet.InternetPolicy(true, List.of(), List.of(), List.of(25, 587),
+			false, true, true));
+		assertThat(ModConfig.apply(props("internet.deny_ports", ""))).as("none").isEmpty();
+		assertThat(ModConfig.internet().denyPorts()).isEmpty();
+		assertThat(ModConfig.apply(props("internet.deny_ports", "smtp"))).hasSize(1).first().asString().startsWith("internet.deny_ports should be port numbers");
+		assertThat(ModConfig.internet().denyPorts()).containsExactly(25);
+		ModConfig.apply(new Properties());
 	}
 
 	@Test

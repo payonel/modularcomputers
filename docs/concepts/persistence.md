@@ -108,7 +108,7 @@ reaches the next slice. The server logs a computer that took long to save, namin
 - An open file of the computer, with what was written to it so far.
 - What its devices' [queues](/concepts/queues/) held for it: keys typed, sensor events, frames, results. A
   key typed just before a save arrives after the restore, and an action under way goes on. (Not a
-  download: an [internet request](/devices/internet-card/) ends as a lost connection. Nor what a cabled
+  download: an [internet request](/devices/internet-card/), or a connection, ends as a lost one. Nor what a cabled
   device held, if [another computer took it](/concepts/bus/#one-bus-at-a-time) meanwhile.)
 - A wait: the program finishes the wait it was saved in. A wait with a time limit ends when it
   would have, on the computer's own clock, which stands still while the computer is unloaded.

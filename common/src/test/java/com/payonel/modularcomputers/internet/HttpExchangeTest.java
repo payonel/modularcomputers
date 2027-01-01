@@ -202,7 +202,7 @@ class HttpExchangeTest {
 
 	/** Limits as the settings give them (an admin's units: seconds, KiB), the counts the defaults. */
 	private static InternetLimits limits(double connect, double read, double request, int headerKib, int uploadKib) {
-		return InternetLimits.of(connect, read, request, headerKib, uploadKib, DEFAULTS.perCard(), DEFAULTS.perServer());
+		return InternetLimits.of(connect, read, 2, request, headerKib, uploadKib, 16, DEFAULTS.perCard(), DEFAULTS.perServer());
 	}
 
 	/**
@@ -305,6 +305,43 @@ class HttpExchangeTest {
 			Heard heard = timed("http://127.0.0.1:" + slow.getLocalPort() + "/", limits(0, 0, 0, 64, 1024), new long[1]);
 			assertThat(heard.failed).isNull();
 			assertThat(heard.status).isEqualTo(200);
+		}
+	}
+
+	/**
+	 * A server that takes none of an upload holds its request no longer than its time in all: a write has
+	 * no timeout of its own. And its program's close, meanwhile, never waits.
+	 */
+	@Test
+	void anUploadNobodyTakesTimesOutInAllAndItsCloseNeverWaits() throws Exception {
+		try (java.net.ServerSocket deaf = new java.net.ServerSocket()) {
+			deaf.setReceiveBufferSize(1024);
+			deaf.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+			String url = "http://127.0.0.1:" + deaf.getLocalPort() + "/";
+			String body = "x".repeat(UPLOAD_MIB << 20);
+			long start = System.nanoTime();
+			Heard heard = run(url, "POST", Map.of(), body, LOCAL, limits(10, 30, 1, 64, UPLOAD_MIB << 10), HttpExchange.SYSTEM);
+			assertThat(heard.failed.table()).containsEntry("reason", "timed_out");
+			assertThat((System.nanoTime() - start) / 1_000_000).isLessThan(SHORT_ENDS_WITHIN);
+
+			HttpExchange exchange = HttpExchange.of(url, "POST", Map.of(), body.getBytes(StandardCharsets.ISO_8859_1), LOCAL,
+				limits(10, 30, 600, 64, UPLOAD_MIB << 10), HttpExchange.SYSTEM, new Heard());
+			Thread thread = Thread.ofPlatform().daemon().start(exchange);
+			Thread.sleep((long) (SHORT_SECONDS * 1000)); // (it's writing, or about to)
+			exchange.close();
+			thread.join(SHORT_ENDS_WITHIN);
+			assertThat(thread.isAlive()).isFalse();
+		}
+	}
+
+	/** More than a host's buffers hold of an upload its server doesn't read, in MiB. */
+	private static final int UPLOAD_MIB = 32;
+
+	@Test
+	void aPortThatIsntOneIsABadArgument() {
+		for (String port : List.of("0", "65536")) {
+			String url = "http://127.0.0.1:" + port + "/";
+			assertThat(refused(url, null, Map.of(), null)).isEqualTo(Map.of("why", "bad_argument", "argument", 1L, "value", url, "expected", "port"));
 		}
 	}
 

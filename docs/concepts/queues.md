@@ -25,10 +25,11 @@ own walk.
 
 | Queue | Lossless | Holds | Found on |
 |---|---|---|---|
-| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/) |
-| `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) (how full its buffer is: only the last event is kept); the bus |
+| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/); an internet [connection](/devices/internet-card/#a-connection) (`connect`, `close`) |
+| `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) and an internet [connection](/devices/internet-card/#a-connection) (how full its buffer is: only the last event is kept); the bus |
 | `data` | no | the bytes typed at a [terminal](/devices/terminal/) | terminals, `"console"` |
 | `data` | yes | the frames that came | network cards |
+| `data` | yes | the bytes that came | an internet [connection](/devices/internet-card/#a-connection) |
 | `head`, `body` | yes | a response's status and headers, and its bytes | an [internet request](/devices/internet-card/) |
 
 Go by a queue's `lossless`, not its name: a device tells you which it is.

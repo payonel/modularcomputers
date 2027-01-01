@@ -92,12 +92,13 @@ An event's `event` is the method that caused it, or one of the device's own-news
 | network card | `NetworkCard` | `arrived` (a frame came) |
 | charging pad | `ChargingPad` | `docked`, `undocked` |
 | sound card | `SoundCard` | `buffer` (how full its buffer is) |
+| an internet connection | `InternetConnection` | `buffer` (how full what it has to send is) |
 | the bus | `Bus` | `joined`, `left` |
 | disk | `Disk` | `create`, `modify`, `format` |
 
 Every other event is a method's: an action's result (`walk`, `craft`, `move`, `set`...), a disk's
 `remove`, `rename` and `write` changes, the network card's `send` and `broadcast`, the internet
-card's `request`, the operator card's `command`. The notices are built inside `DeviceQueues`
+card's `request` and `connect`, a connection's `close`, the operator card's `command`. The notices are built inside `DeviceQueues`
 (`notice`); the sensors' events in `CardWorld`, with their card's words. `FieldDictionaryTest`
 reads this table and the Fields below and checks the code against them.
 
@@ -105,7 +106,7 @@ reads this table and the Fields below and checks the code against them.
 
 | Field | Means | Type | Where |
 |---|---|---|---|
-| `action` | the number the action's call answered: this is its result | number | results |
+| `action` | the number the action's call answered: this is its result (a connection's have none: each of them comes once) | number | results |
 | `address` | another card's address (its id) | string | network card's frames and log |
 | `amount` | how much fluid, in the game's units | number | a scan's fluid |
 | `args` | an action's arguments, as the program gave them | list | `call` |
@@ -117,7 +118,7 @@ reads this table and the Fields below and checks the code against them.
 | `buffer` | the power it holds now | number | charging pad's `get` |
 | `bytes` | a size in bytes moved (a frame's, a body's) | number | network and internet logs |
 | `call` | `{args, progress}`: what an action was given, how far it got | table | a result that isn't ok |
-| `capacity` | the most it holds (a disk's bytes; a pad's power; a sound card's buffer, bytes; a queue's items or bytes) | number | disk, charging pad, sound card, `board.queues` |
+| `capacity` | the most it holds (a disk's bytes; a pad's power; a sound card's or a connection's buffer, bytes; a queue's items or bytes) | number | disk, charging pad, sound card, internet connection, `board.queues` |
 | `cause` | why the board last shut down (a word) | string | `lastShutdown()` |
 | `channels` | a sound format's channels | number | sound card |
 | `charging` | whether the pad is charging a robot | boolean | charging pad |
@@ -145,6 +146,7 @@ reads this table and the Fields below and checks the code against them.
 | `hardness` | a block's hardness, the game's | number | a scan's block |
 | `headers` | an HTTP response's headers, by name in lower case | table | an internet request's `head` |
 | `heading` | which way it faces, degrees right of the origin's forward; in a `drift`, how far it's turned to the right of the way its last command left it (-180 to 180) | number | robotics' positions, a `drift` |
+| `host` | the host connected to, as given | string | internet log |
 | `id` | a thing's or device's own UUID (`""` for a block) | string | things, `busy`, `held`, devices, the bus's `joined` and `left` |
 | `kept` | how many of what a broken block dropped a swing caught | number | a swing's `result` |
 | `key` | a Minecraft message's translation key | string | operator card |
@@ -175,6 +177,7 @@ reads this table and the Fields below and checks the code against them.
 | `path` | a path on a disk | string | disk |
 | `pathfinding` | whether the robot finds its way round things | boolean | robotics |
 | `planned` | where its last command left it, as a position | table | robotics' `get` |
+| `port` | the port connected to | number | internet log |
 | `position` | where it really is: `{forward, right, up, heading}` from its origin | table | robotics (`get`; its `blocked` notice: where it stood as it met it) |
 | `prefetched` | how much of a queue is in the computer's memory already, off the device | number | `board.queues` |
 | `powered` | what a redstone card puts out on a face | number | redstone |
@@ -183,7 +186,7 @@ reads this table and the Fields below and checks the code against them.
 | `rate` | a sound format's samples a second | number | sound card |
 | `reason` | why, a word from its why's closed list | word | `denied`, `network` |
 | `result` | a done action's answer; a Minecraft command's value | any | results, operator |
-| `sent` | a request body's whole size, bytes | number | internet log's `progress` |
+| `sent` | a request body's whole size, bytes; how much a closed connection sent in all | number | internet log's `progress`, a connection's `close` |
 | `seq` | the item's number on its device: each more than the one before, gaps normal | number | every item of a queue but bytes |
 | `size` | a file's size in bytes (a directory's 0; a link's its target's length) | number | disk's `stat` |
 | `slot` | a container's slot, from 1 | number | items in containers |
@@ -195,10 +198,11 @@ reads this table and the Fields below and checks the code against them.
 | `target` | a symbolic link's target | string | `symbolic_link`; a link's disk `stat` (`type = "link"`) |
 | `tier` | a device's tier | number | disk info |
 | `time` | when, the world's time | number | `lastShutdown()` |
+| `tls` | whether a connection is TLS's | boolean | internet log |
 | `took` | how many cards took a frame | number | network log |
 | `type` | what kind of device (`storage`), or of path (`file`, `directory`, `link`) | word | device info; disk's `list` and `stat` (its shape by its type) |
 | `url` | a URL | string | internet card |
-| `used` | how much is in use (a disk's bytes; a sound card's bytes left to play; what's still in a device's queue) | number | disk, sound card, `board.queues` |
+| `used` | how much is in use (a disk's bytes; a sound card's bytes left to play; a connection's left to send; what's still in a device's queue) | number | disk, sound card, internet connection, `board.queues` |
 | `value` | what was given or named, as given | any | `bad_argument`, `bad_state`, `denied`, `not_found` |
 | `why` | a failure's word | word | failures, results, notices |
 | `wireless` | whether a network card is a WLAN card | boolean | network card info |

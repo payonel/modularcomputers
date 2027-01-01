@@ -170,6 +170,95 @@ class InternetMcosTest extends McosHarness {
 		says("1 nil EMFILE hello world");
 	}
 
+	/** A server that says back what it hears, one connection after another; what each sent is in {@code heard} once it ended. */
+	private java.net.ServerSocket echo(java.util.Queue<String> heard) throws Exception {
+		java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+		Thread.ofVirtual().start(() -> {
+			while (!server.isClosed()) {
+				java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+				try (java.net.Socket peer = server.accept()) {
+					byte[] some = new byte[4096];
+					for (int got; (got = peer.getInputStream().read(some)) >= 0; ) {
+						all.write(some, 0, got);
+						peer.getOutputStream().write(some, 0, got);
+					}
+				} catch (java.io.IOException e) {
+					all.writeBytes("!".getBytes()); // (reset)
+				}
+				heard.add(all.toString());
+			}
+		});
+		return server;
+	}
+
+	/** A connection is a file of the program's, used by its ioctls as a request's is: no read or write of its own, polled by its queues. */
+	@Test
+	void aConnectionIsAFileUsedByItsIoctls() throws Exception {
+		var heard = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+		try (java.net.ServerSocket server = echo(heard)) {
+			boot();
+			run("""
+				local c = assert(sys.ioctl(card, "connect", "127.0.0.1", %d))
+				local connected = assert(sys.ioctl(c, "read", "actions"))
+				local _, _, r = sys.read(c, 1)
+				local _, _, w = sys.write(c, "x")
+				assert(sys.ioctl(c, "listen", "data"))
+				local quiet = next(sys.poll({[c] = {PRI = true}}, 0.2)) == nil
+				local took = assert(sys.ioctl(c, "write", "hello"))
+				assert(sys.poll({[c] = {PRI = true}}, 30)[c])
+				local came = ""
+				while #came < 5 do came = came .. assert(sys.ioctl(c, "read", "data", 2)) end
+				sys.ioctl(c, "write", " bye")
+				assert(sys.ioctl(c, "close"))
+				local closed = assert(sys.ioctl(c, "read", "actions")) -- (waits till all of it has gone)
+				assert(sys.close(c))
+				local entry = assert(sys.ioctl(card, "read"))
+				out(connected.event, tostring(connected.ok), r, w, tostring(quiet), took, came, closed.event, tostring(closed.ok), entry.event, entry.host)
+				""".formatted(server.getLocalPort()));
+			says("connect true EINVAL EINVAL true 5 hello close true connect 127.0.0.1");
+			settle(() -> !heard.isEmpty());
+			assertThat(heard).containsExactly("hello bye");
+		}
+	}
+
+	/** A program that ends leaves no connection: what it wrote goes, then it closes, as a process's sockets do. */
+	@Test
+	void aProgramsConnectionsCloseAsItEndsWhatItWroteGoingFirst() throws Exception {
+		var heard = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+		try (java.net.ServerSocket server = echo(heard)) {
+			boot();
+			run("""
+				local c = assert(sys.ioctl(card, "connect", "127.0.0.1", %d))
+				assert(sys.ioctl(c, "read", "actions"))
+				sys.ioctl(c, "write", "last words")
+				out("gone")
+				""".formatted(server.getLocalPort()));
+			says("gone");
+			settle(() -> !heard.isEmpty());
+			assertThat(heard).containsExactly("last words");
+		}
+	}
+
+	/** The card's file is its log: a line a connection, as it connected or didn't. */
+	@Test
+	void theCardsLogHasALineAConnection() throws Exception {
+		var heard = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+		try (java.net.ServerSocket server = echo(heard)) {
+			boot();
+			run("""
+				local good = assert(sys.ioctl(card, "connect", "127.0.0.1", %1$d))
+				assert(sys.ioctl(good, "read", "actions"))
+				local line = sys.read(card)
+				local bad = assert(sys.ioctl(card, "connect", "127.0.0.2", %1$d))
+				assert(sys.ioctl(bad, "read", "actions"))
+				local _, why, errno, failure = sys.ioctl(card, "connect", "127.0.0.1", 25)
+				out((line:gsub("%%d+ms", "Nms"):gsub("\\n", "")), (sys.read(card):gsub("%%d+ms", "Nms"):gsub("\\n", "")), why, errno, failure.reason)
+				""".formatted(server.getLocalPort()));
+			String port = ":" + server.getLocalPort();
+			says("CONNECT 127.0.0.1" + port + " ok Nms CONNECT 127.0.0.2" + port + " - Nms denied loopback 127.0.0.2 denied EINVAL port");
+		}
+	}
+
 	/** A request that fails says why at each read of it, its log entry the same; what came of its body comes first. */
 	@Test
 	void aRequestsFailureIsItsReadsAnswer() {

@@ -646,7 +646,7 @@ written to as well when its driver takes lines).
 
 ### The internet card
 
-HTTP and HTTPS to the real internet (OC's internet card; the user's recipe: a cobweb and an eye of
+HTTP, HTTPS and raw TCP connections to the real internet (OC's internet card; the user's recipe: a cobweb and an eye of
 ender). The card speaks HTTP itself (`HttpExchange`, its own small client), since TLS is beyond a
 program's Lua. A program uses the card as any device (the user's call: no `sys.http`): its methods
 start a request, whose answer is a **handle**, an id like any (the user's, 2026-12-30), with two
@@ -672,6 +672,21 @@ cookies or server details are sent. Admins can turn it off, allow or deny hosts 
 server): `internet.*` settings, each request taking them as it starts (`InternetLimits`). 0 is no limit for
 a timeout or a count (the user's, 2026-12-31, as curl's `--max-time 0`), never for a size (the server's
 memory); a card's default is 2 requests, and a computer that wants more takes more cards.
+- **A raw connection** (`connect(host, port[, tls])`, the user's, 2026-12-31) is a handle too
+  (`InternetConnection`, over `TcpConnection`), and **nothing of a device waits** (the user's: blocking is
+  an OS's): `connect` and `close` answer at once, and their ends are in its `actions`, a non-blocking
+  socket's way; its `data` is the bytes (nil none yet, `""` the other end closed, as a `body`);
+  `write` takes what fits, its `events` saying when there's room, as the sound card's. `close` sends
+  what's unsent first, given up after `internet.write_timeout` with none of it taken. Whether mcos
+  offers a blocking `connect` is open (ISSUES.md); its descriptor takes its ioctls alone, as a
+  request's, as all fds behave alike (the user's).
+- **Connecting counts as a request, connected doesn't** (the user's): a connection's cost is its buffers,
+  both ways, in its computer's RAM. An autosave leaves it open; its computer unloading, stopping or
+  losing power resets it, what's unsent lost; after a load it's dead, `network connection_lost`.
+- **Requests and connections share what they have in common:** `Dialer` connects for both, under one
+  policy, one `internet.connect_timeout` and the same counts. `internet.tcp` turns connections off;
+  `internet.lan` (off) opens the private ranges, never the server itself; `internet.ipv6` (off) uses
+  IPv6; `internet.deny_ports` (25, mail's) refuses ports on any host.
 
 ### Network cards
 

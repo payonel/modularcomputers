@@ -42,7 +42,7 @@ class FieldDictionaryTest {
 	 */
 	private static final Map<String, String> CARRIERS = Map.of(
 		"RoboticPiston.java method", "the running command's name: the method the board recorded as it started (push, extend, retract)",
-		"InternetCard.java entry.remove(\"event\")", "the end DeviceQueues built from REQUEST, moved to the entry's front");
+		"InternetCard.java end.remove(\"event\")", "the end DeviceQueues built from REQUEST or CONNECT, moved to the entry's front");
 
 	private static Path root() {
 		Path dir = Path.of("").toAbsolutePath();
