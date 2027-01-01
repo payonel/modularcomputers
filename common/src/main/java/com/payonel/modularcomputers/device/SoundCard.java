@@ -246,6 +246,11 @@ public final class SoundCard extends Card {
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	public InterruptLine interruptLine() {
 		return line;
 	}

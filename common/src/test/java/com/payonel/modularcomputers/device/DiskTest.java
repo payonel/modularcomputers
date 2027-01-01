@@ -71,6 +71,44 @@ class DiskTest {
 		disk.retire();
 	}
 
+	/** The disk on board {@code id}'s bus (off: taking it is enough). */
+	private Machine cabled(java.util.UUID id) {
+		Machine board = new Machine(new Motherboard(Hardware.computer(), new Bus()));
+		board.board().idFrom(() -> id);
+		board.board().setCpu(new Cpu(CpuTier.TIER_3));
+		new com.payonel.modularcomputers.machine.TestBus(board).cable("id:disk", disk);
+		return board;
+	}
+
+	/**
+	 * A file a saved program has open goes on as its computer's back; but not once another computer had
+	 * the disk (the user's: it started over), or its writes would go over what that one wrote.
+	 */
+	@Test
+	void aSavedProgramsOpenFileIsClosedOnceAnotherComputerHadItsDisk() throws Exception {
+		java.util.UUID first = java.util.UUID.randomUUID();
+		disk = new Disk(DiskTier.TIER_1, storage());
+		Machine owner = cabled(first);
+		var args = new com.payonel.modularcomputers.runtime.Arguments(List.of("/log", "w"));
+		for (boolean switched : new boolean[] {false, true}) {
+			Disk.FileHandle file = (Disk.FileHandle) disk.open(args).first();
+			file.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("the first's")));
+			byte[] saved = file.persisted();
+			disk.suspend();
+			owner.unload();
+			if (switched) {
+				Files.writeString(storage().resolve("log"), "the second's");
+				cabled(java.util.UUID.randomUUID()).unload();
+			}
+			owner = cabled(first);
+			Result closed = Disk.FileHandle.restore(saved).close(new com.payonel.modularcomputers.runtime.Arguments(List.of()));
+			assertThat(closed.failed()).isEqualTo(switched);
+			assertThat(Files.readString(storage().resolve("log"))).isEqualTo(switched ? "the second's" : "the first's");
+		}
+		owner.unload();
+		disk.retire();
+	}
+
 	/** What a call acts on in the wrong state is one shape, bad_state {of, value, expected}: the call is fine, what's there isn't. */
 	@Test
 	void whatsThereInTheWrongStateIsABadState() {

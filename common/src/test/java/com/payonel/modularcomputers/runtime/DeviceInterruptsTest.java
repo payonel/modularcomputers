@@ -199,6 +199,76 @@ class DeviceInterruptsTest {
 		assertThat(screen.buffer().row(3).strip()).isEqualTo("nil");
 	}
 
+	static Stream<Arguments> holders() {
+		return devices().stream().filter(entry -> !entry.getValue().get().queues().isEmpty())
+			.map(entry -> Arguments.of(name(entry.getValue().get()), entry.getValue()));
+	}
+
+	/** A bus a device is cabled to: board {@code id}'s, off (taking a device is enough). */
+	private static Machine board(java.util.UUID id, Device device) {
+		Machine board = new Machine(new Motherboard(Hardware.computer(), new Bus()));
+		board.board().idFrom(() -> id);
+		board.board().setCpu(new Cpu(CpuTier.TIER_3));
+		new TestBus(board).cable("id:dev", device);
+		return board;
+	}
+
+	private static long used(Device device) {
+		return device.queues().stream().mapToLong(com.payonel.modularcomputers.bus.DeviceQueue::used).sum();
+	}
+
+	/**
+	 * What a device holds as its computer unloads waits for that computer, saved or not; another
+	 * computer may take the device meanwhile, and then it starts over (the user's): neither ever
+	 * reads what was the other's.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("holders")
+	void aDeviceKeepsWhatItHoldsForItsOwnComputerAndStartsOverOnAnothers(String type, java.util.function.Supplier<Device> make) {
+		java.util.UUID first = java.util.UUID.randomUUID();
+		java.util.UUID second = java.util.UUID.randomUUID();
+		Device device = make.get();
+		if (device instanceof com.payonel.modularcomputers.device.Card card) {
+			java.util.UUID id = java.util.UUID.randomUUID();
+			card.idFrom(() -> id); // (its item's)
+		}
+		assertThat(device.lastBus()).as("it remembers its last bus").isNotNull();
+		Machine unloaded = board(first, device);
+		if (device.power() != null) {
+			device.power().supply(unloaded);
+		}
+		device.accepting(true); // (its program runs)
+		STIMULI.get(device.getClass()).accept(device);
+		long held = used(device);
+		assertThat(held).as("it has something for its program").isPositive();
+		device.suspend();
+		if (device.power() != null) {
+			device.power().release(unloaded);
+		}
+		unloaded.unload();
+		Map<String, Object> saved = device.saved();
+
+		Machine back = board(first, device);
+		assertThat(used(device)).as("its own computer back: all there").isEqualTo(held);
+		back.unload();
+		Machine another = board(second, device);
+		assertThat(another.board().bus().devices()).as("never kept from another").contains(device);
+		assertThat(used(device)).as("another's: it starts over").isZero();
+		assertThat(device.kept()).isFalse();
+		another.unload();
+
+		Device loaded = make.get();
+		loaded.restore(saved);
+		back = board(first, loaded);
+		assertThat(used(loaded)).as("loaded with its world, its own computer's still").isEqualTo(held);
+		back.unload();
+		loaded = make.get();
+		loaded.restore(saved);
+		another = board(second, loaded);
+		assertThat(used(loaded)).as("loaded, and another's first").isZero();
+		another.unload();
+	}
+
 	/** The tasks the machine asked the server thread for. */
 	private void serve() {
 		Runnable task;

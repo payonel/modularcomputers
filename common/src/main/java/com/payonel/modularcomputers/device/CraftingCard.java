@@ -458,6 +458,11 @@ public final class CraftingCard extends Card implements Buffered {
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	public void powerOff() {
 		dropData();
 	}

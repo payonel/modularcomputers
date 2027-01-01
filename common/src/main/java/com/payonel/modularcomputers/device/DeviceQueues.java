@@ -36,6 +36,8 @@ public final class DeviceQueues {
 	 * the world), but not what the world does, as nothing runs to be told.
 	 */
 	private boolean kept;
+	/** Whose bus its device was on last: what it holds is that board's program's. */
+	private final com.payonel.modularcomputers.bus.LastBus lastBus;
 
 	/** The queues of a device of {@code type}. */
 	public DeviceQueues(com.payonel.modularcomputers.bus.DeviceType type, InterruptLine line, Runnable changed, java.util.function.BooleanSupplier accepting) {
@@ -43,6 +45,12 @@ public final class DeviceQueues {
 		this.line = line;
 		this.changed = changed;
 		this.accepting = accepting;
+		this.lastBus = new com.payonel.modularcomputers.bus.LastBus(changed);
+	}
+
+	/** Its device's {@link com.payonel.modularcomputers.bus.Device#lastBus}, saved with the queues. */
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return lastBus;
 	}
 
 	/** Its results' queue: what a program asked for is never thrown away. */
@@ -696,6 +704,7 @@ public final class DeviceQueues {
 		saved.put("seq", last);
 		saved.put("action", action);
 		saved.put("kept", accepting.getAsBoolean() || this.kept);
+		lastBus.save(saved);
 	}
 
 	/** Takes back what {@link #save} kept. */
@@ -719,5 +728,6 @@ public final class DeviceQueues {
 		seq = saved.get("seq") instanceof Long n ? n : 0;
 		action = saved.get("action") instanceof Long n ? n : 0;
 		this.kept = Boolean.TRUE.equals(saved.get("kept"));
+		lastBus.restore(saved);
 	}
 }

@@ -135,7 +135,8 @@ does. So does every device of a computer that stops: the next program starts wit
 
 A computer whose chunk unloads hasn't stopped, only [frozen](/concepts/persistence/), and its queues are
 kept for it. If a cabled device is in a chunk still loaded, what the program asked of it goes on, and the
-result waits in its queue until the computer is back. What the world does meanwhile isn't kept: keys,
+result waits in its queue until the computer is back, unless another computer takes the device meanwhile:
+then it [starts over](/concepts/bus/#one-bus-at-a-time), its queues empty. What the world does meanwhile isn't kept: keys,
 frames and sightings are taken only while a program runs.
 
 ## In mcos

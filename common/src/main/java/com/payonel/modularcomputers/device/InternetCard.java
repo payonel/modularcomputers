@@ -499,6 +499,11 @@ public final class InternetCard extends Card {
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	protected void dropData() {
 		closeAll();
 	}

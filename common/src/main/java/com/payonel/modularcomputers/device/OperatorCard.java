@@ -119,4 +119,9 @@ public final class OperatorCard extends Card {
 	public boolean kept() {
 		return queues.kept();
 	}
+
+	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
 }

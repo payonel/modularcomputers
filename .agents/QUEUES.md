@@ -179,7 +179,8 @@ board.invoke(page, "close")
 - _(mine)_ **A computer unloaded isn't gone:** its program is saved, so a device still loaded beside it (a
   piston over a chunk's edge) keeps its queues for it, and what the program asked of it goes on, its
   result and notices going in (`Device.suspend`, `kept`). Keys, frames and sightings meanwhile don't: a
-  device takes the world's data only while a program runs.
+  device takes the world's data only while a program runs. It's kept for that computer alone (the
+  user's, 2026-12-31): a device taken by another board's bus than its last starts over (`LastBus`).
 - _(mine)_ **What a program makes up is bounded**, as the server holds it: an id and a queue's name are at
   most 256 bytes; a result's `call.args` keep the first 1 KiB, a log's URL or command the first 2 KiB;
   a call's arguments past the computer's RAM are refused, `limit {of = "arguments", max = <its bytes>}`.

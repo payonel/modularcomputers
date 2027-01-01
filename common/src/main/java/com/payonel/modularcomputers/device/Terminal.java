@@ -497,6 +497,14 @@ public final class Terminal implements Device {
 		return !accepting && !input.isEmpty();
 	}
 
+	/** Whose bus it was on last: keys typed wait for that board's program. */
+	private final com.payonel.modularcomputers.bus.LastBus lastBus = new com.payonel.modularcomputers.bus.LastBus(() -> this.changed.run());
+
+	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return lastBus;
+	}
+
 	/** Puts a key (or a report's answer) in the queue, if it takes keys and there's room (none: its bell rings): whether it went in. */
 	private boolean queue(String key) {
 		if (!accepting) {
@@ -652,11 +660,17 @@ public final class Terminal implements Device {
 	/** Keys (and answers to reports) waiting to be read outlast a save. */
 	@Override
 	public java.util.Map<String, Object> saved() {
-		return input.isEmpty() ? java.util.Map.of() : java.util.Map.of("input", java.util.List.copyOf(input));
+		java.util.Map<String, Object> saved = new java.util.LinkedHashMap<>();
+		if (!input.isEmpty()) {
+			saved.put("input", java.util.List.copyOf(input));
+		}
+		lastBus.save(saved);
+		return saved;
 	}
 
 	@Override
 	public void restore(java.util.Map<String, Object> saved) {
+		lastBus.restore(saved);
 		input.clear();
 		if (saved.get("input") instanceof java.util.List<?> keys) {
 			keys.forEach(key -> input.addLast(String.valueOf(key)));

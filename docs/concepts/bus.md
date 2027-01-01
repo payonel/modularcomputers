@@ -60,6 +60,13 @@ sees it as absent until the first lets go (the device is unplugged, or that comp
 loses its CPU). Then the others lay out their buses again and the first to do so takes it. Holds
 are worked out afresh as computers load and are never saved.
 
+A device remembers which computer's bus it was on last. A computer that unloads is only
+[frozen](/concepts/persistence/), so its devices keep what they hold for it, and it goes on with them where
+it left off. Nothing keeps another computer on the cable from taking such a device meanwhile, but the
+device then **starts over**, as one unplugged and plugged in elsewhere does: what it held, and what it was
+doing, is gone. Neither computer ever reads what was the other's. The first, back with its device after
+that, hears it leave the bus and join it again.
+
 Two computers on one cable are therefore not sharing a disk; they are two hosts on the same cable.
 What they can share is the network: see [Network card](/devices/network-card/) and
 [Networking in mcos](/mcos/networking/).

@@ -132,6 +132,11 @@ public final class ChargingPad implements Device {
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	public void powerOff() {
 		accepting(false);
 	}

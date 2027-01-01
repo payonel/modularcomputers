@@ -104,6 +104,15 @@ public interface Device {
 	}
 
 	/**
+	 * Which bus it was on last ({@link LastBus}): taken by another board's, it starts over, as its
+	 * {@link #kept} data was the other's. Null for a device that holds nothing for a program: every
+	 * one with {@link #queues} has it.
+	 */
+	default LastBus lastBus() {
+		return null;
+	}
+
+	/**
 	 * Who to tell, at once, when what it saves ({@link #saved}) or shows changes: the block it's in,
 	 * which marks its chunk changed. Minecraft writes only chunks marked changed, at a save or an
 	 * unload, so an unmarked change would leave the old copy on disk. Server thread.

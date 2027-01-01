@@ -33,8 +33,8 @@ public final class Bus {
 		() -> this.changed.run(), () -> this.accepting)
 		.withEvents("devices that came onto the bus and left it: {seq, event = \"joined\" or \"left\", id (its slot when it has none), type}");
 
-	/** A device as its program knows it. */
-	private record Known(String id, String type) {
+	/** A device as its program knows it; {@code again}: it has started over since ({@link #startedOver}). */
+	private record Known(String id, String type, boolean again) {
 	}
 
 	/** An empty bus: its motherboard puts the devices on it ({@code Motherboard.layout}), as a case's parts and cables give them. */
@@ -112,8 +112,21 @@ public final class Bus {
 	private Map<String, Known> now() {
 		Map<String, Known> now = new LinkedHashMap<>();
 		devices.forEach((address, device) -> now.put(address,
-			new Known(java.util.Objects.requireNonNullElse(id(address), address), device.type().name().toLowerCase(java.util.Locale.ROOT))));
+			new Known(java.util.Objects.requireNonNullElse(id(address), address), device.type().name().toLowerCase(java.util.Locale.ROOT), false)));
 		return now;
+	}
+
+	/**
+	 * The device coming to {@code address} was on another board's bus since this one last had it: its
+	 * program hears it leave and join, though it was there before and is now, as nothing of it is as
+	 * it was (its counter began again).
+	 */
+	public void startedOver(String address) {
+		Known was = known.get(address);
+		if (was != null) {
+			known.put(address, new Known(was.id(), was.type(), true));
+			changed.run();
+		}
 	}
 
 	/** Tells its program what came and went since it was last told: those that left first (a part swapped in its slot). */
@@ -146,7 +159,7 @@ public final class Bus {
 		Map<String, Object> saved = new LinkedHashMap<>();
 		queues.save(saved);
 		Map<String, Object> devices = new LinkedHashMap<>();
-		known.forEach((address, device) -> devices.put(address, List.of(device.id(), device.type())));
+		known.forEach((address, device) -> devices.put(address, List.of(device.id(), device.type(), device.again())));
 		saved.put("known", devices);
 		return saved;
 	}
@@ -156,8 +169,8 @@ public final class Bus {
 		Map<String, Known> were = new LinkedHashMap<>();
 		if (saved.get("known") instanceof Map<?, ?> devices) {
 			devices.forEach((address, device) -> {
-				if (device instanceof List<?> said && said.size() == 2) {
-					were.put(String.valueOf(address), new Known(String.valueOf(said.get(0)), String.valueOf(said.get(1))));
+				if (device instanceof List<?> said && said.size() == 3) {
+					were.put(String.valueOf(address), new Known(String.valueOf(said.get(0)), String.valueOf(said.get(1)), Boolean.TRUE.equals(said.get(2))));
 				}
 			});
 		}

@@ -269,6 +269,7 @@ public final class BoardAssembly {
 		this.machine = new Machine(new Motherboard(Hardware.computer(), bus), this::hasPower);
 		display = newDisplay(screen);
 		machine.board().setChassis(new BoardChassis());
+		machine.board().idFrom(this::boardId);
 		machine.describedBy(host::describe);
 		bus.onChange(host::markChanged); // (its news, saved with the computer)
 		machine.wakeWith(this::pressPower); // a network card's wake presses its power button: it clicks and lights

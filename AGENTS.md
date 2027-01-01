@@ -252,7 +252,12 @@ blank, and its files leave the world save when the player takes it.
   was which).
 - **A device is on one bus at a time** (`BusHolds`): whichever board has it first holds it; holds
   are worked out afresh as boards load, never saved (long cables and unloaded chunks would desync
-  them).
+  them). **A device remembers whose bus it was on last** (`LastBus`, its board's id, saved with the
+  device; the user's, 2026-12-31): its own computer, unloaded and back, finds all it held, as if
+  suspended; taken by another board's bus (on or off), it's a hard reset (powered off, its queues and
+  counter cleared, what it was doing forgotten, a disk's open files closed), and no board is ever kept
+  from taking it (a hold for a computer that may never load would leave it stale for good). The first
+  computer, back after that, hears it `left` and `joined` (`Bus.startedOver`).
 - **The board's real-time clock is the world's:** game time (`Chassis.time`), the one disks stamp
   files with. mcos's dates are the world's calendar (days from 1, the game's hours, the epoch the
   first sunrise at 06:00), not the Gregorian one: the world has no months.
@@ -1092,7 +1097,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   with its meaning: `FieldDictionaryTest` scans the devices' sources and fails until it's there.
 - **A new cabled block's entity** holds `CablePorts`, and `Cabling` learns its ports and kind.
 - **A new device with something to give** says its queues (`Device.queues`: a `DeviceQueues`, each lossless
-  or lossy, with its doc), a row in the queues' table (`docs/concepts/queues.md`), a stimulus in `DeviceInterruptsTest`; **a device whose
+  or lossy, with its doc) and their `lastBus`, a row in the queues' table (`docs/concepts/queues.md`), a stimulus in `DeviceInterruptsTest`; **a device whose
   `get`/`set` take tables** gets a driver (`lib/modules/drivers/<type>.lua`).
 - **A new block that holds devices** gets: `Cabling` (its ports, and its kind for the walk), a branch
   in the case's `scanCables` (its devices on the bus; those behind its own device name it as their
@@ -1486,6 +1491,12 @@ Lessons from mistakes, each with its test:
 - **A device that a program waits on saves what ends the wait:** the sound card saved nothing, so a program
   waiting for room as the world was saved waited for ever after a load. (`aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad`)
   And what a card saves isn't the players': a hub sent them all its cards held. (`whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers`)
+- **What's kept is kept for somebody:** a device held its queues for its unloaded computer's program, but not
+  whose, so another computer on its cable read the first one's results. Anything kept past its owner says
+  who that is, and who finds it compares. (`aDeviceKeepsWhatItHoldsForItsOwnComputerAndStartsOverOnAnothers`,
+  `aPistonTakenByAnotherComputerStartsOver`)
+- **A reset forgets what's under way, not only what's waiting:** a piston reset mid-push cleared its queue, and
+  the push's end then went into the next program's. (`aMoveUnderWayAsItsProgramEndsIsNoResultOfTheNexts`)
 - **"The battery" is every bay:** a pad charged the first bay's only, once a golem had two. A slot constant is
   a range's start: loop over its bays. (`aGolemsBatteriesChargeInSeriesFromTheFirstBay`)
 - An empty dedicated server stops ticking after a minute unless `pause-when-empty-seconds=-1`

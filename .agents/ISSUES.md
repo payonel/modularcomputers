@@ -14,10 +14,6 @@ None known.
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the photomask (its work), the screen (what it shows; its
   keys come as data), a case's battery (its charge). Each needs events of its own.
-- **A device kept for an unloaded computer, taken by another.** Its queues wait for the saved program
-  (`Device.kept`), but it doesn't know whose: another computer on the same cable that takes it
-  meanwhile reads the first one's results. Recommended: keep the board's id with them, and empty them
-  for any other board.
 
 ## Decisions for the user
 

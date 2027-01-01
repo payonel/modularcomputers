@@ -721,6 +721,48 @@ class LuaQueuesTest {
 		again.pressPower();
 	}
 
+	/**
+	 * Another computer had its device while it was unloaded (the user's): back, its program hears the
+	 * device leave and join, as it began again, and finds nothing of what it held, its own or the other's.
+	 */
+	@Test
+	void aComputerBackAfterAnotherHadItsDeviceHearsItBeginAgain() {
+		boot("""
+			while select(2, board.read("bus", "events")) do end -- (the boot's)
+			board.waitForInterrupt(nil, "bus")
+			while true do
+			  local _, e = board.read("bus", "events")
+			  if not e then break end
+			  say(e.event, e.type)
+			end
+			say(select(2, board.read(dev, "actions")), select(2, board.read(dev, "events")))
+			park()
+			""");
+		untilWaitingOn("bus");
+		dev.resultsUnread(2);
+		byte[] saved = machine.persistProgram().orElseThrow();
+		Map<String, Object> news = machine.board().bus().saved();
+		machine.unload();
+
+		Machine other = new Machine(new Motherboard(Hardware.computer(), new Bus()));
+		other.board().idFrom(() -> new java.util.UUID(1, 1));
+		other.board().setCpu(new Cpu(CpuTier.TIER_3));
+		new TestBus(other).cable("id:dev", dev);
+		assertThat(Reads.waiting(dev)).as("the other's now: it starts over").isFalse();
+		dev.accepting(true); // (the other's program runs)
+		dev.resultsUnread(1);
+		dev.suspend();
+		other.unload();
+
+		Machine again = reloaded(new SlowDevice()); // (its screen; its device is found after, as a load's is)
+		again.board().bus().restore(news);
+		TestBus.of(again, Map.of("id:screen", new Terminal(Resolution.DEFAULT), "id:dev", dev));
+		again.resumeProgram(saved);
+		settle(again, () -> Parked.parked(again));
+		assertThat(said(again).stream().filter(line -> !line.contains("eeprom"))).as("(its EEPROM isn't in this bench's)").containsExactly("left fabricator", "joined fabricator", "nil nil");
+		again.pressPower();
+	}
+
 	/** A computer gone (broken, not unloaded) takes its program with it: its devices hold nothing for the next. */
 	@Test
 	void aComputerBrokenLeavesItsDevicesNothing() {

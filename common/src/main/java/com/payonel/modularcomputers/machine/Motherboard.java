@@ -248,6 +248,19 @@ public final class Motherboard {
 		this.chassis = chassis;
 	}
 
+	/** Its own id, read where it's kept (with its parts: {@code BoardAssembly.boardId}); a board on a bench is always the one board. */
+	private java.util.function.Supplier<UUID> id = () -> BENCH;
+	private static final UUID BENCH = new UUID(0, 0);
+
+	public void idFrom(java.util.function.Supplier<UUID> id) {
+		this.id = id;
+	}
+
+	/** Its own id, as a real board's serial number: what tells a device one bus from another ({@link com.payonel.modularcomputers.bus.LastBus}). */
+	public UUID id() {
+		return id.get();
+	}
+
 	public Optional<Cpu> cpu() {
 		return Optional.ofNullable(cpu);
 	}

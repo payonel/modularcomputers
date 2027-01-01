@@ -629,6 +629,14 @@ public final class Machine {
 			was.put(address, device);
 			ids.put(address, board.bus().id(address));
 		});
+		addressed.forEach((address, device) -> {
+			if (!before.contains(device) && device.lastBus() != null && device.lastBus().isAnother(board.id())) {
+				// Another computer's till now (the user's): it starts over, as one unplugged and plugged in here.
+				device.powerOff();
+				device.accepting(false);
+				board.bus().startedOver(address);
+			}
+		});
 		board.bus().setDevices(addressed, aliases);
 		for (Device device : before) {
 			if (!devices.contains(device)) {

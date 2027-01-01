@@ -185,6 +185,11 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new java.util.LinkedHashMap<>();
 		queues.save(saved);

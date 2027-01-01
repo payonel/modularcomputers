@@ -212,7 +212,9 @@ public final class RoboticPiston implements Device, Buffered {
 	public void accepting(boolean accepting) {
 		this.accepting = accepting;
 		if (!accepting) {
-			queues.clear(); // (its program's gone: what it held for it goes; a move under way finishes in the world)
+			queues.clear(); // (its program's gone: what it held for it goes)
+			moving = null; // (the arm finishes its move in the world, but its end is no later program's result)
+			left = 0;
 		}
 	}
 
@@ -231,6 +233,11 @@ public final class RoboticPiston implements Device, Buffered {
 	@Override
 	public boolean kept() {
 		return queues.kept();
+	}
+
+	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
 	}
 
 	/** Its events waiting and the move under way (a save isn't a power cut: it ends after the load, its program hearing). */

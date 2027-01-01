@@ -1082,6 +1082,11 @@ public final class RoboticsDevice implements Device, Buffered {
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	public void powerOff() {
 		accepting(false);
 	}

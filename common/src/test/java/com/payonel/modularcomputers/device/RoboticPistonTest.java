@@ -37,6 +37,21 @@ class RoboticPistonTest {
 		assertThat(Reads.action(piston)).isEqualTo(Map.of("event", "retract", "ok", true));
 	}
 
+	/** A program gone as its push is under way: the arm finishes in the world, but its end is no result of the next program's. */
+	@Test
+	void aMoveUnderWayAsItsProgramEndsIsNoResultOfTheNexts() {
+		piston.accepting(true);
+		piston.moveWith((side, motion) -> RoboticPiston.Moved.DONE);
+		piston.push(new Arguments(List.of("up")));
+		piston.accepting(false);
+		piston.accepting(true); // (another program)
+		assertThat(piston.busy()).isFalse();
+		for (int tick = 0; tick <= RoboticPiston.PUSH_TICKS; tick++) {
+			piston.tick();
+		}
+		assertThat(Reads.waiting(piston)).isFalse();
+	}
+
 	@Test
 	void aMoveAndAFailedPushCost() {
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.DONE);

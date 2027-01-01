@@ -324,6 +324,11 @@ public final class RedstoneCard extends Card implements Buffered {
 	}
 
 	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
+	@Override
 	public java.util.List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
 		return queues.list();
 	}

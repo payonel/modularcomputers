@@ -273,6 +273,72 @@ public class CaseGameTest {
 			.thenSucceed();
 	}
 
+	/** Two computers a cable apart, the piston on the cable between them: where each is. */
+	private static final BlockPos SECOND = POS.east(2);
+
+	/** A tier 3 computer at {@code pos} running {@link #WATCHES_ITS_PISTON}. */
+	private static CaseBlockEntity watcher(GameTestHelper helper, BlockPos pos) {
+		helper.setBlock(pos, ModBlocks.TIER3_CASE.defaultBlockState().setValue(CaseBlock.FACING, Direction.SOUTH));
+		CaseBlockEntity computer = install(helper.getBlockEntity(pos, CaseBlockEntity.class), true, false);
+		ItemStack eeprom = new ItemStack(ModItems.EEPROM);
+		eeprom.set(ModComponents.EEPROM_IMAGE, WATCHES_ITS_PISTON);
+		computer.parts().setItem(CaseMenu.EEPROM_SLOT, eeprom);
+		return computer;
+	}
+
+	private static void shows(GameTestHelper helper, BlockPos pos, String words) {
+		helper.assertValueEqual(helper.getBlockEntity(pos, CaseBlockEntity.class).terminal().buffer().row(0).strip(), words, "what its program saw");
+	}
+
+	/**
+	 * Two computers on one piston's cable (the user's): the first unloads with its push's result
+	 * unread; the second takes the piston at once, never kept from it, and sees nothing of the
+	 * first's; the first, back once the second's gone, hears its piston begin again, and nothing of
+	 * either's results.
+	 */
+	@GameTest(maxTicks = 800)
+	public void aPistonTakenByAnotherComputerStartsOver(GameTestHelper helper) {
+		BlockPos cable = POS.east();
+		BlockPos above = cable.above();
+		helper.setBlock(above, ModBlocks.ROBOTIC_PISTON.defaultBlockState()
+			.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.FACING, Direction.DOWN)); // (its cable port against the cable)
+		CaseBlockEntity first = watcher(helper, POS);
+		BlockPos at = helper.absolutePos(cable);
+		helper.getLevel().setBlock(at, com.payonel.modularcomputers.block.CableBlock.withConnections(helper.getLevel(), at, ModBlocks.CABLE.defaultBlockState()), Block.UPDATE_ALL);
+		var piston = helper.getBlockEntity(above, com.payonel.modularcomputers.block.RoboticPistonBlockEntity.class).device();
+		Runnable push = () -> helper.assertTrue(!piston.push(new com.payonel.modularcomputers.runtime.Arguments(List.of("up"))).failed(), "a push starts");
+		first.pressPower();
+		net.minecraft.nbt.CompoundTag[] saved = new net.minecraft.nbt.CompoundTag[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> shows(helper, POS, "ready"))
+			.thenExecute(() -> {
+				push.run();
+				saved[0] = first.saveWithFullMetadata(helper.getLevel().registryAccess());
+				helper.getLevel().removeBlockEntity(helper.absolutePos(POS)); // (its chunk unloaded; the piston's stays)
+			})
+			.thenIdle(40)
+			.thenExecute(() -> {
+				helper.assertTrue(piston.queues().getFirst().used() == 1, "the first's push has ended, unread");
+				watcher(helper, SECOND).pressPower();
+			})
+			.thenWaitUntil(() -> shows(helper, SECOND, "ready"))
+			.thenIdle(20)
+			.thenExecute(() -> {
+				shows(helper, SECOND, "ready"); // (nothing of the first's)
+				push.run();
+			})
+			.thenWaitUntil(() -> shows(helper, SECOND, "ready push"))
+			.thenExecute(() -> {
+				push.run();
+				helper.getLevel().removeBlockEntity(helper.absolutePos(SECOND)); // (unloaded too, its push under way)
+				helper.getLevel().setBlockEntity(BlockEntity.loadStatic(helper.absolutePos(POS), helper.getBlockState(POS), saved[0], helper.getLevel().registryAccess()));
+			})
+			.thenWaitUntil(() -> shows(helper, POS, "ready left joined"))
+			.thenIdle(20)
+			.thenExecute(() -> shows(helper, POS, "ready left joined")) // (nothing of the second's)
+			.thenSucceed();
+	}
+
 	/** A piston whose arm is broken breaks (as the game's own), so its computer hears it leave the bus. */
 	@GameTest(maxTicks = 400)
 	public void aPistonWhoseArmIsBrokenLeavesItsComputersBus(GameTestHelper helper) {

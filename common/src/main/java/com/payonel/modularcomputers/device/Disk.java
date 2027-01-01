@@ -211,6 +211,11 @@ public final class Disk implements Device {
 		return queues.kept();
 	}
 
+	@Override
+	public com.payonel.modularcomputers.bus.LastBus lastBus() {
+		return queues.lastBus();
+	}
+
 	/** A path on it as its reports name it: from its root, with "/" (whatever the caller wrote: "a//b", "./a"), as the program's bytes (UTF-8). */
 	private String named(Path at) {
 		return com.payonel.modularcomputers.runtime.ProgramText.bytes("/" + storage.relativize(at).toString().replace('\\', '/'));
@@ -810,7 +815,7 @@ public final class Disk implements Device {
 					report("create", named(file));
 				}
 				String relative = com.payonel.modularcomputers.runtime.ProgramText.bytes(storage.relativize(file).toString().replace('\\', '/')); // (the program's bytes, as its path came)
-				FileHandle handle = new FileHandle(id(), relative, mode, Files.size(file));
+				FileHandle handle = new FileHandle(id(), queues.lastBus().switches(), relative, mode, Files.size(file));
 				handles.add(handle);
 				return Result.ok(handle);
 			} catch (IOException e) {
@@ -1095,6 +1100,8 @@ public final class Disk implements Device {
 		/** Styx's name for the kind. */
 		public static final String KIND = "modularcomputers.file";
 		private final String diskId;
+		/** How often its disk had gone to another computer's bus as it was opened ({@link com.payonel.modularcomputers.bus.LastBus#switches}): gone to one since, it's closed. */
+		private final long switches;
 		private final String path;
 		private final String mode;
 		/** The file's size when it was opened (the base the writes go over); a reader's grows as the file does. */
@@ -1111,8 +1118,9 @@ public final class Disk implements Device {
 		private com.payonel.modularcomputers.runtime.MemoryAccount account = com.payonel.modularcomputers.runtime.MemoryAccount.UNLIMITED;
 		private long charged;
 
-		FileHandle(String diskId, String path, String mode, long base) {
+		FileHandle(String diskId, long switches, String path, String mode, long base) {
 			this.diskId = diskId;
+			this.switches = switches;
 			this.path = path;
 			this.mode = mode;
 			this.base = base;
@@ -1137,9 +1145,9 @@ public final class Disk implements Device {
 			return disk;
 		}
 
-		/** After a restore: the handle joins its disk again. */
+		/** After a restore: the handle joins its disk again, unless another computer had it meanwhile (its buffered writes would go over what that one wrote). */
 		private boolean adopt(Disk disk) {
-			if (!open || disk.handles.size() >= MAX_HANDLES) {
+			if (!open || switches != disk.queues.lastBus().switches() || disk.handles.size() >= MAX_HANDLES) {
 				return false;
 			}
 			disk.handles.add(this);
@@ -1434,6 +1442,7 @@ public final class Disk implements Device {
 			try (var bytes = new java.io.ByteArrayOutputStream(); var out = new java.io.DataOutputStream(bytes)) {
 				out.writeInt(1);
 				out.writeUTF(diskId);
+				out.writeLong(switches);
 				out.writeUTF(path);
 				out.writeUTF(mode);
 				out.writeLong(base);
@@ -1458,9 +1467,10 @@ public final class Disk implements Device {
 			try (var in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(saved))) {
 				in.readInt();
 				String diskId = in.readUTF();
+				long switches = in.readLong();
 				String path = in.readUTF();
 				String mode = in.readUTF();
-				FileHandle handle = new FileHandle(diskId, path, mode, in.readLong());
+				FileHandle handle = new FileHandle(diskId, switches, path, mode, in.readLong());
 				handle.length = in.readLong();
 				handle.position = in.readLong();
 				handle.open = in.readBoolean();
