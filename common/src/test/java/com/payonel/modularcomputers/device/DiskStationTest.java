@@ -32,13 +32,9 @@ class DiskStationTest {
 		}
 
 		@Override
-		public boolean affords(int cost) {
+		public boolean pay(int cost) {
+			paid += powered ? cost : 0;
 			return powered;
-		}
-
-		@Override
-		public void pay(int cost) {
-			paid += cost;
 		}
 
 		@Override
@@ -103,9 +99,9 @@ class DiskStationTest {
 		disk.retire();
 	}
 
-	/** An action's paid for once it's done: one refused, or failed part way, costs nothing (the user's), and says why before power. */
+	/** An action refused costs nothing, and says why before power; one begun is paid in full first, failed part way too (the user's). */
 	@Test
-	void onlyAnActionDoneIsPaidFor() {
+	void anActionRefusedIsFreeAndOneBegunIsPaidInFull() {
 		int cost = com.payonel.modularcomputers.config.ModConfig.costs().diskStationAction();
 		assertThat(cost).isPositive();
 		Disk target = disk("small");
@@ -120,11 +116,12 @@ class DiskStationTest {
 		target.readOnly(true);
 		assertThat(station.format(args()).error()).isEqualTo("denied");
 		target.readOnly(false);
-		bay.copyFails = true;
-		assertThat(station.update(args()).error()).as("failed part way").isEqualTo("fault");
-		assertThat(station.install(args()).error()).isEqualTo("fault");
-		bay.copyFails = false;
 		assertThat(bay.paid).as("none of them paid for").isZero();
+		bay.copyFails = true;
+		assertThat(station.update(args()).error()).isEqualTo("fault");
+		assertThat(bay.paid).as("failed part way: paid all the same").isEqualTo(cost);
+		bay.copyFails = false;
+		bay.paid = 0;
 		assertThat(station.wipe(args()).failed()).isFalse();
 		assertThat(bay.paid).as("done, paid once").isEqualTo(cost);
 		assertThat(station.update(args()).error()).as("a raw disk has no files").isEqualTo("denied");

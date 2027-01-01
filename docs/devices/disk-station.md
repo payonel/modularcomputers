@@ -90,7 +90,8 @@ each: a format or a clone is an event of the [disk](/devices/disk/#with-evtest).
 Every action fails with a fault, `condition = "missing"`, when it can't be done: `part = "destination"`
 (`message = "storage disk target required"`) when the target slot is empty, and `part = "power"` when
 neither the bus nor the battery can pay for it. A line written that isn't an action fails the write
-with `EINVAL`. An action is paid for once it's done: one refused, or one that fails part way, costs nothing.
+with `EINVAL`. An action refused costs nothing; any other is paid for in full before it starts, so one that
+fails part way stays paid.
 
 ### format() → nothing
 

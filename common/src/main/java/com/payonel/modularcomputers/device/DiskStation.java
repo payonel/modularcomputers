@@ -35,11 +35,8 @@ public final class DiskStation implements Device {
 		/** The disk in a slot ({@link #TARGET}, {@link #SOURCE}), or null. */
 		Disk disk(String which);
 
-		/** Whether it can pay for an action: the bus has power, or its battery enough. */
-		boolean affords(int cost);
-
-		/** Pays for an action it {@link #affords}, done: the bus's power when it has some, else its battery's. */
-		void pay(int cost);
+		/** Pays for an action: the bus's power when it has some, else its battery's; false: neither has enough. */
+		boolean pay(int cost);
 
 		/** Copies an image's files into a disk's folder (over what's there, when {@code replace}): what it wrote. */
 		List<Path> copyImage(String image, Path folder, boolean replace);
@@ -67,8 +64,8 @@ public final class DiskStation implements Device {
 	}
 
 	/**
-	 * Runs an action on the target disk: refused if {@code check} says it can't be done, or there's no power for
-	 * it, and paid for once it's done, so one refused, or failed part way, costs nothing (the user's).
+	 * Runs an action on the target disk: refused, free, if {@code check} says it can't be done; then paid for in
+	 * full before it starts (the user's), so one that fails part way stays paid.
 	 */
 	private Result onTarget(java.util.function.Function<Disk, Result> check, java.util.function.Function<Disk, Result> action) {
 		Disk target = bay.disk(TARGET);
@@ -79,15 +76,10 @@ public final class DiskStation implements Device {
 		if (can.failed()) {
 			return can;
 		}
-		int cost = com.payonel.modularcomputers.config.ModConfig.costs().diskStationAction();
-		if (!bay.affords(cost)) {
+		if (!bay.pay(com.payonel.modularcomputers.config.ModConfig.costs().diskStationAction())) {
 			return Buffered.missing(Buffered.MISSING_POWER);
 		}
-		Result done = action.apply(target);
-		if (!done.failed()) {
-			bay.pay(cost);
-		}
-		return done;
+		return action.apply(target);
 	}
 
 	@Method(doc = "format(): a standard filesystem on its disk (hfs), empty: everything on it is gone")

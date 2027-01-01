@@ -212,12 +212,8 @@ class StorageExamplesTest extends McosHarness {
 		}
 
 		@Override
-		public boolean affords(int cost) {
+		public boolean pay(int cost) {
 			return powered;
-		}
-
-		@Override
-		public void pay(int cost) {
 		}
 
 		@Override
