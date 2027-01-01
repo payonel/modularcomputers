@@ -92,10 +92,12 @@ on either format, mounted or not. A method that answers nothing gives `true`; on
 `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "not_found", ...}`: see
 [/dev](/mcos/dev/)); a disk that is gone gives `ENODEV`.
 
-<!-- lua-fragment -->
+From a program, the [devices library](/mcos/devices-library/) has the same methods:
+
 ```lua
-local disk = io.open("/dev/storage1")
-local free = sys.ioctl(sys.fileno(disk), "getCapacity") - sys.ioctl(sys.fileno(disk), "getUsed")
+local devices = require("devices")
+local disk = assert(devices.open("storage1"))
+local free = disk.getCapacity() - disk.getUsed()
 ```
 
 Paths given to `list`, `stat` and the others are the disk's own, from its root, whatever it is
@@ -107,7 +109,7 @@ mcos doesn't offer it to programs: its ioctl answers as
 for a method the disk doesn't have (`{why = "not_found", kind = "method", value = "open"}`), and
 `/sys` doesn't list it (under mcos, open files through the filesystem). A mounted disk's changes come to
 programs as [inotify](/mcos/sys-api/) notices, and to a file open on the disk as items of its `events`
-queue, `sys.ioctl(fd, "read", "events")`: named, always, as a `read` with a number is the raw disk's. Through an ioctl, `stat` of a path with nothing there gives
+queue, `disk.read("events")`: named, always, as a `read` with a number is the raw disk's. Through an ioctl, `stat` of a path with nothing there gives
 `nil`, and so does `read` at the end of a raw disk.
 
 ## With evtest
@@ -281,7 +283,7 @@ reports and gives them to programs as inotify notices, in the paths it is mounte
 ### Back up a directory onto another disk
 
 Copies `/home` onto the disk in SATA slot 1, keeping the last three copies, after asking the disk
-through its ioctls whether the copy fits.
+whether the copy fits.
 
 ```lua
 {% include disk-backup.lua %}
@@ -314,8 +316,8 @@ Logs every change made on a mounted disk, by anyone, as it happens.
 
 ### Survey every disk
 
-Asks each disk on the bus for its format, its use and what is at its root, through ioctls on its
-`/dev` file, whether mcos mounted it or not.
+Asks each disk on the bus for its format, its use and what is at its root, whether mcos mounted it
+or not.
 
 ```lua
 {% include disk-survey.lua %}

@@ -5,14 +5,14 @@
 --   lua network-wol.lua status            the message set, if any
 --   lua network-wol.lua ADDRESS MESSAGE   turn on the computer whose card is at ADDRESS
 --
--- The wake message is the card's own setting, set and read with its methods setWake and getWake,
--- which are ioctls on its file. A card with one listens while its computer is off, and a frame
+-- The wake message is the card's own setting, set and read with its methods setWake and getWake. A card with one listens while its computer is off, and a frame
 -- holding the message anywhere in its data presses the power button, so a UDP datagram carrying it
 -- does. The sender hears whether the card took it (EHOSTUNREACH: no card there, it isn't
 -- listening, or the frame doesn't hold its message).
 local sys = require("sys")
+local devices = require("devices")
 
-local CARD = "/dev/network0"
+local CARD = "network0"
 local PORT = 9 -- discard's port, where real wake-on-LAN packets go: no program answers there
 
 local command, message = arg[1], arg[2]
@@ -24,20 +24,19 @@ local function fail(...)
 end
 
 if command == "enable" or command == "disable" or command == "status" then
-  local card = assert(sys.open(CARD))
+  local card = assert(devices.open(CARD))
   if command == "status" then
-    print(sys.ioctl(card, "getWake") or "(none)")
+    print(card.getWake() or "(none)")
   else
     if command == "enable" and not message then
       fail("enable needs a message")
     end
-    local old, why = sys.ioctl(card, "setWake", command == "enable" and message or nil)
+    local old, why = card.setWake(command == "enable" and message or nil)
     if old == nil and why then
       fail(why) -- (a message over 256 bytes)
     end
     print("was: " .. tostring(old or "(none)"))
   end
-  sys.close(card)
 elseif command and message then
   local sock = assert(sys.socket())
   local sent, why = sys.sendto(sock, message, command, PORT)

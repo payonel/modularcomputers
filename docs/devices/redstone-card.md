@@ -71,23 +71,37 @@ echo "set north 15" > /dev/redstone0
 tail -f /dev/redstone0
 ```
 
-The file's ioctls are the card's methods, by name, in any open mode:
-`sys.ioctl(fd, "set", {north = {powered = 15}})`. A method that fails answers `nil`, its why,
-`EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "bad_argument", ...}`: see [/dev](/mcos/dev/)); a card that
+From a program, the [devices library](/mcos/devices-library/) has the card's methods, and its `read` waits for
+what comes in the card's [queues](/concepts/queues/): the next change of `"events"`, the next set's result
+of `"actions"`.
+
+```lua
+local devices = require("devices")
+local card = assert(devices.open("redstone0"))
+card.listen("events")       -- only what the world changes: this program reads no set's result
+card.set({north = {powered = 15}})
+local change = card.read()  -- waits until a face changes
+print(change.face, change.level)
+```
+
+A program that only sets writes lines to the file, open only to write, or listens to `events` as this one
+does, and need read nothing. [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)
+explains why.
+
+The file's ioctls are the same methods, by name, in any open mode, and `read` and `listen`; they
+[never wait](/mcos/dev/#a-devices-methods-are-its-ioctls). A method that fails answers `nil`, its why,
+`EINVAL` (`EIO` for a `fault`, `EBUSY` while a `set` is being applied) and the failure itself (`{why = "bad_argument", ...}`: see [/dev](/mcos/dev/)); a card that
 is gone, `ENODEV`. `setLabel` labels the card, as for any device (see
 [The sys library](/mcos/sys-api/)).
 
-The `read` ioctl gives what comes in the card's [queues](/concepts/queues/), each item once, waiting for
-one: `sys.ioctl(fd, "read", "events")` the next change, `"actions"` the next set's result. `PRI` is on
-while the file has either unread; seeking to its start turns off the changes' (the state read there has
-them in it), never a result's. So a program that polls the file and doesn't read results listens only
-to the changes, `sys.ioctl(fd, "listen", "events")`, as the examples below do; one that only sets opens
-the file to write. [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up) explains why.
+`sys.poll`'s `PRI` is on while the file has a change or a result unread; seeking to its start turns off the
+changes' (the state read there has them in it), never a result's. So a program that polls the file and
+doesn't read results listens only to the changes.
 
 The card does [one action at a time](/concepts/interrupts/#one-action-at-a-time): a change in the world
 isn't at once, so a `set` has its result once it's applied. A
-`set` or a `get` given while a `set` waits is held, in mcos its thread only, until it's applied: a
-`get` after a `set` always sees it. A line written to the file waits the same way.
+`set` or a `get` given while a `set` waits is refused until it's applied, and the devices library waits for
+that, its thread only: a `get` after a `set` always sees it. A line written to the file waits the same way.
 
 ## With evtest
 
@@ -118,7 +132,7 @@ given).
 
 <!-- lua-fragment -->
 ```lua
-local west = sys.ioctl(fd, "get", {"west"}).west.level
+local west = card.get({"west"}).west.level
 ```
 
 ### set(sides) → action
@@ -135,18 +149,17 @@ before anything changes, so a table with one bad face changes nothing. An unknow
 power.
 
 Given with the `actions` queue full, a `set` is refused, `{why = "limit", of = "actions", max}`, until
-some are read (mcos waits then).
+some are read.
 
 <!-- lua-fragment -->
 ```lua
-sys.ioctl(fd, "set", {north = {powered = 15}, up = {powered = 0}})
+card.set({north = {powered = 15}, up = {powered = 0}})
 ```
 
 ### sync() → boolean
 
 Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
-in its results.
+mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
 
 ## Changes and results
 
@@ -170,8 +183,7 @@ computer.
 
 ## Examples
 
-A program drives the card by writing lines to its file and reading it back, or through its methods
-as ioctls. Run these with `lua name.lua`, from a computer with a redstone card and something on its
+A program drives the card by writing lines to its file and reading it back, or through its methods. Run these with `lua name.lua`, from a computer with a redstone card and something on its
 faces (add `&` to keep the shell). Each is a complete program. For why they loop without yielding,
 see [Writing programs](/mcos/programs/).
 
@@ -211,7 +223,7 @@ Each line is `face level powered`: the signal on that face, and how much of it i
 ```
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
-`sys.poll` blocks until the card reports a change (`PRI`), so the program uses no time while the
+`card.read()` waits until the card reports a change, so the program uses no time while the
 signal is steady. The [redstone tutorial](/tutorials/redstone/) walks through both programs.
 
 ### A door that closes by itself
@@ -221,7 +233,7 @@ signal is steady. The [redstone tutorial](/tutorials/redstone/) walks through bo
 ```
 [Download redstone-door.lua](/examples/redstone-door.lua)
 
-The door's own sets don't wake `poll`: it listens only to what the world changes.
+The door's own sets don't wake it: it listens only to what the world changes.
 
 ### Count pulses
 

@@ -8,7 +8,8 @@ order: 75
 table of its methods, and waiting for one to come. It's plain user space, built on what any program
 can reach: `/dev` (a device's file, whose ioctls are its methods), `/sys/class` (what each device
 is, and its methods' descriptions) and inotify (`/dev`'s names coming and going). [`sys`](/mcos/sys-api/)
-stays the kernel's calls; `devices` only makes them easier, as libudev does on Linux.
+stays the kernel's calls; `devices` only makes them easier, as libudev does on Linux: a file's ioctls
+[never wait](/mcos/dev/#a-devices-methods-are-its-ioctls), and the library's calls do the waiting for you.
 
 ```lua
 local devices = require("devices")
@@ -18,7 +19,7 @@ for _, device in ipairs(devices.list()) do
 end
 
 local robot = assert(devices.open("robotics0"))
-robot.walk(3)                                  -- the device's walk: an ioctl on /dev/robotics0
+robot.walk(3)                                  -- the device's walk, once it can take it
 print(robot.read("actions").ok)               -- its result, waiting for it
 for name, method in pairs(robot) do
   print(name, method)                          -- each method's description, from /sys
@@ -36,8 +37,9 @@ its `/dev` file's (`robotics0`), `type` its kind (`robotics`).
 ### devices.open(name) → device, or nil and why
 
 The device (`robotics0`, or `/dev/robotics0`) as a table of its methods. Each is called as a
-function, `device.method(args...)`, and answers as the method does (nil and why when it fails);
-`tostring` of one is its description, its arguments first. `pairs` over the table lists its
+function, `device.method(args...)`, and answers as the method does (nil, why, the errno and the failure's
+table when it fails), waiting first for the device to be able to take it
+([one action at a time](#one-action-at-a-time)); `tostring` of one is its description, its arguments first. `pairs` over the table lists its
 methods, and nothing else is in it but, for a device with [queues](/concepts/queues/), the two calls that
 read them. Its file stays open until `devices.close`. Fails with `no such
 device`.
@@ -88,8 +90,8 @@ Fails with `not an opened device with queues` for a device that has none (an EEP
 ### devices.sync(device) → true
 
 For a device that does [one action at a time](#one-action-at-a-time): waits until no action of its own is
-under way (its `sync` method, which the kernel waits on), and answers `true`, or nil and why the wait
-failed (the device gone). It says nothing of how its actions went, and reads none of its queues: how
+under way, and for a [sound card](/devices/sound-card/), until all that was queued has played. Answers
+`true`, or nil and why the wait failed (the device gone); `device.sync()` is the same call. It says nothing of how its actions went, and reads none of its queues: how
 each went is its result, `device.read("actions")` (`ok`, or `false` and why). Fails with `not an opened
 device with a queue` for one that has no such actions.
 
@@ -123,7 +125,8 @@ print("charging pad here: " .. name)
 
 A device that acts over time runs one action at a time: a robot, a crafting card, an energy field
 card, a redstone card, a robotic piston. An action given while another runs **waits**: the call blocks its
-thread, and only its thread, until the device is free, then starts and returns its number. So a series of
+thread, and only its thread, until the device is free, then starts and returns its number. It waits the same
+way while a field holds the robot, and while the device's results, unread, fill their queue. So a series of
 actions runs in order, each starting as the one before ends, and a program that wants to do something else
 meanwhile does it in another thread:
 
@@ -142,8 +145,8 @@ walker:join()
 
 Some readings take their turn too (a robot's `position` and `scan`, a redstone card's `get`): they
 wait, and answer once the action before has ended; each device's page says which of its
-methods never wait (a robot's `get` and `stop`; a field card's `stop`). A `stop` also ends every
-thread waiting to give that device an action: their calls fail with `stopped` (`ECANCELED`). Each
+methods never wait (a robot's `get` and `stop`; a field card's `stop`). A program's `stop` also ends every
+thread of its own waiting to give that device an action: their calls fail with `stopped` (`ECANCELED`). Each
 action has a result named after its method, `ok` and, when it failed, why:
 `{seq = 44, event = "walk", action = 42, ok = false, why = "blocked", name = "minecraft:oak_log", face = "front",
 call = {...}}`. `devices.sync` waits until the device is idle (before a field picks the robot up, say: its

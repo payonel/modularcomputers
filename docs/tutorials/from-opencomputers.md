@@ -18,7 +18,7 @@ the computer's *bus* (see [the bus](/concepts/bus/)), and mcos shows each as a f
 |---|---|
 | `component.list("robot")` | `ls /sys/class/robotics`, or `require("devices").list("robotics")` |
 | `component.proxy(address)`, `component.robot` | `require("devices").open("robotics0")` |
-| `component.invoke(address, "move", 1)` | `sys.ioctl(fd, "walk", 1)` on `/dev/robotics0`'s descriptor |
+| `component.invoke(address, "move", 1)` | `robot.walk(1)`, on the device opened so |
 | `component.doc(address, "move")` | `cat /sys/class/robotics/robotics0/methods/walk`, or `tostring(robot.walk)` |
 | `component.type(address)` | `cat /sys/class/*/robotics0/type`, or `devices.info(robot).type` |
 | a component's address | its id: `cat /sys/class/robotics/robotics0/id` (`id:...`), the same wherever it's plugged in |
@@ -46,8 +46,8 @@ input), sockets and timers at once.
 
 | OpenComputers | Modular Computers |
 |---|---|
-| `event.pull("redstone_changed")` | `sys.ioctl(fd, "read", "events")` on `/dev/redstone0`: the next change, waiting for it |
-| `event.pull(5)` | `sys.poll(fds, 5)`: what's ready, or an empty table after 5 seconds |
+| `event.pull("redstone_changed")` | `card.read("events")`, `card` being `devices.open("redstone0")`: the next change, waiting for it |
+| `event.pull(5)` | `devices.event(card, 5)`: its next item, or `nil` after 5 seconds; for several things at once, `sys.poll(fds, 5)` |
 | `os.sleep(1)` | `sys.sleep(1)`, or `sleep 1` in the shell |
 | `event.listen(...)` (callbacks) | one loop around `sys.poll`, or a [service](/mcos/services/) |
 | `component_added` | inotify on `/dev`, or `devices.wait` (below) |

@@ -52,6 +52,36 @@ abstract class McosHarness {
 		return world.resolve(name + "-" + run);
 	}
 
+	/**
+	 * What a program of a test starts with to wait for what an ioctl, which never waits, can't give yet: the
+	 * loops a program writes over poll, as the manual shows them.
+	 */
+	static final String WAITS = """
+		local sys = require("sys")
+		-- The next item of a queue of a file's (nil: of any it listens to).
+		local function waitread(fd, queue, n)
+		  while true do
+		    local answer = table.pack(sys.ioctl(fd, "read", queue, n))
+		    if answer[1] ~= nil or answer[2] ~= nil then return table.unpack(answer, 1, answer.n) end
+		    local ready, why, errno = sys.poll({[fd] = {PRI = queue or true}})
+		    if not ready then return nil, why, errno end
+		  end
+		end
+		-- A command, once its device can take it.
+		local function waitcall(fd, method, ...)
+		  while true do
+		    local answer = table.pack(sys.ioctl(fd, method, ...))
+		    if answer[3] ~= "EBUSY" then return table.unpack(answer, 1, answer.n) end
+		    sys.poll({[fd] = {OUT = true}})
+		  end
+		end
+		-- Till a device that takes commands is idle.
+		local function waitsync(fd)
+		  while sys.ioctl(fd, "sync") == false do sys.poll({[fd] = {OUT = true}}) end
+		  return true
+		end
+		""";
+
 	McosHarness() {
 		devices.put("id:screen", screen);
 		machine.board().setCpu(new Cpu(CpuTier.TIER_3));

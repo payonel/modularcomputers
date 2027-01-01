@@ -144,7 +144,7 @@ final class MotherboardApi implements Board {
 			}
 			String refused = buffered.refusal(method);
 			if (refused != null) {
-				// A command while another runs: nothing done (mcos waits, its thread only), and always the
+				// A command while another runs: nothing done (the program waits, as it likes), and always the
 				// device whose news ends the wait, by its id (its own, or another's: a card's robot), and the
 				// queue that has it. One shape (the user's): false, why, the id and the queue to wait on.
 				if (refused.equals(com.payonel.modularcomputers.runtime.Failure.DRIFTED)) {

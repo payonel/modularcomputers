@@ -67,8 +67,7 @@ class InternetMcosTest extends McosHarness {
 	}
 
 	private void run(String program) {
-		file("p.lua", """
-			local sys = require("sys")
+		file("p.lua", WAITS + """
 			local URL = "%s"
 			local card = assert(sys.open("/dev/internet0", "r"))
 			local function out(...)
@@ -79,7 +78,7 @@ class InternetMcosTest extends McosHarness {
 			local function all(page)
 			  local parts = {}
 			  repeat
-			    parts[#parts + 1] = assert(sys.ioctl(page, "read", "body"))
+			    parts[#parts + 1] = assert(waitread(page, "body"))
 			  until parts[#parts] == ""
 			  return table.concat(parts)
 			end
@@ -99,10 +98,10 @@ class InternetMcosTest extends McosHarness {
 		boot();
 		run("""
 			local page = assert(sys.ioctl(card, "request", URL .. "/x"))
-			local head = assert(sys.ioctl(page, "read", "head"))
+			local head = assert(waitread(page, "head"))
 			local body = all(page)
-			local again, why, errno, failure = sys.ioctl(page, "read", "head") -- (nothing more ever comes of it: never a wait)
-			out(math.type(page), head.status, math.type(head.seq), body, tostring(again), why, errno, failure.of, tostring(sys.ioctl(page, "read", "body") == ""))
+			local again, why, errno, failure = waitread(page, "head") -- (nothing more ever comes of it: never a wait)
+			out(math.type(page), head.status, math.type(head.seq), body, tostring(again), why, errno, failure.of, tostring(waitread(page, "body") == ""))
 			""");
 		says("integer 200 integer hello world nil bad_state EINVAL head true");
 	}
@@ -113,9 +112,9 @@ class InternetMcosTest extends McosHarness {
 		run("""
 			local page = assert(sys.ioctl(card, "request", URL .. "/x"))
 			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
-			out(errno(sys.read(page, 10)), errno(sys.write(page, "x")), errno(sys.ioctl(page, "read")), errno(sys.ioctl(page, "read", "nosuch")),
-			  errno(sys.ioctl(page, "listen", "nosuch")), errno(sys.ioctl(page, "read", "body", 0)), errno(sys.ioctl(page, "nosuch")),
-			  errno(sys.close(page)), errno(sys.ioctl(page, "read", "body")))
+			out(errno(sys.read(page, 10)), errno(sys.write(page, "x")), errno(waitread(page)), errno(waitread(page, "nosuch")),
+			  errno(sys.ioctl(page, "listen", "nosuch")), errno(waitread(page, "body", 0)), errno(sys.ioctl(page, "nosuch")),
+			  errno(sys.close(page)), errno(waitread(page, "body")))
 			""");
 		says("EINVAL EINVAL EINVAL EINVAL EINVAL EINVAL EINVAL ok EBADF");
 	}
@@ -129,16 +128,16 @@ class InternetMcosTest extends McosHarness {
 			local watch = {[slow] = {PRI = true}, [late] = {PRI = true}}
 			local ready = sys.poll(watch, 30)
 			local first = tostring(ready[slow] ~= nil) .. " " .. tostring(ready[late] ~= nil)
-			assert(sys.ioctl(slow, "read", "head"))
+			assert(waitread(slow, "head"))
 			assert(sys.ioctl(slow, "listen", "body"))
 			sys.poll({[slow] = {PRI = true}}, 30)
-			local piece = sys.ioctl(slow, "read", "body", 5) .. sys.ioctl(slow, "read", "body")
+			local piece = waitread(slow, "body", 5) .. waitread(slow, "body")
 			local quiet = next(sys.poll(watch, 0.2)) == nil
 			io.open("/go", "w"):close()
 			local rest = all(slow)
 			assert(sys.ioctl(late, "listen", "head"))
 			sys.poll({[late] = {PRI = true}})
-			out(first, piece .. "|", tostring(quiet), rest, sys.ioctl(late, "read", "head").status, all(late))
+			out(first, piece .. "|", tostring(quiet), rest, waitread(late, "head").status, all(late))
 			""");
 		settle(() -> Files.isRegularFile(root().resolve("go")) || Files.isRegularFile(root().resolve("err")) && !read(root().resolve("err")).isEmpty());
 		go.countDown();
@@ -199,7 +198,7 @@ class InternetMcosTest extends McosHarness {
 			boot();
 			run("""
 				local c = assert(sys.ioctl(card, "connect", "127.0.0.1", %d))
-				local connected = assert(sys.ioctl(c, "read", "actions"))
+				local connected = assert(waitread(c, "actions"))
 				local _, _, r = sys.read(c, 1)
 				local _, _, w = sys.write(c, "x")
 				assert(sys.ioctl(c, "listen", "data"))
@@ -207,12 +206,12 @@ class InternetMcosTest extends McosHarness {
 				local took = assert(sys.ioctl(c, "write", "hello"))
 				assert(sys.poll({[c] = {PRI = true}}, 30)[c])
 				local came = ""
-				while #came < 5 do came = came .. assert(sys.ioctl(c, "read", "data", 2)) end
+				while #came < 5 do came = came .. assert(waitread(c, "data", 2)) end
 				sys.ioctl(c, "write", " bye")
 				assert(sys.ioctl(c, "close"))
-				local closed = assert(sys.ioctl(c, "read", "actions")) -- (waits till all of it has gone)
+				local closed = assert(waitread(c, "actions")) -- (waits till all of it has gone)
 				assert(sys.close(c))
-				local entry = assert(sys.ioctl(card, "read"))
+				local entry = assert(waitread(card))
 				out(connected.event, tostring(connected.ok), r, w, tostring(quiet), took, came, closed.event, tostring(closed.ok), entry.event, entry.host)
 				""".formatted(server.getLocalPort()));
 			says("connect true EINVAL EINVAL true 5 hello close true connect 127.0.0.1");
@@ -229,7 +228,7 @@ class InternetMcosTest extends McosHarness {
 			boot();
 			run("""
 				local c = assert(sys.ioctl(card, "connect", "127.0.0.1", %d))
-				assert(sys.ioctl(c, "read", "actions"))
+				assert(waitread(c, "actions"))
 				sys.ioctl(c, "write", "last words")
 				out("gone")
 				""".formatted(server.getLocalPort()));
@@ -247,10 +246,10 @@ class InternetMcosTest extends McosHarness {
 			boot();
 			run("""
 				local good = assert(sys.ioctl(card, "connect", "127.0.0.1", %1$d))
-				assert(sys.ioctl(good, "read", "actions"))
+				assert(waitread(good, "actions"))
 				local line = sys.read(card)
 				local bad = assert(sys.ioctl(card, "connect", "127.0.0.2", %1$d))
-				assert(sys.ioctl(bad, "read", "actions"))
+				assert(waitread(bad, "actions"))
 				local _, why, errno, failure = sys.ioctl(card, "connect", "127.0.0.1", 25)
 				out((line:gsub("%%d+ms", "Nms"):gsub("\\n", "")), (sys.read(card):gsub("%%d+ms", "Nms"):gsub("\\n", "")), why, errno, failure.reason)
 				""".formatted(server.getLocalPort()));
@@ -266,10 +265,10 @@ class InternetMcosTest extends McosHarness {
 		run("""
 			local page = assert(sys.ioctl(card, "request", "http://127.0.0.2:1/"))
 			local ready = next(sys.poll({[page] = {PRI = true}}, 30)) ~= nil
-			local a, why, errno, failure = sys.ioctl(page, "read", "head")
-			local b, again = sys.ioctl(page, "read", "head")
-			local c, body, _, f = sys.ioctl(page, "read", "body")
-			local entry = sys.ioctl(card, "read")
+			local a, why, errno, failure = waitread(page, "head")
+			local b, again = waitread(page, "head")
+			local c, body, _, f = waitread(page, "body")
+			local entry = waitread(card)
 			out(tostring(ready), tostring(a), why, errno, failure.reason, tostring(b), again, tostring(c), body, f.reason, entry.event, tostring(entry.ok), entry.reason)
 			""");
 		says("true nil denied EIO loopback nil denied nil denied loopback request false loopback");
@@ -282,7 +281,7 @@ class InternetMcosTest extends McosHarness {
 		run("""
 			local page = assert(sys.ioctl(card, "request", URL .. "/late"))
 			io.open("/asked", "w"):close()
-			local a, why, errno = sys.ioctl(page, "read", "head")
+			local a, why, errno = waitread(page, "head")
 			out(tostring(a), tostring(why ~= nil), tostring(errno ~= nil))
 			""");
 		settle(() -> Files.isRegularFile(root().resolve("asked")));
@@ -321,7 +320,7 @@ class InternetMcosTest extends McosHarness {
 			local again = assert(sys.dup(pages[1]))
 			assert(sys.close(pages[1]))
 			local still = sys.ioctl(card, "request", URL .. "/x")
-			local status = sys.ioctl(again, "read", "head").status
+			local status = waitread(again, "head").status
 			assert(sys.close(again))
 			local page = assert(sys.ioctl(card, "request", URL .. "/x"))
 			out(tostring(none), why, tostring(still), status, all(page))

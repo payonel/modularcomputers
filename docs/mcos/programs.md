@@ -11,13 +11,14 @@ loop.** Your program is a plain program. When it has nothing to do, it waits.
 ## Waiting is how a program idles
 
 A call that has to wait blocks your program until it can finish. The computer runs other things
-meanwhile and wakes yours when it is time. There are three ways to wait, and they cover everything:
+meanwhile and wakes yours when it is time. There are four ways to wait, and they cover everything:
 
 | To wait for | Use | Example |
 |---|---|---|
 | Some time | `sys.sleep(seconds)` | `sys.sleep(0.5)` |
 | One device or file | a read that blocks | `sensor:read("l")` gives the next line, when there is one |
-| Several things at once, or a change | `sys.poll(fds, seconds)` | wait for a card to change, a keypress and a timeout together |
+| A device's next event or result | the [devices library](/mcos/devices-library/)'s read | `card.read("events")` gives a redstone card's next change, as a table |
+| Several things at once | `sys.poll(fds, seconds)` | wait for a card to change, a keypress and a timeout together |
 
 A device's file is the way into it, and an event is a line you read from it, so waiting for an event
 is just reading. See [/dev](/mcos/dev/) for the files, [the sys library](/mcos/sys-api/) for
@@ -53,21 +54,21 @@ there is nothing to do.
 
 ## Waiting for a change
 
-A redstone card's file also tells you when something changed. `sys.poll` waits for that, so this
-program uses no time at all while the signal is steady:
+A redstone card also tells you when something changed. Its `read`, in the
+[devices library](/mcos/devices-library/), waits for that, so this program uses no time at all while the
+signal is steady:
 
 ```lua
 {% include redstone-mirror.lua %}
 ```
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
-Power the west face of the case and the east face follows it. The `PRI` event means "the device's
-state changed", which is how a redstone file says an input moved. The program `listen`s only to the card's
+Power the west face of the case and the east face follows it. The program `listen`s only to the card's
 `events`, as it doesn't read how its own sets went: see [Queues](/concepts/queues/).
 
 ## Waiting for an event
 
-A sensor's file has no state to read, only events: one line each. Reading it blocks until there is a
+A sensor has no state to read, only events: in its file, one line each. Reading it blocks until there is a
 line. This program sounds an alarm for each thing the [motion sensor](/devices/motion-sensor/) sees:
 
 ```lua

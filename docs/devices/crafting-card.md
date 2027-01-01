@@ -89,8 +89,9 @@ echo drop up 12 16 > /dev/crafting0
 
 The last drops 16 items from slot 12 (the third of its storage) above it.
 
-Its file's ioctls are its methods, by name, and `read`, which gives the next craft's result, waiting for
-it; `sys.poll`'s `PRI` says there's one to read.
+From a program, the [devices library](/mcos/devices-library/) has its methods, and waits for its turn and for
+its results: `card.craft(4)`, then `card.read("actions")`. Its file's ioctls are the same methods, by name,
+and `read`, and [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls).
 
 ## With evtest
 
@@ -184,8 +185,7 @@ value = the face}` (no container there), or `kind = "slot"`, `value = from` (no 
 ### sync() → boolean
 
 Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
-in its results.
+mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
 
 ## Results
 

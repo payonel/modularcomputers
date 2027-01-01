@@ -3,17 +3,16 @@
 -- computer's own), and darkens the others. Put lamps on the block's faces and they show where the
 -- noise is, however the computer is turned.
 --
--- It reads the sensor's events queue through its file's read ioctl (each sound a table, its at: how
--- far forward, right and up it was from the computer, its front's way) while sys.poll says there is
--- one, and calls the redstone card's set, every face in one call (faces named from its front, as the
--- sensor's numbers are), on a file open only to write: nothing reads its results.
+-- Each sound the sensor heard says where it was in its at: how far forward, right and up of the
+-- computer. devices.event, given no time to wait, takes the ones heard since the last look.
 local sys = require("sys")
+local devices = require("devices")
 
 local LOOK = 0.5 -- seconds between looks
 
-local sensor = assert(sys.open("/dev/hearing0"))
-local waiting = {[sensor] = {PRI = true}}
-local card = assert(sys.open("/dev/redstone0", "w"))
+local sensor = assert(devices.open("hearing0"))
+local card = assert(devices.open("redstone0"))
+card.listen("events") -- (not how its sets went: this program doesn't read that)
 
 -- The face toward a direction: the axis it is most along.
 local function toward(forward, right, up)
@@ -29,9 +28,10 @@ end
 local lit
 while true do
   local last
-  while next(sys.poll(waiting, 0)) do -- (the newest one heard since the last look)
-    last = assert(sys.ioctl(sensor, "read", "events"))
-  end
+  repeat -- (the newest one heard since the last look)
+    local sound = devices.event(sensor, 0)
+    last = sound or last
+  until not sound
   if last then
     local face = toward(last.at.forward, last.at.right, last.at.up)
     if face ~= lit then
@@ -39,7 +39,7 @@ while true do
       for _, name in ipairs({"front", "back", "left", "right", "up", "down"}) do
         faces[name] = {powered = name == face and 15 or 0}
       end
-      sys.ioctl(card, "set", faces)
+      card.set(faces)
       lit = face
     end
   end

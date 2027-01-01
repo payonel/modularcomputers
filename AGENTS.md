@@ -820,6 +820,10 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   line a face (`north 7 7`), a line written (`set north 7`) takes effect at once (a sysfs
   attribute's write); a
   device without one (the EEPROM) takes everything written at close, all or nothing.
+- **The board and the ioctls never wait; the wrappers do** (the user's, 2026-12-31): an ioctl behaves as the
+  board's call (nothing to read, nil; a command its device can't take yet, `EBUSY`; `sync`, true or false),
+  and poll is its wait. `sys`'s own calls, `io`, `http` and `devices` wait, for convenience, and who wants not
+  to goes to the ioctl: no non-blocking flag. The manual's examples use the wrappers.
 - **Every device has a `/dev` file, and it's the device's API** (the user's call: no kernel device
   library): `/dev` is flat, `console`, `tty`, `null`, `zero` and a node for each
   device by the kernel's name, and its ioctls are the device's methods by name
@@ -830,9 +834,10 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   a method only the kernel can use, a disk's `open`, isn't offered, its ioctl a method the
   device hasn't and `/sys` not listing it, the kernel's `KERNEL_METHODS`), so
   nothing mcos makes up stands for a device's method (no invented `SIOC*`). Two ioctls beside them are the kernel's,
-  for the device's queues: `read([queue[, n]])`, which waits for the next item (no name: any queue's, in
-  `seq` order), and `listen([queue, ...])`, which queues the file has (evdev's `EVIOCSMASK`; all by
-  default). Its file is ready for poll (`PRI`) while a queue it listens to has something. **Polling
+  for the device's queues: `read([queue[, n]])`, the next item (no name: any queue's, in
+  `seq` order; nil: none yet), and `listen([queue, ...])`, which queues the file has (evdev's `EVIOCSMASK`; all by
+  default). Its file is ready for poll (`PRI`) while a queue it listens to has something (`PRI = "actions"`, a
+  queue's name for `true`: that one alone). **Polling
   takes nothing:** what a poll found is the file's to give the next read. A queue only the kernel reads
   (a network card's `data`: sockets are its door) isn't offered (`KERNEL_QUEUES`). Reading gives the
   device's data: `get`'s answer (the EEPROM too: convenient, the user's call), what's written going
@@ -876,18 +881,19 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   a device that acts over time (`Buffered`: robotics, the crafting card, the field card, the
   redstone card, the robotic piston; the sound and internet cards stay direct, streams with their
   own flow control) runs one command at a time; a command while one runs is refused `busy`
-  at the board (the manual's layer 1, which can't wait: a board call freezes the whole program), and mcos blocks
-  the calling thread only until the device is free (devfs's `command`, asked again as each
-  result comes), so more work in flight means threads; of several
+  at the board (the manual's layer 1, which can't wait: a board call freezes the whole program) and by its
+  ioctl (`EBUSY`; poll's `OUT` says when it can take one), and the `devices` library (`give`) and a line written
+  (devfs's `command`) block the calling thread only until the device is free, so more work in flight means threads; of several
   waiting on one device, which goes next isn't promised, and there's no queue (the user's, 2026-12-29:
   a program shouldn't expect determinism there; the manual says so). Its queues, `stop` and `sync` are free
-  (`Buffered.free`); a `stop` also ends the threads waiting on it (`ECANCELED`). **A reading of its
+  (`Buffered.free`); a `stop` also ends the threads waiting on it (`ECANCELED`: its own program's, in `devices`; any program's
+  writing a line). **A reading of its
   state is a command, in order behind the commands given before it** (the user's, 2026-11-21: so a
   program reads what its own commands did, the same every run, never a set not yet propagated: the
   redstone card's `get`, robotics' `position`); a device may also have a live look, free, said to
   be live (robotics' `get`: where it really is, its drift). Every one has
   `sync` (the user's, 2026-10-29), free: whether its queue (one deep) is empty, as the sound card's
-  OSS sync; mcos's ioctl, and `devices.sync`, wait until it is and answer `true`, taking no results.
+  OSS sync; `devices.sync` waits until it is and answers `true`, taking no results.
   How a command went is its result, in `actions`, read as any (no wait on one command's: the user's;
   its `action` says whose it is). A result is named after its method, `ok`, why (`DeviceQueues.ended`); a method that can run
   over time always ends in its result, even when done at once (an extend already out), so a program
@@ -938,7 +944,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   - **A refusal always names whose news ends the wait** (the user's: one shape):
     `false, {why = "busy", id = "<id>", queue = "actions"}`, its own id, or another's when it's busy for that one's sake
     (`Buffered.blocker`: a crafting card waiting for its robot's moves), and the queue its news comes
-    in (`events` for a `held`'s letting go, or a fall's landing), and mcos waits on that. `busy` and `held` mean "wait":
+    in (`events` for a `held`'s letting go, or a fall's landing), and a waiter waits on that. `busy` and `held` mean "wait":
     no device method fails with them (a field's target in another field is `bad_state`, `expected = "free"`); any other
     refusal (`drifted`) is a failure, and names no device.
   - **mcos asks a waiting command again at most once a tick** unless something came
@@ -981,7 +987,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   `sys` stays the kernel's calls): a device opened as a table of its methods (ioctls; `tostring` a
   method's doc, as OpenComputers' proxies), the bus listed, `devices.wait` for one to come,
   `devices.event` for its next item within a time (the poll and the read), `devices.sync` until nothing's
-  pending. The manual teaches the three layers
+  pending. Its calls wait, as the ioctls don't. The manual teaches the three layers
   side by side (the board, `sys`, `devices`: concepts/device-layers, tutorials/device-layers).
 - **Threads are the kernel's tasks** (user design, 2026-10-25; Linux's, not OpenOS's): a process is
   one or more, each its own coroutine and syscall under way (one blocked leaves the others running),
@@ -1302,7 +1308,7 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **Two devices sharing one busy state need one wake:** a device busy for another's sake (a crafting
   card, while its robot walks) names it, and the waiter hears that one; its own line never rises.
   (`BufferedWaitsMcosTest`: the robot and its card)
-- **A wait's reason is reserved:** mcos blocks on `busy` and `held` from any device, so only refusals
+- **A wait's reason is reserved:** mcos waits on `busy` and `held` from any device (`EBUSY`), so only refusals
   that a device's news ends say them. (`whatAnotherFieldHoldsCantBeCapturedAndSaysSo`)
 - **The game saves what an entity's movement set:** a golem saved mid-step has its gravity off (its
   walk's doing, or a field's), and would load floating, never on the ground. What a move sets is put back

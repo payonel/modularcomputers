@@ -2,8 +2,8 @@
 -- east side follows. The same card, through the same file, but as a table of its methods: open it
 -- by its name (waiting for one to come, if none's on the bus yet), call its methods as functions,
 -- and read its queues with its read, which waits for the next item. It listens to the card's events
--- alone (what the world changed), as it never reads how its sets went. Less to write, nothing hidden:
--- each call is the file's ioctl.
+-- alone (what the world changed), as it never reads how its sets went. Each call is the file's ioctl,
+-- and the waiting for it.
 local devices = require("devices")
 
 local LEVER = "west"

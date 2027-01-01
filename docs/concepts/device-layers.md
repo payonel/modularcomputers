@@ -25,7 +25,8 @@ easy. Which you use depends on where your code runs and how much you want done f
 | Where it runs | Code with no OS under it: the EEPROM, [your own OS](/os/), mcos's kernel | Any mcos program | Any mcos program |
 | A device is | An address (`exp:0`, `id:...`) | A file (`/dev/redstone0`) | A table of its methods |
 | Calling a method | `board.invoke(address, "set", ...)` | `sys.ioctl(fd, "set", ...)` | `card.set(...)` |
-| Reading a [queue](/concepts/queues/) | `board.read(address, "events")`: `nil` when it's empty | `sys.ioctl(fd, "read", "events")`: waits | `card.read("events")`: waits |
+| Reading a [queue](/concepts/queues/) | `board.read(address, "events")`: `nil` when it's empty | `sys.ioctl(fd, "read", "events")`: `nil` when it's empty | `card.read("events")`: waits for an item |
+| An action while another runs | `false, {why = "busy", ...}` | `nil, "busy", "EBUSY", {...}` | waits its turn |
 | Waiting, up to a time | `board.waitForInterrupt(seconds, address)` | `sys.poll({[fd] = {PRI = true}}, seconds)` | `devices.event(card, seconds)` (it reads the item too) |
 | Which queues it has | `board.queues(address)` | `/sys/class/redstone/redstone0/queues` | the same |
 | Finding a device | `board.list()` | `/dev`, `/sys/class` | `devices.list`, `devices.wait` |
@@ -34,14 +35,21 @@ easy. Which you use depends on where your code runs and how much you want done f
 The tutorial [One device, three ways](/tutorials/device-layers/) does the same job at each layer,
 every program complete.
 
+## Where waiting is done
+
+**The board's calls and a file's ioctls never wait; what's built on them for convenience does.** The
+`devices` library, `io`, [`http`](/mcos/sys-api/#http), and `sys`'s own `read`, `write` and `connect` put the
+calling thread to sleep until there's something to give it. To go on while nothing's there, use the ioctl;
+to wait on your own terms (several things at once, a time limit), put the ioctl in a loop round
+`sys.poll`.
+
 ## Three rules, at every layer
 
-- **A device's methods never wait at the board.** A call answers at once with what the device has
+- **A device's methods never wait.** A call answers at once with what the device has
   now: a robot's `walk` answers its number as it starts, and a device running
   [one action](/concepts/interrupts/#one-action-at-a-time) answers the next `false, {why = "busy", id,
   queue}` (what to wait for). Every failure is such a table at the board, its why and its own fields,
-  always the same for that why. Under mcos (layers 2 and 3) that action waits instead, its thread only,
-  until the device can take it. See
+  always the same for that why. Layer 3 waits for the device's turn, its thread only, and calls again. See
   [Interrupts](/concepts/interrupts/#device-calls-never-wait).
 - **What a device gives waits in its [queues](/concepts/queues/)**, and an interrupt says it's there.
   A lossless queue (a robot's results) refuses more when it's full; a lossy one (what a sensor saw)
@@ -76,13 +84,14 @@ decides who waits for what. A program uses a device's file as any file:
 
 - **`sys.open("/dev/robotics0")`** gives a file descriptor.
 - **Its ioctls are the device's methods**, by name: `sys.ioctl(fd, "walk", 3)`, answering as the method
-  does (nil, its why, its errno and the failure's table when it fails). A command to a busy device blocks the calling thread until the
-  device can take it.
-- **`sys.ioctl(fd, "read", "actions")`** waits for the next item of a queue; with no queue named, of
-  any. `sys.ioctl(fd, "listen", "events")` says which the file is given: a file open to read is given
+  does, at once (nil, its why, its errno and the failure's table when it fails). An action given to a busy
+  device fails with `EBUSY`.
+- **`sys.ioctl(fd, "read", "actions")`** gives the next item of a queue, or `nil` when there's none yet;
+  with no queue named, of any. `sys.ioctl(fd, "listen", "events")` says which the file is given: a file open to read is given
   them all, and [must read what it's given](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).
-- **`sys.poll({[fd] = {PRI = true}}, seconds)`** sleeps until the file has something to read, with a
-  time limit, or beside other files.
+- **`sys.poll({[fd] = {PRI = true}}, seconds)`** is the wait: it sleeps until the file has something to
+  read, with a time limit, or beside other files. `PRI = "actions"` is for that queue alone, and `OUT =
+  true` until the device can take an action.
 - **Its text is the device too**, for the shell: `cat /dev/redstone0` reads a line a face, and
   `echo "set east 15" > /dev/redstone0` sets one. A line written is a method's call, by the
   method's own name, then its arguments, as its ioctl is (`set east 15` is
@@ -92,7 +101,8 @@ decides who waits for what. A program uses a device's file as any file:
 ```lua
 local fd = sys.open("/dev/redstone0")
 sys.ioctl(fd, "listen", "events")
-local change = sys.ioctl(fd, "read")        -- the next face to change, waiting for it
+sys.poll({[fd] = {PRI = true}})             -- sleep until a face changes
+local change = sys.ioctl(fd, "read")        -- take it (nil: nothing there)
 ```
 
 See [The sys library](/mcos/sys-api/) for every call.
@@ -103,11 +113,10 @@ The [devices library](/mcos/devices-library/) is a program's help with layer 2, 
 libudev is on Linux: it makes nothing new possible, only shorter to write and easier to learn.
 
 - **`devices.open("robotics0")`** gives the device as a table of its methods: `robot.walk(3)` is the
-  file's ioctl, and so are `robot.read("actions")` and `robot.listen("events")`; `pairs(robot)` lists
-  them, and `tostring(robot.walk)` is what the method does.
-- **`devices.event(robot[, seconds])`** is its next item, waited for up to a time: the poll and the read
-  in one. **`devices.sync(robot)`** waits until the robot is idle (its `sync`, as the kernel waits on
-  it); how each action went is its result, in `actions`.
+  file's ioctl, waiting for the robot's turn, and `robot.read("actions")` its `read`, waiting for an item;
+  `pairs(robot)` lists them, and `tostring(robot.walk)` is what the method does.
+- **`devices.event(robot[, seconds])`** is its next item, waited for up to a time.
+  **`devices.sync(robot)`** waits until the robot is idle; how each action went is its result, in `actions`.
 - **`devices.wait("charger")`** waits for a device to come onto the bus (inotify on `/dev`), and
   **`devices.list`** and **`devices.info`** say what's there.
 
@@ -121,6 +130,7 @@ card.set({east = {powered = 15}})
 ## Which to use
 
 - **Writing an OS, or code for the EEPROM:** layer 1 is all there is.
-- **A program under mcos:** layer 3 for most things, layer 2 when you want to wait on several things
-  at once (a device and a socket and the keyboard in one `sys.poll`), or to see exactly what happens.
+- **A program under mcos:** layer 3 for most things; layer 2 when nothing may wait, when you want to wait
+  on several things at once (a device and a socket and the keyboard in one `sys.poll`), or to see exactly
+  what happens.
 - **At the shell:** a device's file (`cat`, `echo`), layer 2's text.

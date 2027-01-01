@@ -81,10 +81,12 @@ Under mcos the kernel owns the card; the program asks for it by its file.
    and not the results of the program's own sets, which it doesn't read. (A file open to read that's
    given results and never reads them would, in the end, hold the card up: see
    [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).)
-3. **Read its changes.** `sys.ioctl(fd, "read")` gives the next change, blocking the program (other
-   programs run meanwhile) until there is one. To wait for several files at once, or for a limited time,
-   `sys.poll({[fd] = {PRI = true}})` first: `PRI` is the file having something to read.
-4. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
+3. **Sleep until it has something.** `sys.poll({[fd] = {PRI = true}})` blocks the program (other programs
+   run meanwhile) until the file has an item to read, which is what `PRI` says. It's layer 1's
+   `board.waitForInterrupt`, and it can wait for several files at once, or for a limited time.
+4. **Read its change.** `sys.ioctl(fd, "read")` gives the next one. Like the board's calls, an ioctl never
+   waits: with nothing there, it's `nil`.
+5. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
    the arguments given; `read` and `listen` are the kernel's two.
 
 The file's text is the card too, which is handy at the shell:
@@ -105,15 +107,15 @@ $ echo "set east 0" > /dev/redstone0
 
 ## Layer 3: `devices`, step by step
 
-The same file and the same calls, written shorter.
+The same file and the same calls, with the waiting done for you.
 
 1. **Open the card by name**, as a table of its methods: `devices.open(devices.wait("redstone"))`.
    `devices.wait` gives the first redstone card's name, waiting for one to come onto the bus if none's
    there yet.
 2. **Say what it wants, and read it**: `card.listen("events")`, then `card.read()`, which waits for the next
-   change. `devices.event(card, 5)` is the same read with a time limit: it gives up after 5 seconds with
+   change: the poll and the read in one. `devices.event(card, 5)` is the same read with a time limit: it gives up after 5 seconds with
    `nil, "timed out"`.
-3. **Act**: `card.set({east = {powered = 15}})`, the file's ioctl.
+3. **Act**: `card.set({east = {powered = 15}})`, the file's ioctl, once the card can take it.
 
 Learn a device from its table: `for name, method in pairs(card) do print(method) end` prints each
 method's description, its arguments first (from `/sys/class/redstone/redstone0/methods`).
@@ -124,8 +126,9 @@ A [bot golem](/hardware/bot-golem/)'s robotics device works the same way: start 
 result (`walk`: `ok`, or not and why). A move answers at once, with its number; its result comes when
 it's over, with that number as its `action`. It does
 [one action at a time](/concepts/interrupts/#one-action-at-a-time): at layer 1 a move given while
-one runs answers `false, {why = "busy", id, queue}`, what to wait for (then give it again); at layers 2
-and 3 it waits, its thread only, so moves given in a row happen in order.
+one runs answers `false, {why = "busy", id, queue}`, what to wait for (then give it again); at layer 2
+it's the same refusal, `EBUSY`, and `sys.poll`'s `OUT` waits until the robot can take one; layer 3 waits,
+its thread only, so moves given in a row happen in order.
 
 ```lua
 -- Layer 1 (an OS of its own): its address is "exp:3", where it's soldered.
@@ -142,7 +145,8 @@ until done and done.action >= action
 local sys = require("sys")
 local fd = assert(sys.open("/dev/robotics0"))
 assert(sys.ioctl(fd, "walk", 3))
-local done = sys.ioctl(fd, "read", "actions")  -- waits for it
+sys.poll({[fd] = {PRI = "actions"}})           -- sleeps until there's a result
+local done = sys.ioctl(fd, "read", "actions")
 ```
 
 ```lua

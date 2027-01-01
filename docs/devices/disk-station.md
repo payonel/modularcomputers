@@ -67,9 +67,12 @@ The file's ioctls are the methods below, by name, in any open mode. They say why
 refused, as a write cannot: the ioctl gives `nil`, its why (`fault`, `limit`), `EINVAL` (`EIO` for a `fault`) and the failure
 (`{why = "fault", condition = "missing", part = "power", message = "power required"}`). An action that worked gives `true`.
 
-<!-- lua-fragment -->
+From a program, the [devices library](/mcos/devices-library/) has the same methods:
+
 ```lua
-local ok, why = sys.ioctl(sys.fileno(io.open("/dev/diskstation0")), "install")
+local devices = require("devices")
+local station = assert(devices.open("diskstation0"))
+local ok, why = station.install()
 ```
 
 ## With evtest

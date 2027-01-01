@@ -230,7 +230,7 @@ local function watch(path, device, queues)
     end
     for fd in pairs(ready) do
       local item, why = sys.ioctl(fd, "read", names[fd])
-      if item == nil then
+      if item == nil and why then
         die(path, ": ", why)
       end
       heads[fd] = item

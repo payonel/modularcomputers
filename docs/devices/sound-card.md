@@ -46,11 +46,10 @@ The card is OSS's `/dev/dsp` (`/dev/dsp1` for the next card), as on Linux.
   unsigned 8-bit, mono), so a raw file plays as written; what another program left queued in that
   same format plays on first.
 - **Read:** the card plays; it does not record, so there are no bytes to read. Opened to read (`"r"`, or
-  `"r+"` to write too), the file gives the card's [events](#events):
-  `sys.ioctl(dsp, "read", "events")` waits for the next one. Opened only to read, it changes nothing: the
+  `"r+"` to write too), the file gives the card's [events](#events) by its `read` ioctl (`nil`: none yet). Opened only to read, it changes nothing: the
   card's format stays, and what's playing goes on.
-- **Poll:** it is always ready for `OUT` (a write waits by itself). Opened to read, it is ready for `PRI`
-  while an event waits to be read.
+- **Poll:** ready for `OUT` while the card has room; after a write that filled it, once it has played down to
+  half. Opened to read, it is ready for `PRI` while an event waits to be read.
 
 ```sh
 cat /clip.raw > /dev/dsp
@@ -66,7 +65,19 @@ aplay /clip.wav
 | `SNDCTL_DSP_CHANNELS` | 1 or 2 | sets the channels; answers them |
 | `SNDCTL_DSP_GETODELAY` | none | gives the bytes queued |
 | `SNDCTL_DSP_RESET` | none | drops what is queued |
-| `SNDCTL_DSP_SYNC` | none | waits until what is queued has played |
+| `SNDCTL_DSP_SYNC` | none | whether all that was queued has played |
+
+None waits, as no device's ioctl does (OSS's own `SNDCTL_DSP_SYNC` does): to wait until a sound has
+played, use the [devices library](/mcos/devices-library/)'s `devices.sync`.
+
+```lua
+local devices = require("devices")
+local card = assert(devices.open("dsp"))
+local dsp = assert(io.open("/dev/dsp", "w"))
+dsp:write(("\100\156"):rep(2000))  -- half a second of a buzz
+dsp:flush()                        -- waits while the card's buffer is full
+devices.sync(card)                 -- waits until it has all played
+```
 
 A value the card does not play fails with `EINVAL` (an unknown format name too). After OSS's, the
 file's ioctls are the card's own methods below, by name, with their arguments: an ADPCM block's
@@ -129,7 +140,7 @@ Has everything played?
 - `true`: yes. Nothing is left to play.
 - `false`: no, it is still playing. The card's next [event](#events) says when to ask again.
 
-In mcos its ioctl waits until everything has played, then gives `true`, as OSS's `SNDCTL_DSP_SYNC` does.
+It never waits; in mcos, `devices.sync` does, until everything has played.
 
 ### reset() → nothing
 
@@ -184,14 +195,14 @@ A tune, played through the file at OSS's defaults (the program only makes sample
 {% include sound-melody.lua %}
 ```
 
-A doorbell: a redstone card hears the button, and the program sets a 16-bit format with OSS's ioctls
-and waits with `SNDCTL_DSP_SYNC` for each ring to end:
+A doorbell: a redstone card hears the button, and the program sets a 16-bit format and waits for each ring
+to end:
 
 ```lua
 {% include sound-doorbell.lua %}
 ```
 
-A stereo siren through the card's own methods: `write`'s handshake with the card's events, `sync` to
+A stereo siren, written to the file while the card's own methods do the rest: `setFormat`, `devices.sync` to
 finish, and `reset` to stop at once when `touch /tmp/siren.off` asks:
 
 ```lua

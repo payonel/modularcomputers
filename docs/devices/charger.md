@@ -31,8 +31,9 @@ idle - 26400/26400
 
 The state is taken at the first read after opening or seeking to the start. Opening it to write
 fails with `EACCES`. A robot docking or undocking makes the file ready for `sys.poll`'s
-`PRI`, and the `read` ioctl gives each, waiting for one. The file's ioctls are the device's methods, by name, in any
-open mode.
+`PRI`. The file's ioctls are the device's methods, by name, in any open mode, and `read`, its next event
+(`nil`: none yet); with the [devices library](/mcos/devices-library/), `devices.open("charger0").read()` waits
+for one.
 
 ## With evtest
 

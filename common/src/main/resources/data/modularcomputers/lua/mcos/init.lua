@@ -1552,7 +1552,8 @@ end
 -- is gone; ERR; both come asked or not), waiting for one until 'seconds' pass (nil: as long as it
 -- takes); empty: the time passed. Each file says what's true of it now (its events: a tty's line,
 -- a pipe's data, a device's event or change); one that can't, a disk's file, always is readable and
--- writable, as on Linux. A device it waits on is listened to (its file does: k.listen).
+-- writable, as on Linux. A device it waits on is listened to (its file does: k.listen). A device's file
+-- takes a queue's name for PRI's true: that queue alone (EINVAL: one it doesn't listen to).
 local ALWAYS = {HUP = true, ERR = true}
 
 function syscalls.poll(p, request, fds, seconds)
@@ -1567,7 +1568,13 @@ function syscalls.poll(p, request, fds, seconds)
     elseif type(wanted) ~= "table" then
       return fail("EINVAL")
     end
-    local state = d.events and d:events() or {IN = d.read ~= nil, OUT = d.write ~= nil}
+    local state = {IN = d.read ~= nil, OUT = d.write ~= nil}
+    if d.events then
+      state, why, errno = d:events(wanted)
+      if not state then
+        return nil, why, errno
+      end
+    end
     for name, on in pairs(state) do
       if on and (wanted[name] or ALWAYS[name]) then
         ready[fd] = ready[fd] or {}

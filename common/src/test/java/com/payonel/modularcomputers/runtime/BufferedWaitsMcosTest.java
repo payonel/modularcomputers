@@ -233,6 +233,28 @@ class BufferedWaitsMcosTest extends McosHarness {
 		assertThat(card.state()).as("its craft's over").isEqualTo(CraftingCard.IDLE);
 	}
 
+	/** A card refused for its robot's sake can take a command (poll's OUT) once its robot's moves end, not before: the refusal names the robot. */
+	@Test
+	void aCardBusyForItsRobotCanTakeACommandOnceItsRobotIsIdle() {
+		card();
+		file("cardout.lua", """
+			local sys = require("sys")
+			local robot, card = assert(sys.open("/dev/robotics0")), assert(sys.open("/dev/crafting0"))
+			assert(sys.ioctl(robot, "walk", 60))
+			local _, _, errno, failure = sys.ioctl(card, "store", "front")
+			local early = next(sys.poll({[card] = {OUT = true}}, 0))
+			sys.poll({[card] = {OUT = true}})
+			local idle, stored = sys.ioctl(robot, "sync"), sys.ioctl(card, "store", "front")
+			local file = io.open("/sys/class/robotics/robotics0/id")
+			local out = io.open("/out", "w")
+			out:write(errno, " ", tostring(failure.id == file:read("l")), " ", tostring(early), " ", tostring(idle), " ", tostring(stored), "\\n")
+			out:close()
+			""");
+		boot();
+		type("lua /cardout.lua\r");
+		untilFile(root().resolve("out"), "EBUSY true nil true true\n");
+	}
+
 	/**
 	 * A robot's stop ends the threads waiting on its crafting card for its moves (devfs's stops, by
 	 * the card's blocker): what they'd have done came after what was stopped, as a thread waiting on
@@ -249,8 +271,8 @@ class BufferedWaitsMcosTest extends McosHarness {
 			assert(robot.walk(60))
 			local answer
 			local storer = thread.create(function()
-			  local fd = assert(sys.open("/dev/crafting0", "r"))
-			  answer = table.pack(sys.ioctl(fd, "store", "front")) -- waits: its robot's walking
+			  local card = assert(devices.open("crafting0"))
+			  answer = table.pack(card.store("front")) -- waits: its robot's walking
 			end)
 			while storer:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its store)
 			robot.stop()
@@ -398,7 +420,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 		// A wake no thread takes (a device joining: the bus's interrupt), so the pass it makes moves no
 		// thread on but the waiting command's retry, whose call brings the news.
 		server.add(() -> {
-			slow.newsAtNextRefusal(); // (the waiting command's retry, in the pass this wake makes: news comes during its call)
+			slow.newsAtNextRefusal(); // (the waiting command's look, in the pass this wake makes: news comes during its call)
 			devices.put("id:joining", new SlowDevice());
 			com.payonel.modularcomputers.machine.TestBus.of(machine, devices);
 		});
@@ -547,7 +569,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 	void aRedstoneFileReadAnewKeepsASetsEnd() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
 		devices.put(Motherboard.exp(1), card);
-		file("seek.lua", """
+		file("seek.lua", WAITS + """
 			local sys = require("sys")
 			local fd = assert(sys.open("/dev/redstone0"))
 			assert(sys.ioctl(fd, "set", {north = {powered = 7}}))
@@ -555,7 +577,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			sys.poll({[fd] = {PRI = true}}, 1) -- (a poll takes what's come into the file)
 			assert(sys.lseek(fd, 0))
 			sys.read(fd, 1000)
-			local ended = sys.ioctl(fd, "read")
+			local ended = waitread(fd)
 			local out = io.open("/out", "w")
 			out:write(tostring(ended and ended.event), " ", tostring(ended and ended.ok), "\\n")
 			out:close()

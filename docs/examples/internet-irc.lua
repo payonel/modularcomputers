@@ -20,7 +20,8 @@ end
 
 local card = assert(sys.open(CARD))
 local irc = assert(sys.ioctl(card, "connect", host, port, port == TLS_PORT))
-local connected = assert(sys.ioctl(irc, "read", "actions")) -- waits until it has, or couldn't
+sys.poll({[irc] = {PRI = "actions"}}) -- waits until it has, or couldn't
+local connected = assert(sys.ioctl(irc, "read", "actions"))
 if not connected.ok then
   io.stderr:write("internet-irc: ", connected.why, " ", connected.reason or "", "\n") -- network connection_refused...
   os.exit(1)
@@ -34,7 +35,8 @@ local function send(line)
     if data == "" then
       return
     end
-    assert(sys.ioctl(irc, "read", "events")) -- full: waits until there's room again
+    sys.poll({[irc] = {PRI = "events"}}) -- full: waits until there's room again
+    assert(sys.ioctl(irc, "read", "events"))
   end
 end
 

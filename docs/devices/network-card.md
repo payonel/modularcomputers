@@ -77,14 +77,15 @@ the oldest go, and the next one read says how many did (a `lost n` line before i
 - **Writing** is refused: opening it for writing fails with `EACCES`. Frames are sent through
   sockets, or the `send` and `broadcast` methods.
 - **poll:** `IN` and `PRI` while a line waits to be read.
-- **ioctls** are the card's methods, by name, with their arguments, in any open mode, and `read`, the next
-  entry of its traffic as a table:
+- **From a program**, the [devices library](/mcos/devices-library/) has the card's methods, and `read`, the
+  next entry of its traffic as a table, waiting for one. The file's ioctls are the same, by name, in any
+  open mode, and [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls).
 
 ```lua
-local sys = require("sys")
-local card = assert(sys.open("/dev/network0"))
-print(sys.ioctl(card, "address"))  -- this card's address
-sys.ioctl(card, "setWake", "letmein")
+local devices = require("devices")
+local card = assert(devices.open("network0"))
+print(card.address())  -- this card's address
+card.setWake("letmein")
 ```
 
 A method's failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "limit", ...}`); a
@@ -233,7 +234,7 @@ echo hello | nc <the server card's address> 7
 
 ### Wake-on-LAN
 
-The card's `setWake` and `getWake` methods as ioctls, and a datagram to wake another computer. On
+The card's `setWake` and `getWake` methods, and a datagram to wake another computer. On
 the computer to be woken, `lua network-wol.lua enable letmein`, then `poweroff`; from another,
 `lua network-wol.lua <its card's address> letmein`.
 

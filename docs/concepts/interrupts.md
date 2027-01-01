@@ -57,9 +57,11 @@ is used: reading a serial port's data register gives what's there, and the CPU s
 interrupt until there's more. Reading in a loop without waiting would spin, calling the device
 thousands of times for nothing, at the CPU's running power.
 
-In [mcos](/mcos/) a read does block: `io.read()` returns when there's a line, and a device file's
-`read` when there's an item. That's the kernel's work, the same wait and read done for you: it puts
-your process to sleep until the device's interrupt, and gives you what the device had.
+In [mcos](/mcos/) the calls made for convenience do wait: `io.read()` returns when there's a line, and the
+[devices library](/mcos/devices-library/)'s `robot.read("actions")` when there's a result. It's the same
+wait and read done for you: your program sleeps until the device's interrupt, and gets what the device had.
+A device file's ioctls are the device's methods as they are, so they never wait, as at the board:
+`sys.poll` is their `board.waitForInterrupt`.
 
 ## One action at a time
 
@@ -77,15 +79,17 @@ ok = true}`, or `ok = false` and why.
   it, then give the action again. A robot held in a field refuses with `held`, the same shape. Every such
   device has `sync`, which never waits either: `true` when no action of its own is under way, else
   `false`.
-- **Under mcos**, the kernel does that for you: an action given to a busy device blocks the thread that
-  gave it, and only that thread, until the device can take it, then starts it and returns. So a
-  series of actions runs in order, and more work at once means more
-  [threads](/mcos/threads/). Each device's page says which of its methods are free of this (a robot's
-  `get` and `stop`; a field card's `stop`); the others take their turn, readings too (a
-  robot's `position`, a redstone card's `get`), so they see the action before them done. A `stop`
-  (a line `stop` too) also ends the threads waiting to give that device an action. Its `sync`
-  waits until the device is idle (`devices.sync`), saying nothing of how the actions went: their
-  results do.
+- **Through a device file's ioctls** it's the same: `nil, "busy", "EBUSY"` and the refusal, at once, and
+  `sync` answers `true` or `false`. `sys.poll`'s `OUT` waits until the device can take an action.
+- **With the [devices library](/mcos/devices-library/#one-action-at-a-time)** that wait is done for you: an
+  action given to a busy device blocks the thread that gave it, and only that thread, until the device can
+  take it, then starts it and returns; so does a line written to the device's file. So a series of actions
+  runs in order, and more work at once means more [threads](/mcos/threads/). `devices.sync` waits until the
+  device is idle, saying nothing of how the actions went: their results do.
+
+Each device's page says which of its methods are free of this (a robot's `get` and `stop`; a field card's
+`stop`); the others take their turn, readings too (a robot's `position`, a redstone card's `get`), so
+they see the action before them done.
 
 A failure ends its own action only: the next one runs as any would. There's no queue of actions to
 drain and no fault to clear.

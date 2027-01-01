@@ -1,11 +1,10 @@
 -- A doorbell: when a button wired to the computer is pressed, play a two-tone chime ("ding-dong").
 --
--- The button's signal comes in on a redstone card (its file, /dev/redstone0, a line a face:
--- "face level powered"). The chime is 16-bit, so the program sets the sound card with OSS's
--- ioctls (format, channels, rate), as any Linux program sets /dev/dsp, and makes the chime once.
--- After each ring, SNDCTL_DSP_SYNC waits until it has played out, so a second press while it
--- rings does not pile up rings. sys.poll waits for the redstone card's change (PRI): no busy wait.
-local sys = require("sys")
+-- The button's signal comes in on a redstone card, whose read waits for its next change: no busy
+-- wait. The chime is 16-bit, so the program sets the sound card's format, and makes the chime once.
+-- It's written to /dev/dsp, whose write waits while the card's buffer is full, and devices.sync waits
+-- until it has played out, so a second press while it rings does not pile up rings.
+local devices = require("devices")
 
 local BUTTON = "north"   -- the face the button's signal comes in on
 local RATE = 11025       -- samples a second
@@ -26,28 +25,22 @@ end
 
 local chime = tone(DING) .. tone(DONG)
 
-local dsp = assert(sys.open("/dev/dsp", "w"))
-assert(sys.ioctl(dsp, "SNDCTL_DSP_SETFMT", "AFMT_S16_LE"))
-assert(sys.ioctl(dsp, "SNDCTL_DSP_CHANNELS", 1))
-assert(sys.ioctl(dsp, "SNDCTL_DSP_SPEED", RATE))
+local dsp = assert(io.open("/dev/dsp", "w"))
+local card = assert(devices.open("dsp"))
+assert(card.setFormat({rate = RATE, encoding = "s16le", channels = 1})) -- (an open of /dev/dsp to write sets its defaults: so after it)
 
-local redstone = assert(io.open("/dev/redstone0"))
-assert(sys.ioctl(sys.fileno(redstone), "listen", "events")) -- (what the world changes; not the results of sets, which it doesn't read)
-local watch = {[sys.fileno(redstone)] = {PRI = true}}
+local redstone = assert(devices.open("redstone0"))
 
--- The button's level now: the file read again from its start.
-local function pressed()
-  redstone:seek("set", 0)
-  return (tonumber(redstone:read("a"):match(BUTTON .. " (%d+)")) or 0) > 0
-end
-
-local was = pressed()
+local was = redstone.get({BUTTON})[BUTTON].level > 0 -- (whether the button is pressed)
 while true do
-  sys.poll(watch)  -- block until the redstone card changes
-  local now = pressed()
-  if now and not was then
-    sys.write(dsp, chime)            -- waits while the card's buffer is full
-    sys.ioctl(dsp, "SNDCTL_DSP_SYNC") -- and until it has all played
+  local change = assert(redstone.read("events")) -- waits until the card's signals change
+  if change.face == BUTTON then
+    local now = change.level > 0
+    if now and not was then
+      dsp:write(chime)
+      dsp:flush()         -- waits while the card's buffer is full
+      devices.sync(card)  -- and until it has all played
+    end
+    was = now
   end
-  was = now
 end

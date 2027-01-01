@@ -4,18 +4,18 @@
 --
 --   lua bluetooth-switch.lua 5f0c...-... 9a21...-...
 --
--- It uses the card's methods, getLink and setLink, through its file's ioctls; the boards need not be
--- there when it runs. It exits 1 if an id is not a board's.
-local sys = require("sys")
+-- It uses the card's methods, getLink and setLink; the boards need not be there when it runs. It
+-- exits 1 if an id is not a board's.
+local devices = require("devices")
 
 local boards = {...}
 if #boards == 0 then
   io.stderr:write("usage: lua bluetooth-switch.lua board-id...\n")
-  sys.exit(2)
+  os.exit(2)
 end
 
-local card = assert(sys.open("/dev/bluetooth0"))
-local now = sys.ioctl(card, "getLink") -- nil: no link
+local card = assert(devices.open("bluetooth0"))
+local now = card.getLink() -- nil: no link
 
 local target = boards[1]
 for i, id in ipairs(boards) do
@@ -24,9 +24,9 @@ for i, id in ipairs(boards) do
   end
 end
 
-local ok, why = sys.ioctl(card, "setLink", target)
+local ok, why = card.setLink(target)
 if not ok then
   io.stderr:write("bluetooth-switch: ", why, "\n")
-  sys.exit(1)
+  os.exit(1)
 end
 print("linked to " .. target)

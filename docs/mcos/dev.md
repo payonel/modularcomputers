@@ -27,10 +27,9 @@ the method's (`true` for a method that answers nothing); a method's failure is `
 word: `busy`, `fault`, `denied`...), its errno, and then the failure itself, a table of its
 why and its fields (`{why = "fault", condition = "missing", part = "legs", message = "legs required"}`: each why always
 has the same fields; a `message` is for a person to read, never to parse). The errno is `EIO` when the
-device itself is at fault (its why is `fault`: a part missing, an I/O error), `ENODEV` when it's gone, and
-`EINVAL` for any other refusal, as Linux's are. A line written to the file fails with the same ones.
-A device with its results unread takes no more actions: one given then waits, as for a busy device,
-until they're read (see [Queues](/concepts/queues/)).
+device itself is at fault (its why is `fault`: a part missing, an I/O error), `ENODEV` when it's gone,
+`EBUSY` when it can't take the action yet (below), and `EINVAL` for any other refusal, as Linux's are. A
+line written to the file fails with the same ones, but waits rather than fail with `EBUSY`.
 
 ```lua
 local sys = require("sys")
@@ -43,11 +42,18 @@ sys.close(card)
 Two ioctls are the kernel's own, on the file of every device with [queues](/concepts/queues/):
 
 - **`read([queue[, n]])`** gives the next item of a queue, or, with none named, of any the file listens to,
-  in the order they came (`seq`). It waits for one. A queue of bytes must be named, and gives at most `n`.
+  in the order they came (`seq`); `nil` when there's none yet. A queue of bytes must be named, and gives at
+  most `n`.
 - **`listen([queue, ...])`** says which queues the file is given, and polled for, from now on; with none
   named, all of them.
 
-The file is ready for `sys.poll`'s `PRI` while there's something for it to read. Each file open to read is
+**None of these wait**: a device file's ioctls are its device's methods, which
+[never do](/concepts/interrupts/#device-calls-never-wait). `sys.poll` is the wait, and with it you write
+your own loops. The [devices library](/mcos/devices-library/) has these same calls with the waiting done,
+which is what most programs want.
+
+The file is ready for `sys.poll`'s `PRI` while there's something for it to read: of any queue it listens to,
+or, asked for by a queue's name (`PRI = "actions"`), of that one. Each file open to read is
 given everything that comes after its open, so a program and a `cat` each see it all, and at most 32
 items of each queue wait in a file. With that full, a lossless queue is held up till the file is read or
 closed, everyone's next action with it, and of a lossy one the file's oldest goes, counted in `lost`:
@@ -59,7 +65,11 @@ are on its page.
 local sys = require("sys")
 local robot = assert(sys.open("/dev/robotics0"))
 local action = assert(sys.ioctl(robot, "walk", 3))
-local done = sys.ioctl(robot, "read", "actions")  -- waits for its result
+local done = sys.ioctl(robot, "read", "actions")
+while not done do                          -- (nil: nothing yet)
+  sys.poll({[robot] = {PRI = "actions"}})  -- sleeps until there's a result
+  done = sys.ioctl(robot, "read", "actions")
+end
 print(done.action == action, done.ok)
 ```
 
@@ -68,14 +78,26 @@ program's own: its queues are read with the same `read` and `listen`, the queue 
 `sys.close` ends it, as does the program's end.
 
 A device that does [one action at a time](/concepts/interrupts/#one-action-at-a-time) (a robot,
-a crafting card, a field card, a redstone card, a robotic piston) makes an ioctl or a write given while it's busy
-wait, the calling thread only, until the device takes it: so actions given in a row happen in
-order. A `stop` of the device (a line `stop` too) ends those waits, `ECANCELED`, and a device gone
-ends them, `ENODEV`. A last line written with no end goes as the file closes: its close waits for a
-busy device as a write would, and so does a process ending with the file still open: it ends once
-the line has gone, as Linux's exit closes its files (a `kill -9` drops it). Its `sync` ioctl waits until it's
-idle, no action of its own under way, as OSS's `SNDCTL_DSP_SYNC` waits for a sound card's: `true`,
-reading nothing (its results say how its actions went).
+a crafting card, a field card, a redstone card, a robotic piston) can't take an ioctl that's an action
+while another runs, while a field holds its robot, or while its results, unread, fill their
+[queue](/concepts/queues/): it fails with `EBUSY`. Its file is ready for `sys.poll`'s `OUT` when it can
+take one, and its `sync` ioctl says whether it's idle (`true` or `false`).
+
+<!-- lua-fragment -->
+```lua
+-- Gives the robot an action once it can take it: what robot.walk(3) does in the devices library.
+local action, why, errno = sys.ioctl(robot, "walk", 3)
+while errno == "EBUSY" do
+  sys.poll({[robot] = {OUT = true}})
+  action, why, errno = sys.ioctl(robot, "walk", 3)
+end
+```
+
+**A line written to the file waits its turn**, as a write does: the calling thread only, until the device
+takes it, so lines written in a row happen in order. A `stop` of the device (a line `stop` too) ends those
+waits, `ECANCELED`, and a device gone ends them, `ENODEV`. A last line written with no end goes as the file
+closes: its close waits for a busy device as a write would, and so does a process ending with the file
+still open: it ends once the line has gone, as Linux's exit closes its files (a `kill -9` drops it).
 
 ## Watching what a device gives: evtest
 
@@ -380,7 +402,7 @@ card's [events](/devices/sound-card/#events), how full its buffer is, and opened
 | `SNDCTL_DSP_CHANNELS` | 1 or 2 | sets and answers the channels |
 | `SNDCTL_DSP_GETODELAY` | | the bytes queued |
 | `SNDCTL_DSP_RESET` | | drops what is queued |
-| `SNDCTL_DSP_SYNC` | | waits until what is queued has played |
+| `SNDCTL_DSP_SYNC` | | whether all that was queued has played (it doesn't wait, as no device's ioctl here does; the library's `devices.sync` waits) |
 
 An ADPCM block's size (WAV's block align), which OSS never had, is the card's own method:
 `sys.ioctl(fd, "setFormat", {block = 1024})`. [`aplay`](/programs/aplay/) plays WAV files.

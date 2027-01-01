@@ -59,8 +59,9 @@ files (`sys`), and the `devices` library over them. Which you use depends on whe
 
 Programs under [mcos](/mcos/) never call a device directly. The kernel owns every device and shows
 every one as a file in [/dev](/mcos/dev/). You open a file, read it, write it, or poll it, as on
-Linux, and its ioctls are the device's methods by name: `sys.ioctl(fd, "push", "front")` calls a
-piston's `push`. Each device page has an *In mcos* section saying what its file does.
+Linux, and the [devices library](/mcos/devices-library/) gives it as a table of its methods:
+`piston.push("front")`. Under that, the file's ioctls are the methods by name (`sys.ioctl(fd, "push",
+"front")`), for a program that wants to do its own waiting. Each device page has an *In mcos* section saying what its file does.
 
 ```sh
 lsdev -i
@@ -73,7 +74,7 @@ line a face, an event a line. A line written to a device's file is a call of one
 by the method's own name, then its arguments, as its ioctl is (`set north 15` is
 `set({north = {powered = 15}})`); a line that isn't one fails the write with `EINVAL`. A device
 with no data says what it is when read (its type, id and
-methods), and is used through its ioctls. A network card's data goes through sockets
+methods), and is used through its methods. A network card's data goes through sockets
 ([Networking](/mcos/networking/)); its file is its traffic. Terminals are merged into the console
 (`/dev/console`).
 

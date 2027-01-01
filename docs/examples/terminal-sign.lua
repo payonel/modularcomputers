@@ -1,11 +1,10 @@
 -- Put up a notice on a screen: lua terminal-sign.lua terminal0 "Back in five minutes"
 --
--- The program writes to the terminal itself, through its file's write ioctl (the terminal's
--- method), not through a tty: so it works from a service with no terminal of its own too. A
+-- The program writes to the terminal itself, with its write method, not through a tty: so it works from a service with no terminal of its own too. A
 -- terminal's writes are raw (no tty turns "\n" into "\r\n"), and the program places every line
 -- with the cursor-position sequence anyway. It clears the screen, draws a framed box in the middle
 -- in bright yellow on blue, and hides the cursor. getSize says how big the screen is.
-local sys = require("sys")
+local devices = require("devices")
 
 local ESC = "\27"
 local COLORS = ESC .. "[1;33;44m"  -- bold, yellow text, blue background
@@ -18,8 +17,8 @@ if not (name and message) then
   os.exit(2)
 end
 
-local fd = assert(sys.open("/dev/" .. name))
-local columns, rows = sys.ioctl(fd, "getSize")
+local screen = assert(devices.open(name))
+local columns, rows = screen.getSize()
 assert(columns, rows)
 
 local width = math.min(#message + 2 * PADDING + 2, columns)
@@ -36,6 +35,5 @@ local edge = "+" .. ("-"):rep(inner) .. "+"
 local middle = "|" .. (" "):rep((inner - #message) // 2) .. message
 middle = middle .. (" "):rep(inner + 1 - #middle) .. "|"
 
-assert(sys.ioctl(fd, "write", ESC .. "[2J" .. ESC .. "[?25l" .. COLORS
+assert(screen.write(ESC .. "[2J" .. ESC .. "[?25l" .. COLORS
   .. at(top, edge) .. at(top + 1, middle) .. at(top + 2, edge) .. PLAIN))
-sys.close(fd)

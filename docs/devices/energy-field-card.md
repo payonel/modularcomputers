@@ -88,8 +88,9 @@ echo stop > /dev/field0
 echo release > /dev/field0
 ```
 
-Its ioctls are its methods, by name, and `read`, which gives the next result or notice, waiting for one;
-`sys.poll`'s `PRI` says there's one to read.
+From a program, the [devices library](/mcos/devices-library/) has its methods, and waits for its turn and for
+what it gives: `card.move(0, 0, 4)`, then `card.read("actions")`. Its file's ioctls are the same methods, by
+name, and `read`, and [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls).
 `ls /sys/class/field/field0/methods` lists its methods.
 
 ## With evtest
@@ -173,8 +174,7 @@ local idle = {state = "idle"}
 ### sync() → boolean
 
 Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
-in its results.
+mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
 
 ## Results and notices
 

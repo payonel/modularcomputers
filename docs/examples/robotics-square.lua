@@ -1,13 +1,12 @@
 -- Walk the robot round a square, SIDE blocks a side, coming back where it started, facing as it
--- did. Each move is a method of the robotics device (an ioctl on its file) that answers at once with
--- its number, and its result comes later in the device's actions queue, saying whether it got there
--- (ok) or why not: the read ioctl waits for the next one. A result's action is the number of the move
--- it's for. If a walk is blocked, it stops there and says why (exit status 1).
-local sys = require("sys")
+-- did. Each move is a method of the robotics device that answers with its number, and its result
+-- comes later in the device's actions queue, saying whether it got there (ok) or why not: read waits
+-- for the next one. A result's action is the number of the move it's for. If a walk is blocked, it stops there and says why (exit status 1).
+local devices = require("devices")
 
 local SIDE = tonumber(arg[1] or "4")
 
-local robot = assert(sys.open("/dev/robotics0"))
+local robot = assert(devices.open("robotics0"))
 
 -- What a failed end says: its why, and a blocked one's block's name (- when none is named: its name is "") and the face
 -- that met it.
@@ -20,13 +19,13 @@ end
 
 -- Gives the robot an action and waits for its result: ok, or false and why.
 local function go(method, ...)
-  local action, why = sys.ioctl(robot, method, ...) -- (its number, or nil and why it couldn't be given)
+  local action, why = robot[method](...) -- (its number, or nil and why it couldn't be given)
   if not action then
     return false, why
   end
   local done
   repeat
-    done = assert(sys.ioctl(robot, "read", "actions")) -- the next result, waiting for it
+    done = assert(robot.read("actions")) -- the next result, waiting for it
   until done.action >= action
   return done.ok, reason(done)
 end

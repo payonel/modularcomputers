@@ -53,11 +53,13 @@ echo setLink > /dev/bluetooth0
 ```
 
 The card has no events, so `poll` never reports it `PRI`; the file is always readable (`IN`) and
-writable (`OUT`). Its ioctls are the card's methods, by name, in any open mode:
+writable (`OUT`). Its ioctls are the card's methods, by name, in any open mode, and a program calls them with the
+[devices library](/mcos/devices-library/):
 
-<!-- lua-fragment -->
 ```lua
-sys.ioctl(fd, "setLink", "5f0c0000-0000-0000-0000-000000000000")
+local devices = require("devices")
+local card = assert(devices.open("bluetooth0"))
+card.setLink("5f0c0000-0000-0000-0000-000000000000")
 ```
 
 A method that fails answers `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (see [/dev](/mcos/dev/));

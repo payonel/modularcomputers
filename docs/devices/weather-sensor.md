@@ -39,19 +39,22 @@ look at the weather is not a change. Opening it to write fails with `EACCES`.
 cat /dev/weather0   # waits, then prints each change
 ```
 
-The file's ioctls are the sensor's methods, by name, in any open mode. The weather now, without
-waiting for a change, is `getWeather`:
+The weather now, without waiting for a change, is the sensor's `getWeather`:
 
-<!-- lua-fragment -->
 ```lua
-local now = sys.ioctl(fd, "getWeather")  -- "clear", "rain", "snow" or "thunder"
+local devices = require("devices")
+local sensor = assert(devices.open("weather0"))
+print(sensor.getWeather())    -- "clear", "rain", "snow" or "thunder"
+print(sensor.read().new)      -- the weather after the next change, waiting for it
 ```
+
+The file's ioctls are the same methods, by name, in any open mode, and `read`, which
+[never waits](/mcos/dev/#a-devices-methods-are-its-ioctls) (`nil`: no change yet; `sys.poll`'s `PRI` says when).
 
 A sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
 [The sys library](/mcos/sys-api/)). Each file open on the sensor gets every change from
-its opening on. The `read` ioctl gives the next as a table, waiting for one; within one
-file, its lines and `read` take from the same events, in order: a change read as a line isn't there
-for `read`. To wait for a limited time, `sys.poll` first (`PRI`).
+its opening on. Within one file, its lines and `read` take from the same events, in order: a change read as
+a line isn't there for `read`.
 
 ## With evtest
 

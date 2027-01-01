@@ -45,16 +45,16 @@ next one. Opening it to write fails with `EACCES`.
 tail -f /dev/hearing0
 ```
 
-The file's ioctls are the sensor's methods, by name, in any open mode,
-and `read`, which gives the next event as a table, with numbers for its coordinates, waiting for one:
-`sys.ioctl(fd, "read")`. A
+The [devices library](/mcos/devices-library/) gives the events as tables, with numbers for their coordinates:
+`devices.open("hearing0").read()` waits for the next one, and `devices.event(sensor, 5)` waits at most that
+long. The file's ioctls are the sensor's methods, by name, in any open mode, and `read`, which
+[never waits](/mcos/dev/#a-devices-methods-are-its-ioctls) (`nil`: none yet; `sys.poll`'s `PRI` says when). A
 sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
 [The sys library](/mcos/sys-api/)).
 
 Each file open on the sensor gets everything from its opening on (a program and a `tail -f` each see it
 all). Within one file, its lines and `read` take from the same events, in order: one read as a line
-is gone from that file's `read`, and the other way round. To wait for a limited time, `sys.poll` first
-(`PRI`).
+is gone from that file's `read`, and the other way round.
 
 ## With evtest
 
@@ -82,7 +82,7 @@ Each sound heard waits in its one [queue](/concepts/queues/), `events`: at the b
 
 <!-- lua-fragment -->
 ```lua
-local event = sys.ioctl(fd, "read")  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
+local event = sensor.read()  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
 ```
 
 | Field | Value |

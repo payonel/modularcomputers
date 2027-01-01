@@ -2,9 +2,9 @@
 -- world's time ("Day 4 11:20:00 rain"), so `cat /home/weather.log` shows a world's history.
 --
 -- It reads the sensor's file, a line a change: read blocks until the weather changes, which may be
--- a long while. A first line notes the weather when the program started (the sensor's getWeather,
--- through its file's ioctl), since that is not a change.
-local sys = require("sys")
+-- a long while. A first line notes the weather when the program started (the sensor's getWeather
+-- method), since that is not a change.
+local devices = require("devices")
 
 local LOG = "/home/weather.log"
 
@@ -16,7 +16,7 @@ local function note(text)
   log:close() -- (on the disk at once)
 end
 
-note(sys.ioctl(sys.fileno(sensor), "getWeather") .. " (started)")
+note(devices.open("weather0").getWeather() .. " (started)")
 for line in sensor:lines() do
   note(line) -- "rain", or "lost n" when changes were dropped
 end

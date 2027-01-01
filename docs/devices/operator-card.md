@@ -41,8 +41,11 @@ any player.
   the next one, so a `cat` or `tail -f` left running shows commands as they run. The card keeps as many
   as its `events` [queue](/concepts/queues/) holds; a `lost n` line says some went before a reader took them.
 - **Poll:** `IN` and `PRI` once a line is there to read.
-- **ioctls:** its methods below, by name, in any open mode:
-  `sys.ioctl(fd, "command", "time set day")`; and `read`, its log's next entry as a table. A failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the
+- **From a program:** its methods below, with the [devices library](/mcos/devices-library/):
+  `devices.open("operator0").command("time set day")`; and `read`, its log's next entry as a table, waiting
+  for one.
+- **ioctls:** the same methods, by name, in any open mode, and `read`, which
+  [never waits](/mcos/dev/#a-devices-methods-are-its-ioctls). A failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the
   failure.
   `setLabel` sets its label, as on every device file.
 
@@ -105,7 +108,7 @@ Endless day: at dusk the program writes two commands to the card's file:
 {% include operator-daylight.lua %}
 ```
 
-A file of commands run through the `command` ioctl, each logged, stopping at the first that fails:
+A file of commands run through the card's `command`, each logged, stopping at the first that fails:
 
 ```lua
 {% include operator-script.lua %}

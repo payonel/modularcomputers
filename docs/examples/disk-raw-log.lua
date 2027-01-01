@@ -9,11 +9,11 @@
 -- read, written and sought anywhere. This log keeps a 16-byte header at offset 0 saying how many
 -- bytes of lines follow it ("rawlog " and eight digits), and the lines right after. A disk never
 -- written is all zeros, which reads as an empty log.
-local sys = require("sys")
+local devices = require("devices")
 
 local HEADER = 16 -- bytes of the header, at offset 0
 local MAGIC = "rawlog " -- how a header starts
-local CHUNK = 4096 -- the most a disk's read gives at once
+local CHUNK = 4096 -- the most read at once
 
 local command, diskname = ...
 diskname = diskname or "storage1"
@@ -24,34 +24,27 @@ local function die(...)
   os.exit(1)
 end
 
-local fd, why = sys.open("/dev/" .. diskname, "r+")
-if not fd then
-  die(diskname, ": ", why)
+local device, why = devices.open(diskname)
+if not device then
+  die(why)
 end
-local mode = sys.ioctl(fd, "getMode")
+local mode = device.getMode()
 if mode ~= "raw" then
   die(diskname, " is ", tostring(mode), ": wipe it raw first (a Disk Station's wipe)")
 end
-local capacity = assert(sys.ioctl(fd, "getCapacity"))
+local capacity = assert(device.getCapacity())
+local disk = assert(io.open("/dev/" .. diskname, "r+b")) -- (its bytes)
 
--- Bytes from an offset, as many as asked (a read gives at most CHUNK).
+-- Bytes from an offset, as many as asked (fewer at the disk's end).
 local function readat(offset, n)
-  assert(sys.lseek(fd, offset, "set"))
-  local parts = {}
-  while n > 0 do
-    local data = assert(sys.read(fd, math.min(n, CHUNK)))
-    if data == "" then
-      break -- the disk's end
-    end
-    parts[#parts + 1] = data
-    n = n - #data
-  end
-  return table.concat(parts)
+  assert(disk:seek("set", offset))
+  return disk:read(n) or ""
 end
 
 local function writeat(offset, data)
-  assert(sys.lseek(fd, offset, "set"))
-  assert(sys.write(fd, data))
+  assert(disk:seek("set", offset))
+  assert(disk:write(data))
+  assert(disk:flush())
 end
 
 -- How many bytes of lines there are (0 for a disk that holds no log yet).
@@ -87,4 +80,4 @@ elseif command == "clear" then
 else
   die("usage: disk-raw-log.lua add|show|clear [disk]")
 end
-sys.close(fd)
+disk:close()

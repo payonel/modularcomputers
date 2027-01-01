@@ -333,7 +333,7 @@ class BufferedMcosTest extends McosHarness {
 	}
 
 	/** A reader that keeps reading, however late, until it has its action's result: its events, how many were lost. */
-	private static final String READER = """
+	private static final String READER = WAITS + """
 		local sys = require("sys")
 		local fd = assert(sys.open("/dev/fabricator0"))
 		local started = io.open("/started", "w") started:close()
@@ -341,7 +341,7 @@ class BufferedMcosTest extends McosHarness {
 		sys.sleep(%s) -- (late: more than its file's pipe holds come meanwhile)
 		local news, lost, ended = 0, 0, false
 		while not ended do
-		  local event = sys.ioctl(fd, "read")
+		  local event = waitread(fd)
 		  lost = lost + (event.lost or 0)
 		  if event.event == "work" then ended = true else news = news + 1 end
 		end

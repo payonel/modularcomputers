@@ -52,19 +52,23 @@ Its file is `/dev/actuator0` (`actuator1` for the next; its type is `actuator`, 
   ([Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)).
 - **Poll:** ready for `IN` and `PRI` while a move's result is waiting to be read.
 - **ioctls:** its methods below, by name, with the face as their argument, and `read`, the next move's
-  result as a table, waiting for it. A move that can't start is
-  `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "bad_argument", argument = 1, value =
+  result as a table (`nil`: none yet). None waits
+  ([/dev](/mcos/dev/#a-devices-methods-are-its-ioctls)). A move that can't start is
+  `nil`, its why, `EINVAL` (`EIO` for a `fault`, `EBUSY` while another runs) and the failure itself (`{why = "bad_argument", argument = 1, value =
   "sideways", expected = "face"}`); a
   piston that has left the bus (its cable cut, say) is `ENODEV`. `setLabel` sets its label, as on
   every device file.
 
-A piston does [one action at a time](/concepts/interrupts/#one-action-at-a-time). A move given while one
-runs waits, in mcos its thread only, until the arm has moved.
+A piston does [one action at a time](/concepts/interrupts/#one-action-at-a-time). With the
+[devices library](/mcos/devices-library/), a move given while one runs waits, its thread only, until the arm
+has moved:
 
-<!-- lua-fragment -->
 ```lua
-local action, why = sys.ioctl(piston, "push", "front")
-local done = sys.ioctl(piston, "read", "actions")
+local devices = require("devices")
+local piston = assert(devices.open("actuator0"))
+piston.extend("front")
+piston.retract("front")              -- once it's out
+local done = piston.read("actions")  -- how the first went, waiting for it
 ```
 
 ## With evtest
@@ -119,8 +123,7 @@ cable port's side it's blocked, as `push` is.
 ### sync() → boolean
 
 Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos its ioctl (and `devices.sync`) waits until it's idle, and answers `true`. How its actions went is
-in its results.
+mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
 
 ## Results
 

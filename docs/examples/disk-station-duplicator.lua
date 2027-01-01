@@ -9,15 +9,14 @@
 -- seconds ("get", its method), sleeping in between (sys.sleep blocks: it uses no time). A disk is
 -- done once, when it appears in the target slot; take it out and put in the next.
 local sys = require("sys")
+local devices = require("devices")
 
 local POLL = 1 -- seconds between looks at the slots
 
-local station, logname = ...
-station = "/dev/" .. (station or "diskstation0")
+local name, logname = ...
 logname = logname or "/home/duplicator.log"
 
-local file = assert(io.open(station))
-local fd = sys.fileno(file)
+local station = assert(devices.open(name or "diskstation0"))
 
 local function log(line)
   local out = assert(io.open(logname, "a"))
@@ -27,17 +26,17 @@ end
 
 local waiting = true -- the target slot was empty at the last look (a disk in at the start is done)
 while true do
-  local slots = sys.ioctl(fd, "get")
-  if type(slots) == "table" and slots.target and waiting then
+  local slots = station.get()
+  if slots and slots.target and waiting then
     local action = slots.source and "clone" or "install"
-    local ok, why = sys.ioctl(fd, action)
+    local ok, why = station[action]()
     if ok then
-      local disk = assert(sys.ioctl(fd, "get")).target
+      local disk = assert(station.get()).target
       log(string.format("%s: done, tier %d %s, %d bytes used", action, disk.tier, disk.mode, disk.used))
     else
       log(action .. ": failed: " .. tostring(why))
     end
   end
-  waiting = not (type(slots) == "table" and slots.target)
+  waiting = not (slots and slots.target)
   sys.sleep(POLL)
 end

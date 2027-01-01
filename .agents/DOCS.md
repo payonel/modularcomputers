@@ -81,6 +81,11 @@ order: 10                   # place within the section (lower first)
   `{% include name.lua %}`, from `docs/examples/` (Jekyll's includes directory; the files are also
   published there, for download). Show a whole program, not a fragment: the manual teaches that a
   program blocks (a read, `sys.sleep`, `sys.poll`) and never yields.
+- **An example uses the calls that wait** (the user's, 2026-12-31): the `devices` library, `http`, `io` and
+  `sys`, and stays simple. An ioctl never waits, and neither does the board: the pages about them
+  (`mcos/dev`, `mcos/sys-api`, `concepts/queues`, `concepts/device-layers`) say so and show the loop to
+  write round `sys.poll` or `board.waitForInterrupt`. Only an example about lower-level programming
+  (`layers-sys`, `layers-board`, `os-*`) has such a loop.
 - Every example in `docs/examples/` is run by a test, and `DocsLuaTest` compiles every `lua` block
   in every page. The tests are in `common/src/test/.../runtime/` (`ExamplesTest` and one class a
   group of devices, `*ExamplesTest`, each on `McosHarness`: a computer booting mcos); a device only

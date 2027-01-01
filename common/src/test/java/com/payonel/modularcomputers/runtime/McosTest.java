@@ -724,7 +724,7 @@ class McosTest extends McosHarness {
 		var card = new com.payonel.modularcomputers.device.InternetCard();
 		devices.put(Motherboard.exp(0), card);
 		ticks.add(card::tick); // (its block's tick)
-		file("fail.lua", """
+		file("fail.lua", WAITS + """
 			local sys = require("sys")
 			local card = assert(sys.open("/dev/internet0"))
 			local url = "http://127.0.0.2:1/" -- (loopback: denied, once its thread judges it)
@@ -739,7 +739,7 @@ class McosTest extends McosHarness {
 			out:write(tostring(r), " ", w, " ", f2.reason, " ", f2.value, "\\n")
 			local _, w3, _, f3 = sys.ioctl(pages[1], "read", "tail")
 			out:write(w3, " ", f3.kind, " ", f3.value, "\\n")
-			local entry = sys.ioctl(card, "read", "events")
+			local entry = waitread(card, "events")
 			out:write(entry.event, " ", tostring(entry.ok), " ", entry.method, " ", entry.url, " ", entry.why, " ", entry.reason, " ", entry.value, " ",
 			  entry.call.args[1], " ", entry.call.progress.status, " ", tostring(entry.failure), "\\n")
 			out:close()
@@ -828,7 +828,7 @@ class McosTest extends McosHarness {
 		card.runWith(command -> new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 7, "did " + command, ""));
 		devices.put(Motherboard.exp(0), card);
 		boot();
-		file("both.lua", """
+		file("both.lua", WAITS + """
 			local sys = require("sys")
 			local fd = assert(sys.open("/dev/operator0", "r+"))
 			assert(sys.write(fd, "command one\\n"))
@@ -836,7 +836,7 @@ class McosTest extends McosHarness {
 			local out = assert(io.open("/both", "w"))
 			out:write(tostring(ready.IN), " ", tostring(ready.OUT), " ", sys.read(fd, 100))
 			assert(sys.write(fd, "command two\\n"))
-			out:write(sys.ioctl(fd, "read").command, "\\n")
+			out:write(waitread(fd).command, "\\n")
 			sys.close(fd)
 			out:close()
 			""");
@@ -1180,16 +1180,16 @@ class McosTest extends McosHarness {
 		devices.put(Motherboard.exp(0), card);
 		devices.put(Motherboard.exp(1), motion);
 		boot();
-		file("p.lua", """
+		file("p.lua", WAITS + """
 			local sys = require("sys")
 			local out = io.open("/got", "w")
 			local sensor = assert(sys.open("/dev/motion0"))
 			sys.poll({[sensor] = {IN = true}})
-			out:write(sys.ioctl(sensor, "read").name, "\\n")
+			out:write(waitread(sensor).name, "\\n")
 			local red = assert(sys.open("/dev/redstone0"))
 			sys.poll({[red] = {PRI = true}})
 			local n = 0
-			while next(sys.poll({[red] = {PRI = true}}, 0)) do sys.ioctl(red, "read") n = n + 1 end
+			while next(sys.poll({[red] = {PRI = true}}, 0)) do waitread(red) n = n + 1 end
 			out:write(n, " ", tostring(sys.poll({[red] = {PRI = true}}, 0)[red] ~= nil), "\\n")
 			out:close()
 			""");
@@ -1207,11 +1207,11 @@ class McosTest extends McosHarness {
 	void aDisksChangesAreReadFromItsFilesEventsQueue() {
 		Path data = dataDisk();
 		boot();
-		file("c.lua", """
+		file("c.lua", WAITS + """
 			local sys = require("sys")
 			local disk = assert(sys.open("/dev/storage1"))
 			sys.poll({[disk] = {PRI = true}})
-			local change = sys.ioctl(disk, "read", "events")
+			local change = waitread(disk, "events")
 			local out = io.open("/got", "w")
 			out:write(tostring(type(change) == "table"), "\\n")
 			out:close()

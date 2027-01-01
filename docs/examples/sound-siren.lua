@@ -1,12 +1,12 @@
 -- An alarm siren: lua sound-siren.lua [seconds]
 --
 -- A tone sweeps up and down and swings between the card's two speakers, for SECONDS, or until
--- someone runs `touch /tmp/siren.off`. It drives the sound card through its own methods, which are
--- its /dev/dsp file's ioctls: setFormat (stereo), getFormat, write (which takes only what fits in
--- the buffer and says how much: the program reads the card's next event, that it has played down
--- to half, before it writes the rest), sync (has it all played?), getDelay (what is still queued) and reset (drop it,
--- so the siren stops at once rather than playing on for its last second).
+-- someone runs `touch /tmp/siren.off`. The sound is written to /dev/dsp, whose write waits while the
+-- card's buffer is full; the card's own methods do the rest: setFormat (stereo), getFormat, getDelay
+-- (what is still queued), reset (drop it, so the siren stops at once rather than playing on for its
+-- last second) and sync (wait until it has all played).
 local sys = require("sys")
+local devices = require("devices")
 
 local SECONDS = tonumber(arg[1]) or 10  -- how long it sounds, unless stopped
 local RATE = 8000        -- frames a second (each frame a left and a right sample)
@@ -17,9 +17,10 @@ local SILENCE = 128      -- an unsigned 8-bit sample's middle
 local VOLUME = 90        -- how far a wave swings from it
 local STOP = "/tmp/siren.off"  -- the file that stops it
 
-local dsp = assert(sys.open("/dev/dsp", "r+"))  -- (to write, and to read its events)
-assert(sys.ioctl(dsp, "setFormat", {rate = RATE, encoding = "u8", channels = 2}))
-local format = sys.ioctl(dsp, "getFormat")
+local dsp = assert(io.open("/dev/dsp", "w"))
+local card = assert(devices.open("dsp"))
+assert(card.setFormat({rate = RATE, encoding = "u8", channels = 2})) -- (an open of /dev/dsp to write sets its defaults: so after it)
+local format = card.getFormat()
 print(("siren: %d Hz, %s, %d channels"):format(format.rate, format.encoding, format.channels))
 
 -- Frames 'from' to 'from + count - 1' of the siren, as bytes: left, right, left, right...
@@ -36,37 +37,24 @@ local function frames(from, count)
   return table.concat(out)
 end
 
--- Queue all of 'data', waiting for room as the card plays: false if told to stop meanwhile.
-local function play(data)
-  while #data > 0 do
-    local taken = assert(sys.ioctl(dsp, "write", data))
-    data = data:sub(taken + 1)
-    if #data > 0 then
-      sys.ioctl(dsp, "read", "events")  -- waits: the card says when half its buffer is free
-    end
-    if sys.stat(STOP) then
-      return false
-    end
-  end
-  return true
-end
-
 local total, step = math.floor(SECONDS * RATE), math.floor(CHUNK * RATE)
 local stopped = false
 for from = 0, total - 1, step do
-  if not play(frames(from, math.min(step, total - from))) then
+  dsp:write(frames(from, math.min(step, total - from)))
+  dsp:flush()  -- waits while the card's buffer is full
+  if sys.stat(STOP) then
     stopped = true
     break
   end
 end
 
 if stopped then
-  local queued = sys.ioctl(dsp, "getDelay")
-  sys.ioctl(dsp, "reset")  -- silence, now
+  local queued = card.getDelay()
+  card.reset()  -- silence, now
   sys.unlink(STOP)
   print(("siren: stopped (%d bytes not played)"):format(queued))
 else
-  sys.ioctl(dsp, "sync")  -- waits until it has all played
+  devices.sync(card)  -- waits until it has all played
   print("siren: done")
 end
-sys.close(dsp)
+dsp:close()

@@ -25,7 +25,8 @@ local sys = require("sys")
 - **A call may wait.** A read with nothing typed, a write to a full pipe, `accept` with no connection,
   `waitpid` for a child that is still running: the process is blocked until the call can finish, and
   other processes run meanwhile. There is nothing to yield; the kernel stops and resumes the process
-  (see [Persistence](/concepts/persistence/)).
+  (see [Persistence](/concepts/persistence/)). An `ioctl` is the exception: it never waits, and `sys.poll`
+  says when to ask again.
 - **Files are descriptors.** `open` returns a small integer, `0`, `1` and `2` are standard input,
   output and error. A process may hold 64 (Linux usually allows 1024; each open file takes some of
   the computer's RAM).
@@ -216,7 +217,7 @@ A mutex of the process. `lock` waits until no other thread holds it (`EDEADLK` i
 ### sys.poll(fds, seconds) → ready
 Like `poll(2)`. `fds` maps each descriptor to the events wanted, a set: `{IN = true, PRI = true,
 OUT = true}`. `IN` means a read won't wait, `OUT` that a write won't, `PRI` that something exceptional
-happened (a device's state changed). `HUP` and `ERR` are reported whether asked or not. Returns a table
+happened (a device has something for the file). `HUP` and `ERR` are reported whether asked or not. Returns a table
 mapping each descriptor with something to report to the events that are true. With `seconds` it waits
 that long; without, as long as it takes; if time ran out with nothing ready, the table is empty.
 
@@ -228,7 +229,11 @@ if ready[sock] then print(sys.recvfrom(sock)) end
 A tty is ready to read when a line is; a pipe when it has data; a device's file of events when one
 waits; a file of a device's state (a redstone card's), and a disk's file, always. A device's file has `PRI`
 while a [queue](/concepts/queues/) it listens to has something for it, so a program can wait for a device,
-for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`). A file open only to write has no `PRI`.
+for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`); `PRI = "actions"`, a
+queue's name in place of `true`, is for that queue alone (`EINVAL`: the file listens to none of that name).
+A file open only to write has no `PRI`. A device that does
+[one action at a time](/concepts/interrupts/#one-action-at-a-time) has `OUT` when it can take an action, and a
+sound card's file while it has room, after a write that filled it once it has played down to half.
 A device that's no longer on the bus has `HUP`.
 
 A time limit, here and in `sys.sleep`, `sys.join` and `sys.lock`, is a number of seconds, 0 or more: a
@@ -267,8 +272,23 @@ A terminal's ioctls, by Linux's names:
 A socket's ioctls are described in [Networking](/mcos/networking/). A device file's are its
 device's methods, by name, with their arguments (`sys.ioctl(fd, "setStrength", 16)`), a sound
 card's OSS names too, and two of the kernel's own, on the file of any device with
-[queues](/concepts/queues/): `read([queue[, n]])`, the next item, waiting for one, and
-`listen([queue, ...])`, which queues the file is given. See [/dev](/mcos/dev/). Anything else fails with `ENOTTY` or `EINVAL`.
+[queues](/concepts/queues/): `read([queue[, n]])`, the next item (`nil`: none yet), and
+`listen([queue, ...])`, which queues the file is given.
+
+**An ioctl never waits.** One that can't be done yet says so at once: nothing to read is `nil`, a busy
+device `EBUSY`. To wait, ask again after a `sys.poll`; the [devices library](/mcos/devices-library/) does
+just that, and is what most programs want:
+
+<!-- lua-fragment -->
+```lua
+local item = sys.ioctl(fd, "read", "events")
+while not item do
+  sys.poll({[fd] = {PRI = "events"}})
+  item = sys.ioctl(fd, "read", "events")
+end
+```
+
+See [/dev](/mcos/dev/) for the same with an action. Anything else fails with `ENOTTY` or `EINVAL`.
 
 ## Sockets
 

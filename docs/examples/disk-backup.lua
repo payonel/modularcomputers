@@ -6,9 +6,10 @@
 --              by itself when it joins the bus (a disk in SATA slot 1 at /mnt/sata/1)
 --
 -- Each run copies the directory to backup/1, backup/2... on the disk, and then removes the oldest
--- copies beyond KEEP. Before it copies anything, it asks the disk itself, through ioctls on its /dev
--- file (getCapacity, getUsed), whether the copy fits, so a backup that can't fit is refused whole.
+-- copies beyond KEEP. Before it copies anything, it asks the disk itself (its methods getCapacity
+-- and getUsed) whether the copy fits, so a backup that can't fit is refused whole.
 local sys = require("sys")
+local devices = require("devices")
 local fs = require("fs")
 
 local KEEP = 3 -- copies kept on the disk
@@ -59,11 +60,10 @@ local function size(path)
 end
 
 -- Ask the disk how much room it has.
-local disk = assert(io.open("/dev/" .. diskname))
-local fd = sys.fileno(disk)
-local capacity = assert(sys.ioctl(fd, "getCapacity"))
-local used = assert(sys.ioctl(fd, "getUsed"))
-disk:close()
+local disk = assert(devices.open(diskname))
+local capacity = assert(disk.getCapacity())
+local used = assert(disk.getUsed())
+devices.close(disk)
 
 local needed = size(from)
 if needed > capacity - used then

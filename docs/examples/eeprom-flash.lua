@@ -6,8 +6,8 @@
 -- What's written to /dev/eeprom is kept until the file is closed, then replaces the whole image in
 -- one go (all or nothing, as a firmware flash commits). The CPU runs the image as Lua at the next
 -- power-on, so an image that doesn't compile would leave the computer unable to boot: this checks
--- first. Then it reads the chip back with the "get" ioctl (its method) to be sure.
-local sys = require("sys")
+-- first. Then it reads the chip back with its get method to be sure.
+local devices = require("devices")
 
 local file, backup = ...
 backup = backup or "/home/eeprom.old"
@@ -41,9 +41,7 @@ chip:write(image)
 assert(chip:close())
 
 -- Read it back from the chip itself.
-local check = assert(io.open("/dev/eeprom"))
-local now = assert(sys.ioctl(sys.fileno(check), "get"))
-check:close()
+local now = assert(devices.open("eeprom")).get()
 if now ~= image then
   io.stderr:write("eeprom-flash: the chip doesn't hold what was written; the old image is in ", backup, "\n")
   os.exit(1)

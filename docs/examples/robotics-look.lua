@@ -1,12 +1,12 @@
 -- Look round the robot: one scan of the six spaces round it, in its own frame, a line each: the
 -- face, then every thing there, its kind and its name (a space's creatures and items, then its block,
 -- air too; a container says how many slots it has).
-local sys = require("sys")
+local devices = require("devices")
 
 local FACES = {"front", "back", "left", "right", "up", "down"}
 
-local robot = assert(sys.open("/dev/robotics0"))
-local around = assert(sys.ioctl(robot, "scan"))
+local robot = assert(devices.open("robotics0"))
+local around = assert(robot.scan())
 
 for _, face in ipairs(FACES) do
   local line = face .. ":"

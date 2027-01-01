@@ -118,9 +118,11 @@ The file's ioctls are the methods below, by name, in any open mode: `get` gives 
 `set` flashes one at once, with no close to wait for. `setLabel` (the kernel's, on every device
 file) puts a label on the chip's item; a chip with no item to keep it on refuses with `EPERM`.
 
-<!-- lua-fragment -->
+From a program, the [devices library](/mcos/devices-library/) has the same methods:
+
 ```lua
-local image = sys.ioctl(sys.fileno(io.open("/dev/eeprom")), "get")
+local devices = require("devices")
+local image = assert(devices.open("eeprom")).get()
 ```
 
 ## With evtest
@@ -220,7 +222,7 @@ reboot
 ### Boot another disk once
 
 Boots another disk next time only, then this one again: it makes the disk a boot entry (if it hasn't
-one) and sets `BootNext`, through the file's ioctls, then reboots. `efibootmgr -c` and `-n` do the
+one) and sets `BootNext`, with the EEPROM's methods, then reboots. `efibootmgr -c` and `-n` do the
 same as commands.
 
 ```lua

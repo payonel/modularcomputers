@@ -128,7 +128,7 @@ public interface Buffered {
 	/** Every buffered device's sync: whether its queue is empty (the user's: as the sound card's, OSS's). */
 	String SYNC = "sync";
 
-	@Method(doc = "sync(): true when no command of its own is under way (its queue is empty), else false, its interrupt saying when; never waits (mcos's sync waits on it). How its actions went is in its results (actions)")
+	@Method(doc = "sync(): true when no command of its own is under way (its queue is empty), else false, its interrupt saying when; never waits (mcos's devices.sync does). How its actions went is in its results (actions)")
 	default Result sync(Arguments args) {
 		return Result.ok(!busy());
 	}
@@ -136,7 +136,7 @@ public interface Buffered {
 	/**
 	 * Why it can't take {@code method}'s command now (null: it can): {@link #BUSY} while one runs, or
 	 * its own reason (a golem in a field: held). Asked only for commands, as each comes. No method of a
-	 * device fails with these reasons itself: they mean "wait" (mcos blocks on them).
+	 * device fails with these reasons itself: they mean "wait" (mcos's ioctls say EBUSY, and its lines written and devices library wait).
 	 */
 	String refusal(String method);
 

@@ -198,7 +198,7 @@ device has a bounded pipe a queue, and everything is copied to all of them.
 | `false` | that reader's oldest goes, counted in its next item's `lost` | left in the device |
 
 - So with a lossless queue one reader can hold another up, as `tee` does: its pipe fills, the
-  device's queue fills, and the next action waits, whoever gives it, till that reader reads or
+  device's queue fills, and the device takes no next action, whoever gives it, till that reader reads or
   closes. That's what lossless means. mcos never makes a lossless queue lossy.
 - `lost` in mcos is one number: what the device lost and what the file's own pipe did. The manual
   says so.
@@ -214,12 +214,14 @@ device has a bounded pipe a queue, and everything is copied to all of them.
 ```lua
 local fd = sys.open("/dev/robotics0")
 local action = sys.ioctl(fd, "walk", 3)           -- its number
-local done = sys.ioctl(fd, "read", "actions")     -- waits for the next result, shoves or not
+sys.poll({[fd] = {PRI = "actions"}})              -- waits for the next result, shoves or not
+local done = sys.ioctl(fd, "read", "actions")     -- takes it (nil: none yet)
 local next = sys.ioctl(fd, "read")                -- the next item of any queue, in seq order
 sys.ioctl(fd, "listen", "events")                 -- only events
 ```
 
-- **`read([queue[, n]])` waits** until there's an item. A byte queue must be named and takes a size.
+- **`read([queue[, n]])` never waits** (the user's, 2026-12-31: an ioctl is as the board's call): `nil` when
+  there's nothing yet. A byte queue must be named and takes a size.
 - **`listen([queue, ...])`** says which queues the file has pipes for (evdev's `EVIOCSMASK`); every
   one by default. _(mine)_ With no names, every one again; what a dropped queue's pipe held goes.
 - A program that gives actions on a file it could read, and never reads their results, ends up
@@ -231,6 +233,8 @@ sys.ioctl(fd, "listen", "events")                 -- only events
   device hasn't got is `EINVAL`, a byte queue not named too.
 - _(mine)_ **`sys.poll`: `PRI` while a queue the file listens to has something.** A program
   picks them with `listen`, so it can wait for a result with a time limit too. Text files have `IN`.
+- _(mine)_ `PRI = "actions"`, a queue's name in place of `true`, is that queue alone: a wait for one queue
+  while another it listens to has items would otherwise never sleep. One it doesn't listen to is `EINVAL`.
 - _(mine)_ Order across queues is by `seq` among what has come: a queue held back by another reader's
   full pipe isn't waited for.
 
@@ -271,8 +275,8 @@ sys.ioctl(fd, "listen", "events")                 -- only events
 - _(mine)_ An ioctl given a function, a thread or a userdata is `EINVAL`: no device takes one.
 - Sockets keep their own bounded buffers: the kernel's network module is the one reader of a card's
   `data`.
-- An action on a busy device waits its turn.
+- An action on a busy device is `EBUSY` as an ioctl, and waits its turn in `devices` and as a line written.
 - _(mine)_ `/sys/class/<kind>/<device>/queues/<queue>/` has `lossless`, `capacity`, `used` and `doc`,
   a file each (as Linux's `/sys/class/net/eth0/queues/`).
-- _(mine)_ `lib/devices.lua`: a device's `read` and `listen` are called as its methods are;
-  `devices.event(dev, seconds)` gives the next item with a time limit.
+- _(mine)_ `lib/devices.lua`: a device's `read` and `listen` are called as its methods are, and its `read`
+  waits (the user's); `devices.event(dev, seconds)` gives the next item with a time limit.

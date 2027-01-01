@@ -160,58 +160,65 @@ numbers begin again from 1, so don't compare a `seq` or an `action` with one fro
 
 ### Reading through a file
 
-Two ioctls every such file has, beside the device's own methods:
+The [devices library](/mcos/devices-library/) reads a queue and waits for what's to come:
+
+```lua
+local robot = assert(devices.open("robotics0"))
+local action = assert(robot.walk(3))      -- its number
+local done = robot.read("actions")        -- the next result, waiting for it
+local item = robot.read()                 -- the next item of any queue, in the order they came
+local soon = devices.event(robot, 5)      -- the same, for at most 5 seconds
+```
+
+Under it are two ioctls that every such file has, beside the device's own methods, `read([queue[, n]])` and
+`listen([queue, ...])`. **An ioctl never waits**, as the board's calls don't: `read` gives `nil` when
+there's nothing yet, and `sys.poll` is the wait. A device's file has `PRI` while there's something for it
+to read: of any queue it listens to, or, asked for by a queue's name, of that one. A queue of bytes has
+to be named.
 
 ```lua
 local fd = assert(sys.open("/dev/robotics0"))
-local action = assert(sys.ioctl(fd, "walk", 3))   -- the device's method: its number
-local done = sys.ioctl(fd, "read", "actions")     -- the next result, waiting for it
-local item = sys.ioctl(fd, "read")                -- the next item of any queue, in the order they came
-```
-
-`read([queue[, n]])` waits, unlike the board's: the kernel puts the thread to sleep until there's an
-item. A queue of bytes has to be named. To wait for a limited time, or for several devices at once,
-use `sys.poll`: a device's file has `PRI` while there's something for it to read.
-
-```lua
-if next(sys.poll({[fd] = {PRI = true}}, 5)) then
-  local item = sys.ioctl(fd, "read")
+local action = assert(sys.ioctl(fd, "walk", 3))
+local done = sys.ioctl(fd, "read", "actions")
+while not done do                               -- nil: nothing yet
+  sys.poll({[fd] = {PRI = "actions"}})          -- sleeps until there's a result
+  done = sys.ioctl(fd, "read", "actions")
 end
 ```
 
 ### Read what your file listens to, or hold others up
 
 Nothing in a lossless queue may be dropped, so **one file that never reads its results holds up
-everyone's**: its buffer fills, then the device's queue, and then the next action given to that device
-waits, whoever gives it, until that file reads or closes. It's what `tee` does when one of its outputs
+everyone's**: its buffer fills, then the device's queue, and then the device takes no more actions,
+whoever gives them, until that file reads or closes. It's what `tee` does when one of its outputs
 stops reading. This program stops by itself in the end:
 
 ```lua
 -- WRONG: the file is open to read, so it's given each set's result, and never reads one
-local card = assert(sys.open("/dev/redstone0"))
+local card = assert(devices.open("redstone0"))
 while true do
-  sys.ioctl(card, "set", {north = {powered = 15}})
+  card.set({north = {powered = 15}})
   sys.sleep(1)
-  sys.ioctl(card, "set", {north = {powered = 0}})
+  card.set({north = {powered = 0}})
   sys.sleep(1)
 end
 ```
 
 There are three ways to put it right, and which to use depends on what the program wants to know:
 
-- **It wants to know how each went:** read the results, `sys.ioctl(card, "read", "actions")`, after
-  each action.
-- **It wants none of it:** open the file only to write, `sys.open("/dev/redstone0", "w")`. Such a file
-  is given nothing, holds up nobody, and its ioctls work as ever.
+- **It wants to know how each went:** read the results, `card.read("actions")`, after each action.
+- **It wants none of it:** write lines to a file open only to write (`echo`'s way, or
+  `io.open("/dev/redstone0", "w")`). Such a file is given nothing and holds up nobody, and its ioctls
+  work as ever.
 - **It wants only what the world does:** say so with `listen`:
 
 ```lua
-local card = assert(sys.open("/dev/redstone0"))
-sys.ioctl(card, "listen", "events")               -- from now on, only the lossy queue
+local card = assert(devices.open("redstone0"))
+card.listen("events")                   -- from now on, only the lossy queue
 while true do
-  local change = sys.ioctl(card, "read")          -- a face the world changed
+  local change = card.read()            -- a face the world changed
   if change.face == "west" then
-    sys.ioctl(card, "set", {east = {powered = change.level}})
+    card.set({east = {powered = change.level}})
   end
 end
 ```
@@ -229,7 +236,7 @@ program sees no difference, and there's nothing to do differently: it read too s
 came.
 
 ```lua
-local event = sys.ioctl(sensor, "read", "events")
+local event = sensor.read("events")
 if event.lost then
   print(event.lost .. " sightings went by before this one")
 end

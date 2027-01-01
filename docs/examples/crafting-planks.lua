@@ -5,29 +5,29 @@
 -- what it made), or why it stopped and after how many crafts (no_space: no room for what it makes;
 -- missing_inputs: its grid makes nothing). A store would wait for the craft anyway (the card does one
 -- thing at a time), but its result says how it went.
-local sys = require("sys")
+local devices = require("devices")
 
 local GRID_FIRST = 1 -- the grid's top left slot
 
-local card = assert(sys.open("/dev/crafting0"))
+local card = assert(devices.open("crafting0"))
 
-local logs = assert(sys.ioctl(card, "take", "front", nil, 64, GRID_FIRST))
+local logs = assert(card.take("front", nil, 64, GRID_FIRST))
 if logs == 0 then
   print("no logs in the chest")
   os.exit(1)
 end
 
-local action = assert(sys.ioctl(card, "craft", logs)) -- (its number)
+local action = assert(card.craft(logs)) -- (its number)
 local done
 repeat
-  done = assert(sys.ioctl(card, "read", "actions")) -- the next result, waiting for it
+  done = assert(card.read("actions")) -- the next result, waiting for it
 until done.action >= action
 if not done.ok then
   print("stopped after " .. done.call.progress .. " crafts: " .. done.why)
   os.exit(1)
 end
 
-local stored, left = sys.ioctl(card, "store", "front")
+local stored, left = card.store("front")
 if stored then
   print("made " .. done.result.count .. " " .. done.result.name .. ", all in the chest")
 else

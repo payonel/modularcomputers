@@ -52,19 +52,21 @@ Each terminal also has a file of its own, `/dev/terminal0` (`terminal1` for the 
   ```
 
 - **Write:** refused. Opening it to write fails with `EACCES`; a program writes to the terminal
-  through its `write` ioctl.
+  with its `write` method.
 - **Poll:** always ready for `IN` (that text). Ready for `PRI` while keys wait
   that this file hasn't read.
 - **ioctls:** the terminal's methods below, by name, with their arguments. A method that answers
   nothing gives `true`; a failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (see
   [/dev](/mcos/dev/)), or `ENODEV` once the terminal is gone. `setLabel` sets its label, as on every device file.
 
-<!-- lua-fragment -->
 ```lua
-local columns, rows, mostColumns, mostRows = sys.ioctl(fd, "getSize")
+local devices = require("devices")
+local screen = assert(devices.open("terminal0"))
+local columns, rows, mostColumns, mostRows = screen.getSize()
+screen.write("\27[2J")  -- clears it
 ```
 
-A write through the file's ioctl skips the tty: it reaches that one terminal, raw (no `\r` added),
+A write with the terminal's method skips the tty: it reaches that one terminal, raw (no `\r` added),
 and works from a program with no terminal of its own (a service). Every terminal is in the console's
 group, so what the console writes shows there too. Its file has the `read` ioctl on its `data`
 [queue](/concepts/queues/), but read keys through the tty: the kernel reads the console for it.
@@ -234,13 +236,13 @@ work (start it with `&`):
 {% include terminal-clock.lua %}
 ```
 
-The terminals on the bus and their sizes, from each one's `getSize` ioctl:
+The terminals on the bus and their sizes, from each one's `getSize`:
 
 ```lua
 {% include terminal-list.lua %}
 ```
 
-A notice in the middle of a screen, written through the terminal's own `write` ioctl:
+A notice in the middle of a screen, written with the terminal's own `write`:
 
 ```lua
 {% include terminal-sign.lua %}

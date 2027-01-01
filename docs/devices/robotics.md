@@ -47,10 +47,11 @@ say), and its results say how each action went. A failure ends that action only:
 any would.
 
 Three methods never wait: `get` (what it's doing now, and where it really is), `stop` (it stops at
-once), and `sync` (whether it's idle: mcos's sync waits on it). Under the board's own calls, a command
-given while an action runs is refused at once, `{why = "busy", id, queue = "actions"}`, doing nothing
-(mcos turns that into the wait). An action given while its results' queue is full is refused too,
-`{why = "limit", of = "actions", max}`, until some are read (mcos waits then too). A [crafting
+once), and `sync` (whether it's idle). Under the board's own calls, a command
+given while an action runs is refused at once, `{why = "busy", id, queue = "actions"}`, doing nothing. An
+action given while its results' queue is full is refused too, `{why = "limit", of = "actions", max}`, until
+some are read. The ioctls of its file in mcos do the same, with `EBUSY`; a line written and the devices
+library wait ([One action at a time](/concepts/interrupts/#one-action-at-a-time)). A [crafting
 card](/devices/crafting-card/)'s commands wait for the robot's moves too, but its craft is the
 card's own: the robot is free while it crafts.
 
@@ -67,10 +68,10 @@ So a storm of shoves never costs the result of a walk, and a program that only w
 walk went reads only `actions`:
 
 ```lua
-local sys = require("sys")
-local robot = assert(sys.open("/dev/robotics0"))
-local action = assert(sys.ioctl(robot, "walk", 3))
-local done = sys.ioctl(robot, "read", "actions")  -- waits for it, whatever shoves the robot meanwhile
+local devices = require("devices")
+local robot = assert(devices.open("robotics0"))
+local action = assert(robot.walk(3))
+local done = robot.read("actions")  -- waits for it, whatever shoves the robot meanwhile
 print(done.action == action, done.ok)
 ```
 
@@ -156,7 +157,8 @@ elsewhere, it has to be told where it is (`setPosition`, from a fix) if that mat
 is how a tier 1 golem gets up a cliff: [the tree job](/hardware/bot-golem/) is carried up one, feeling its way
 with the field's moves (it can't look while it's held), and set down on the ledge.
 
-In [mcos](/mcos/), a call refused `held` waits until the robot is let go. So a program that holds its
+In [mcos](/mcos/), a command given with the [devices library](/mcos/devices-library/), or as a line, waits
+until the robot is let go. So a program that holds its
 own robot releases it before it calls `scan` or works its hand: called first, the call waits for a
 `release` the program never comes to (unless another of its [threads](/mcos/threads/) does it).
 
@@ -188,10 +190,8 @@ never waits:
 | `setPosition [forward [right [up [heading]]]]` | Says where it is, its origin moved to make it so (none: its origin here) |
 | `setPathfinding true`, `setPathfinding false` | Whether its moves find their way round things |
 
-A line that isn't one fails the write with `EINVAL`. How an action went is its result: the `read`
-ioctl gives it, `sys.ioctl(fd, "read", "actions")`, and `sys.poll`'s `PRI` says there's something to
-read. Each file open to read gets everything from then on (a script and a `cat` each see it all). The
-file's ioctls are the device's methods, by name, in any open mode: `sys.ioctl(fd, "walk", 3)`.
+A line that isn't one fails the write with `EINVAL`. Each file open to read gets everything from then on (a
+script and a `cat` each see it all).
 
 ```sh
 echo "walk 3" > /dev/robotics0
@@ -199,7 +199,14 @@ cat /dev/robotics0
 echo "swing front" > /dev/robotics0
 ```
 
-Its scan, its hand and containers are ioctls: `sys.ioctl(fd, "scan")`, `sys.ioctl(fd, "take", "front")`.
+A program uses it through the [devices library](/mcos/devices-library/), which has every method, its scan,
+its hand and containers too: `robot.walk(3)`, `robot.scan()`, `robot.take("front")`, and how an action went
+is `robot.read("actions")`.
+
+The file's ioctls are the same methods, by name, in any open mode, and none waits: `sys.ioctl(fd, "walk",
+3)` on a robot that's busy is `EBUSY`, `sys.poll`'s `OUT` says when it can take a command, and `read` is
+`nil` until there's a result, which `PRI` says. [/dev](/mcos/dev/#a-devices-methods-are-its-ioctls) shows the
+loops to write with them.
 
 ## With evtest
 
@@ -451,8 +458,8 @@ holds it too: a program can follow the carry.
 ### sync() → boolean
 
 Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos its ioctl (and `devices.sync`) waits until the robot is idle, and answers `true`. How its actions
-went is in its results.
+mcos, [`devices.sync`](/mcos/devices-library/) does, until the robot is idle. How its actions went is in its
+results.
 
 ## Where it is: its position
 
@@ -662,7 +669,7 @@ queues goes, and it stops.
 
 ## Examples
 
-Walk to a point and say how it went, through the device's file (the line written is the action):
+Walk to a point and say how it went:
 
 ```lua
 {% include robotics-goto.lua %}
@@ -686,7 +693,7 @@ A robot's moves in a thread, while the main thread goes on with other work:
 {% include threads-robot.lua %}
 ```
 
-Walk round a square through the device's ioctls, each move waiting for the one before:
+Walk round a square, each move waiting for the one before:
 
 ```lua
 {% include robotics-square.lua %}

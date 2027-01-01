@@ -1,7 +1,7 @@
 # Buffered devices
 
-The design, the user's (2026-10-28). **A device that acts over time runs one command at a time; a call
-while one runs waits.** In the user's words: "buffered, buffer 1"; "if more work needs to be queued,
+The design, the user's (2026-10-28). **A device that acts over time runs one command at a time; the next
+waits its turn, in the program's library, never in the device.** In the user's words: "buffered, buffer 1"; "if more work needs to be queued,
 that's why the user should use threads". How a program reads what a command gives is `QUEUES.md`; the
 failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
 
@@ -27,12 +27,17 @@ failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
 
 ## mcos
 
-- A command to a busy or held device blocks the calling thread only, until the device can take it, then
-  starts it and answers, as a blocking `write(2)` does.
-- A `stop` also ends every thread waiting to give that device a command (`nil, "stopped", "ECANCELED"`):
-  a stop stops the series of commands a program's threads were feeding it.
+- **An ioctl never waits** (the user's, 2026-12-31): it's the board's call. A command its device can't take
+  yet (busy, held, its results' queue full) is `nil, why, "EBUSY", failure`, `sync` answers `true` or
+  `false`, and `read` is `nil` with nothing there. `sys.poll`'s `OUT` is true once the device can take a
+  command (idle, and so is the one it was refused for).
+- **What's made for convenience waits** (the user's): `devices`' calls (`robot.walk(3)` until the device can
+  take it, then it starts it and answers; `robot.read()`; `devices.sync`, which takes no results), and a line
+  written to a device's file, as a blocking `write(2)`. Each blocks the calling thread only.
+- A `stop` also ends the threads waiting to give that device a command (`nil, "stopped", "ECANCELED"`): a
+  program's own in `devices`, any program's writing lines. A stop stops the series of commands a program's
+  threads were feeding it.
 - A command waiting on a device that goes fails `ENODEV`.
-- `devices.sync(dev)` waits until the device is idle and answers `true`, taking no results.
 
 ## The devices
 

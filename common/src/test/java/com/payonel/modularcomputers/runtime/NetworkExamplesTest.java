@@ -279,14 +279,14 @@ class NetworkExamplesTest extends McosHarness {
 	@ResourceLock(McosTest.INTERNET_POLICY)
 	void readsSmallerThanAPieceGiveTheBodyWholeAndInOrderEvenWithItsQueueFull() throws Exception {
 		withWeb(url -> {
-			file("r.lua", """
+			file("r.lua", WAITS + """
 				local sys = require("sys")
 				local card = assert(sys.open("/dev/internet0"))
 				local page = assert(sys.ioctl(card, "request", "%s/abcdefghijklmnopqrstuvwxyz0123"))
 				sys.sleep(1) -- (its body fills: every piece it holds waits)
 				local out = io.open("/got", "w")
 				while true do
-				  local piece = assert(sys.ioctl(page, "read", "body", 700)) -- (a piece is 4096: each split)
+				  local piece = assert(waitread(page, "body", 700)) -- (a piece is 4096: each split)
 				  if piece == "" then break end
 				  out:write(piece)
 				end

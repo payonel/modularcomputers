@@ -2,14 +2,11 @@
 --
 --   lua robotics-goto.lua forward [right [up]]
 --
--- A line written to the robotics device's file calls its method ("walk 3 -1"); how it went is the
--- walk's result, in the device's actions queue, which the read ioctl waits for (it blocks, it does
--- not yield). The file is open for both (r+): one open only to write has no queues to read. Exit
--- status 0: it got there; 1: it didn't, and why is printed ("blocked minecraft:stone front": the
--- block in the way, and its face that met it).
-local sys = require("sys")
-
-local DEVICE = "/dev/robotics0"
+-- walk answers with its number once it has started; how it went is its result, in the device's actions
+-- queue, which read waits for (it blocks, it does not yield). Exit status 0: it got there; 1: it
+-- didn't, and why is printed ("blocked minecraft:stone front": the block in the way, and its face that
+-- met it).
+local devices = require("devices")
 
 -- What a failed end says: its why, and a blocked one's block's name (- when none is named: its name is "") and the face
 -- that met it.
@@ -26,12 +23,15 @@ if not forward or not right or not up then
   os.exit(2)
 end
 
-local robot = assert(sys.open(DEVICE, "r+"))
-sys.write(robot, ("walk %s %s %s\n"):format(forward, right, up)) -- (a line takes effect as it's written)
-
+local robot = assert(devices.open("robotics0"))
+local action, why = robot.walk(forward, right, up) -- (its number, or nil and why it couldn't be given)
+if not action then
+  print(why)
+  os.exit(1)
+end
 local done
 repeat
-  done = assert(sys.ioctl(robot, "read", "actions")) -- the next result, waiting for it
-until done.event == "walk" -- (a line's write gives no number: the first walk to end is taken as this one)
+  done = assert(robot.read("actions")) -- the next result, waiting for it
+until done.action >= action
 print(done.ok and "arrived" or reason(done))
 os.exit(done.ok and 0 or 1)

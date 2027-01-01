@@ -1,6 +1,6 @@
 -- http: requests through the internet card, for wget and curl: its /dev file's request ioctl gives a
 -- file for each request, whose queues are read as any device's (read's "head", its status and headers,
--- and "body", its bytes; each waits for what's to come), and closing it stops it. request(url, options) makes one, following redirects when options.follow
+-- and "body", its bytes: take waits for what's to come), and closing it stops it. request(url, options) makes one, following redirects when options.follow
 -- (each hop a new request, judged by the card again: a redirect can't lead it where a URL couldn't),
 -- up to MAX_REDIRECTS; it gives the response ({status, message, headers, url: where it came from})
 -- and its body ({read = function(n), close = function()}: read gives what's come, at most n bytes, "" at the end, or nil
@@ -59,13 +59,20 @@ local function said(why, failure)
 end
 
 -- A request's next item of a queue (of its body, at most n bytes; "" at its end), or nil, its failure
--- as words and the failure.
+-- as words and the failure: an ioctl never waits, so poll does.
 local function take(page, queue, n)
-  local answer, why, _, failure = sys.ioctl(page, "read", queue, n)
-  if answer == nil then
-    return nil, said(why, failure), failure
+  while true do
+    local answer, why, _, failure = sys.ioctl(page, "read", queue, n)
+    if answer ~= nil then
+      return answer
+    elseif why == nil then
+      local ready
+      ready, why = sys.poll({[page] = {PRI = queue}})
+    end
+    if why ~= nil then
+      return nil, said(why, failure), failure
+    end
   end
-  return answer
 end
 
 function http.request(url, options)

@@ -48,15 +48,30 @@ methods are `GET`, `HEAD`, `POST`, `PUT`, `DELETE`, `PATCH` and `OPTIONS`.
 
 ## In mcos
 
-The card is used as any device: through its file, `/dev/internet0` (`internet1` for the next card),
-whose ioctls are its methods by name (below), in any open mode:
+A program makes requests with the [`http` library](/mcos/sys-api/#http), which waits for the answer:
+
+```lua
+local http = require("http")
+local head, body = assert(http.request("https://example.com/"))
+print(head.status, body:read())  -- the body, a piece at a time ("": its end)
+body:close()
+```
+
+Under it, the card is used as any device: through its file, `/dev/internet0` (`internet1` for the next card),
+whose ioctls are its methods by name (below), in any open mode. They
+[never wait](/mcos/dev/#a-devices-methods-are-its-ioctls), so a program that uses them waits with `sys.poll`:
 
 ```lua
 local sys = require("sys")
 local card = assert(sys.open("/dev/internet0"))
 local page = assert(sys.ioctl(card, "request", "https://example.com/"))
-local head = assert(sys.ioctl(page, "read", "head"))  -- waits for the status and headers
-print(head.status, sys.ioctl(page, "read", "body"))   -- then the body, as it comes
+
+-- The next thing in a queue of the request's, waiting for it.
+local function take(queue)
+  sys.poll({[page] = {PRI = queue}})
+  return assert(sys.ioctl(page, "read", queue))
+end
+print(take("head").status, take("body"))
 sys.close(page)
 ```
 
@@ -230,15 +245,18 @@ end
 board.invoke(irc, "close")
 ```
 
-In mcos it's a file descriptor of the program's own, used as a request's is: its `read` ioctl waits for a
-queue's next item, `listen` says which queues `sys.poll` gives `PRI` for, and its methods are ioctls.
+In mcos it's a file descriptor of the program's own, used as a request's is: its `read` ioctl gives a
+queue's next item (`nil`: none yet), `listen` says which queues `sys.poll` gives `PRI` for, and its methods
+are ioctls.
 
 <!-- lua-fragment -->
 ```lua
 local irc = assert(sys.ioctl(card, "connect", "irc.libera.chat", 6697, true))
-local connected = sys.ioctl(irc, "read", "actions")  -- waits until it has, or couldn't
+sys.poll({[irc] = {PRI = "actions"}})                 -- waits until it has connected, or couldn't
+local connected = sys.ioctl(irc, "read", "actions")
 sys.ioctl(irc, "write", "NICK steve\r\n")
-local bytes = sys.ioctl(irc, "read", "data")          -- waits for some
+sys.poll({[irc] = {PRI = "data"}})                    -- waits for some
+local bytes = sys.ioctl(irc, "read", "data")
 sys.close(irc)
 ```
 
@@ -320,7 +338,7 @@ Each program below is complete: run it with `lua` on a computer with an internet
 
 ### Download a file
 
-A request's queues, read with its `read` ioctl, which waits:
+With the `http` library:
 `lua internet-fetch.lua https://example.com/ /home/page.html`.
 
 ```lua
@@ -330,7 +348,7 @@ A request's queues, read with its `read` ioctl, which waits:
 
 ### Mirror several files at once
 
-Up to 2 requests open, all waited on by one poll:
+Two at a time, a [thread](/mcos/threads/) each:
 `lua internet-mirror.lua https://example.com/files /home/mirror a.txt b.txt c.txt`.
 
 ```lua

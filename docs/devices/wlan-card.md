@@ -57,14 +57,14 @@ out broadcast - 9 2 took it
 ```
 
 Reading gives the next line and waits for one; opening it for writing fails with `EACCES`; `poll`
-gives `IN` and `PRI` while a line waits. Its methods are the file's ioctls,
-in any open mode:
+gives `IN` and `PRI` while a line waits. Its methods are the file's ioctls too, and a program calls them with
+the [devices library](/mcos/devices-library/):
 
 ```lua
-local sys = require("sys")
-local card = assert(sys.open("/dev/network0"))
-print(sys.ioctl(card, "setStrength", 16))  -- 16: how far it reaches now
-print(sys.ioctl(card, "getStrength"))
+local devices = require("devices")
+local card = assert(devices.open("network0"))
+print(card.setStrength(16))  -- 16: how far it reaches now
+print(card.getStrength())
 ```
 
 ## With evtest
@@ -111,7 +111,7 @@ Each is a complete program for a computer with a WLAN card; run it with `lua`.
 
 ### Turn the signal down
 
-Finds the weakest signal that still reaches another card, with `setStrength` and `send` as ioctls,
+Finds the weakest signal that still reaches another card, with `setStrength` and `send`,
 and leaves the card there: `lua wlan-tune.lua <the other card's address>`.
 
 ```lua

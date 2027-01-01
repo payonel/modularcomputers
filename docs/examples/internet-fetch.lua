@@ -1,15 +1,10 @@
--- Download a URL into a file, through the internet card's own methods.
+-- Download a URL into a file, with the http library that wget and curl use.
 --
--- The card's methods are ioctls on its file: request starts a request and gives a file for it at
--- once, a descriptor of its own, with two queues: head, one item, the status and headers, and body,
--- the bytes. Its read ioctl waits for either: the head once it has come, the body a piece at a time,
--- "" at its end. sys.close ends the request (as the program's end does).
+-- http.request waits for the answer, and gives its status, message and headers, and a reader for its
+-- body, whose read waits for the next piece and gives "" at its end.
 --
 -- usage: lua internet-fetch.lua URL FILE
-local sys = require("sys")
-
-local CARD = "/dev/internet0"
-local PIECE = 4096 -- the most one read of the body takes
+local http = require("http")
 
 local url, path = arg[1], arg[2]
 if not (url and path) then
@@ -17,12 +12,9 @@ if not (url and path) then
   os.exit(2)
 end
 
-local card = assert(sys.open(CARD))
-
-local page = assert(sys.ioctl(card, "request", url))
-local head, why, _, failure = sys.ioctl(page, "read", "head") -- waits until it has come, or failed
+local head, body = http.request(url)
 if not head then
-  io.stderr:write("internet-fetch: ", why, " ", failure.reason, "\n") -- network unknown_host, timed_out...
+  io.stderr:write("internet-fetch: ", body, "\n") -- (why: network unknown_host..., timed_out...)
   os.exit(1)
 elseif head.status ~= 200 then
   io.stderr:write("internet-fetch: ", head.status, " ", head.message, "\n")
@@ -31,14 +23,11 @@ end
 
 local out = assert(io.open(path, "w"))
 local size = 0
-while true do
-  local piece = assert(sys.ioctl(page, "read", "body", PIECE)) -- waits for some
-  if piece == "" then
-    break -- the end of the body
-  end
+repeat
+  local piece = assert(body:read())
   out:write(piece)
   size = size + #piece
-end
+until piece == ""
 out:close()
-sys.close(page)
+body:close()
 print(string.format("%s: %d bytes (%s)", path, size, head.headers["content-type"] or "no type"))

@@ -357,8 +357,11 @@ local function nextitem(reader, name, n)
 end
 k.nextitem = nextitem
 
--- Whether a reader has something to read: PRI (a failure too: its read says it).
-local function ready(reader)
+-- Whether a reader has something to read, of queue 'only' or (nil) of any: PRI (a failure too: its read says it).
+local function ready(reader, only)
+  if only then
+    return ask(reader, only) ~= false
+  end
   for name in pairs(reader.pipes) do
     if ask(reader, name) ~= false then
       return true
@@ -464,13 +467,14 @@ end
 
 -- ---- calls --------------------------------------------------------------------------------------
 
--- A device's method called for a process. While the device can't take it yet, the calling thread
--- blocks, only it, and it's asked again:
+-- A device refuses a command it can't take yet, and what ends that is news:
 --   busy, held: another action of the device's runs (one at a time), or a field holds the robot. The
 --     refusal names the id (its own, or another's: a crafting card's robot) and the queue whose news
 --     ends the wait.
 --   limit of a lossless queue of its own: its results fill it, as a reader's full pipe holds them up
 --     (with no such reader there's always room: they're taken, or dropped). That reader's read ends it.
+-- An ioctl never waits (the user's: as the board): refused so, it's EBUSY, and poll's OUT is for when it
+-- can be asked again. A line written and a state read wait for that, the calling thread only.
 -- The queue it waits on is emptied first (into its readers' pipes), so its interrupt is down and the
 -- next is news; what was in it may be that news already (it came between the refusal and the look), so
 -- then it's asked again at once. A queue that can't be emptied (a reader's pipe is full) would end
@@ -479,6 +483,7 @@ end
 -- waits on, ends the wait: what the threads were feeding it was stopped (ECANCELED); a line "stop"
 -- written is one. Without a syscall to block (a file closing as its process ends), it's EBUSY.
 local stopped = {} -- by device id: how many stops it's had
+local refused = {} -- by device id: what its last refusal waits for (give's), till that's come
 local COMMAND_TRIES = 4 -- times a command is asked again at once, news having come with each refusal
 
 -- Hears of a queue's next news, just emptied (or not: at the next tick then).
@@ -487,47 +492,6 @@ local function hear(id, name, empty)
     k.listen(id, name)
   else
     k.soon()
-  end
-end
-
--- Empties a device's queues before a thread waits on it, and hears of their next news: its results', as
--- they end what it does; its events', when it has none (a sound card's buffer). How many came: with any,
--- what's waited for may be done already, so it's asked again before the thread blocks.
-local function heed(device)
-  local results, came = false, 0
-  for _, lossless in pairs(device.queues) do
-    results = results or lossless
-  end
-  for name, lossless in pairs(device.queues) do
-    if lossless == results then
-      local count, empty = drain(device.id, name)
-      came = came + count
-      hear(device.id, name, empty)
-    end
-  end
-  return came
-end
-
--- A device's sync from a process (every buffered device's, the sound card's): the device answers
--- whether it's idle (no action of its own under way); while it isn't, the calling thread blocks, only
--- it, until its action's result comes (a sound card's event, its buffer run out). A sync reads nothing:
--- what it takes out of the device goes into its readers' pipes. Without a syscall to block, not idle is EBUSY.
-local function sync(device)
-  local id, tries = device.id, 0
-  while true do
-    local ok, idle, failure = k.invoke(id, "sync")
-    if not ok then
-      return nil, idle, nil, failure -- (its failure: why, no errno, the failure itself)
-    elseif idle then
-      return ok, idle
-    elseif not k.request then
-      return nil, "busy", "EBUSY"
-    end
-    local came = heed(device)
-    tries = tries + 1
-    if came == 0 or tries >= COMMAND_TRIES then
-      return k.BLOCK
-    end
   end
 end
 
@@ -546,7 +510,7 @@ local function isstop(method)
   return method == "stop"
 end
 
--- Whether what a request waits for can't have come: nothing taken from the queue it waits on since it
+-- Whether what a refusal waits for can't have come: nothing taken from the queue it waits on since it
 -- was refused, by anyone, and no tick gone by (a full queue: as long as nothing is, and its device is
 -- there: left the bus, it's asked again, and fails or finds an empty queue).
 local function waitson(wait)
@@ -560,31 +524,21 @@ local function waitson(wait)
   return true
 end
 
-local function command(device, method, ...)
-  local id, request = device.id, k.request
-  if request and request.waiting then
-    if cancelled(request) then
-      return nil, "stopped", "ECANCELED"
-    elseif waitson(request.waiting) then
-      return k.BLOCK
-    end
-  elseif not readers[id] then
+-- A device's method called, never waiting: true and its values, or nil, its why, no errno and the
+-- failure itself. Refused only for now, the errno is EBUSY, and last comes what the wait is for.
+local function give(device, method, ...)
+  local id, tries = device.id, 0
+  if not readers[id] then
     for name, lossless in pairs(device.queues) do
       if lossless then
         drain(id, name) -- (nobody reads its results: they never fill it)
       end
     end
   end
-  local tries = 0
   while true do
     local answer = table.pack(k.invoke(id, method, ...))
-    if request then
-      request.waiting = nil
-    end
     if answer[1] then
-      if request then
-        request.stops = nil -- (its wait is over: another call of the same syscall's, a next line, is its own)
-      end
+      refused[id] = nil
       if isstop(method) then
         stopped[id] = (stopped[id] or 0) + 1
       end
@@ -594,24 +548,85 @@ local function command(device, method, ...)
     local limit = why == "limit" and device.queues[failure.of] == true -- (a lossless queue of its own)
     if not (limit or why == "busy" or why == "held") then
       return nil, why, nil, failure -- (its failure: why, no errno of its own, the failure itself)
-    elseif not request then
-      return nil, why, "EBUSY", failure
     end
     local on, queue = limit and id or failure.id, limit and failure.of or failure.queue
-    request.stops = request.stops or {[id] = stopped[id] or 0}
-    request.stops[on] = request.stops[on] or stopped[on] or 0
     local count, empty = drain(on, queue)
     tries = tries + 1
     if count == 0 or tries >= COMMAND_TRIES then
       -- (nothing came: what ends the wait will. Or news keeps coming: the pass counts it,
       -- k.delivered, so it's asked again at the next, never forgotten.)
-      if not limit or empty then
-        hear(on, queue, empty)
+      local wait = {id = on, queue = queue, empty = empty, full = limit and not empty, at = count == 0 and k.now() or nil,
+        taken = taken[on] or 0}
+      refused[id] = wait
+      return nil, why, "EBUSY", failure, wait
+    end
+  end
+end
+
+-- give, waiting until the device can take it: k.BLOCK meanwhile.
+local function command(device, method, ...)
+  local request = k.request
+  if request and request.waiting then
+    if cancelled(request) then
+      return nil, "stopped", "ECANCELED"
+    elseif waitson(request.waiting) then
+      return k.BLOCK
+    end
+  elseif request then
+    request.stops = {[device.id] = stopped[device.id] or 0}
+  end
+  local answer = table.pack(give(device, method, ...))
+  local wait = not answer[1] and answer[5]
+  if request then
+    request.waiting = wait or nil
+    if wait then
+      request.stops[wait.id] = request.stops[wait.id] or stopped[wait.id] or 0
+      if not wait.full then
+        hear(wait.id, wait.queue, wait.empty)
       end
-      request.waiting = {id = on, queue = queue, full = limit and not empty, at = count == 0 and k.now() or nil, taken = taken[on] or 0}
       return k.BLOCK
     end
   end
+  return table.unpack(answer, 1, wait and 4 or answer.n)
+end
+
+-- The queue of a device's results (a lossless one), or nil: it takes no commands.
+local function resultsof(device)
+  for name, lossless in pairs(device.queues) do
+    if lossless then
+      return name
+    end
+  end
+end
+
+-- What a device that isn't idle (its sync) is waited for, its queue 'queue' emptied; nil: it's idle, or gone.
+local function working(id, queue)
+  local tries = 0
+  while true do
+    local ok, idle = k.invoke(id, "sync")
+    if not ok or idle then
+      return nil
+    end
+    local count, empty = drain(id, queue)
+    tries = tries + 1
+    if count == 0 or tries >= COMMAND_TRIES then
+      hear(id, queue, empty)
+      return {id = id, queue = queue, empty = empty, at = count == 0 and k.now() or nil, taken = taken[id] or 0}
+    end
+  end
+end
+
+-- Whether a device can take a command now, for poll's OUT: what last refused one has come, and it's idle,
+-- as is the one it waited on (a crafting card's robot). It's asked at most once a tick unless something
+-- came, as any wait for a device. (What held it can hold it yet, a field say: a command asked again may be
+-- refused again.)
+local function takes(device)
+  local id, wait = device.id, refused[device.id]
+  if wait and waitson(wait) then
+    return false
+  end
+  refused[id] = wait and wait.id ~= id and working(wait.id, wait.queue) or working(id, resultsof(device))
+  return refused[id] == nil
 end
 
 -- ---- files --------------------------------------------------------------------------------------
@@ -701,6 +716,9 @@ local function diskfile(device)
   }
 end
 
+-- By sound card's id: what had been taken of its events (taken) as a write filled it; none: there's room.
+local filled = {}
+
 -- OSS's sample formats, by their names, and the card's for each.
 local AFMT = {AFMT_U8 = "u8", AFMT_S16_LE = "s16le", AFMT_IMA_ADPCM = "ima_adpcm"}
 local AFMT_NAME = {}
@@ -714,7 +732,7 @@ end
 -- format plays on first. Its ioctls, by OSS's names: SNDCTL_DSP_SPEED (a rate), SNDCTL_DSP_SETFMT
 -- (AFMT_U8, AFMT_S16_LE, AFMT_IMA_ADPCM), SNDCTL_DSP_CHANNELS (1 or 2), each answering what it's
 -- set to; SNDCTL_DSP_GETODELAY (bytes queued), SNDCTL_DSP_RESET (they're dropped), SNDCTL_DSP_SYNC
--- (waits until they've played). The card's own settings beyond OSS's (an ADPCM block's bytes) are its
+-- (whether they've all played: an ioctl never waits; its events say when). The card's own settings beyond OSS's (an ADPCM block's bytes) are its
 -- methods, as any device file's ioctls (setFormat). Open to read, it's a reader of the card's events (how
 -- full its buffer is), by the read ioctl; it records nothing, so read(2) is EBADF. Open only to read
 -- ('plays' false) it sets nothing: who watches a card leaves what it plays alone.
@@ -765,17 +783,37 @@ local function dspfile(device, plays)
       return true
     end,
     SNDCTL_DSP_SYNC = function()
-      local done, why, errno, failure = sync(device)
+      local done, played, failure = k.invoke(id, "sync")
       if not done then
-        return failed(why, errno, failure)
+        return failed(played, nil, failure)
       end
-      return done -- (true, or it waits)
+      return played
     end,
   }
+  -- Takes the card's events, and hears of its next, which says there's room: how many came.
+  local function heed()
+    local came = 0
+    for name in pairs(device.queues) do
+      local count, empty = drain(id, name)
+      came = came + count
+      hear(id, name, empty)
+    end
+    return came
+  end
   return {
     type = "device",
-    events = function(self)
+    -- OUT while a write wouldn't wait: not from one that filled the card till its event says there's room.
+    events = function(self, wanted)
+      if wanted and wanted.OUT and filled[id] then
+        if heed() == 0 and filled[id] == (taken[id] or 0) then
+          return {OUT = false}
+        end
+        filled[id] = nil
+      end
       return {OUT = true}
+    end,
+    wrote = function(size, count)
+      filled[id] = count < size and (taken[id] or 0) or nil
     end,
     write = function(self, data)
       local tries = 0
@@ -783,11 +821,13 @@ local function dspfile(device, plays)
         local done, count, failure = k.invoke(id, "write", data)
         if not done then
           return failed(count, nil, failure)
-        elseif count > 0 or #data == 0 then
+        end
+        self.wrote(#data, count)
+        if count > 0 or #data == 0 then
           return count
         end
         tries = tries + 1
-        if heed(device) == 0 or tries >= COMMAND_TRIES then -- (full: its event says when it's played down to half)
+        if heed() == 0 or tries >= COMMAND_TRIES then -- (full: its event says when it's played down to half)
           return k.BLOCK
         end
       end
@@ -1035,13 +1075,16 @@ end
 -- with their arguments as given (a device's own operations, as Linux's ioctls are; its own ioctls
 -- come first: OSS's on a sound card's), setLabel (the kernel's: the label on its item), and, for a
 -- device with queues, the kernel's two:
---   read([queue[, n]]): the next item of a queue, or of any it listens to, in seq order; it waits for
---     one. A queue of bytes must be named, and gives at most n. (A raw disk's own read(offset, n) is the
---     device's: a number first.)
+--   read([queue[, n]]): the next item of a queue, or of any it listens to, in seq order; nil when
+--     there's none yet. A queue of bytes must be named, and gives at most n. (A raw disk's own
+--     read(offset, n) is the device's: a number first.)
 --   listen([queue, ...]): the queues it reads and polls from now on (evdev's EVIOCSMASK); all of them,
 --     when none are named.
--- Both are EBADF on a file open only to write, which has no pipes and holds no one up. It's ready for
--- poll (PRI) while a queue it listens to has something. ENODEV: the device is gone (HUP to a poll).
+-- Both are EBADF on a file open only to write, which has no pipes and holds no one up. None of them
+-- waits, as no device's method does at the board: poll is the wait. PRI: a queue it listens to has
+-- something (the one named, when it's asked for by a queue's name: PRI = "actions"). OUT: a device that
+-- does one thing at a time can take a command (one it couldn't was EBUSY). ENODEV: the device is gone
+-- (HUP to a poll).
 local function withmethods(d, device, reader)
   local id, own, events = device.id, d.ioctl, d.events
   local close, flush = d.close, d.flush
@@ -1082,10 +1125,8 @@ local function withmethods(d, device, reader)
     local got, item, failure = nextitem(reader, name, n)
     if got == nil then
       return failed(item, item == "unnamed" and "EINVAL" or nil, failure)
-    elseif not got then
-      return k.BLOCK
     end
-    return item
+    return got and item or nil
   end
   function calls.listen(...)
     if not mine() then
@@ -1122,10 +1163,12 @@ local function withmethods(d, device, reader)
     elseif op == "setLabel" then
       return k.setlabel(device, ...)
     end
-    local answer = table.pack((op == "sync" and select("#", ...) == 0 and sync or command)(device, op, ...))
-    if answer[1] == k.BLOCK then
-      return k.BLOCK -- (a buffered device busy: this thread waits, only it)
-    elseif not answer[1] then
+    local answer = table.pack(give(device, op, ...))
+    if answer[1] then
+      if op == "write" and d.wrote then
+        d.wrote(#tostring((...)), answer[2])
+      end
+    else
       local failure = answer[4]
       if type(failure) == "table" and failure.why == "not_found" and failure.kind == "device" then
         return failed(answer[2], nil, failure)
@@ -1133,10 +1176,18 @@ local function withmethods(d, device, reader)
     end
     return answered(answer)
   end
-  d.events = function(self)
-    local state = events and events(self) or {}
+  local commands = resultsof(device) and k.offered(device, "sync")
+  d.events = function(self, wanted)
+    local state = events and events(self, wanted) or {}
+    if commands and wanted.OUT then
+      state.OUT = takes(device)
+    end
     if mine() then
-      state.PRI = ready(reader)
+      local named = type(wanted.PRI) == "string" and wanted.PRI or nil
+      if named and not reader.pipes[named] then
+        return noqueue(named)
+      end
+      state.PRI = ready(reader, named)
     elseif not queued and k.devices.byid[id] then
       k.listen(id) -- (its going wakes a poll waiting on it)
     end
@@ -1149,8 +1200,9 @@ local function withmethods(d, device, reader)
 end
 
 -- A handle a device's method answered (an internet request), as a file of the program that asked: its
--- queues, read straight from it, as it has one reader (read(queue[, n]), the queue named: it waits),
--- which of them poll's PRI is for (listen), and its own methods, by name. Closing it calls its close.
+-- queues, read straight from it, as it has one reader (read(queue[, n]), the queue named: nil when
+-- there's nothing yet), which of them poll's PRI is for (listen; or the one it names), and its own
+-- methods, by name. None of them waits. Closing it calls its close.
 -- Its bytes and tables aren't a file's: read and write are EINVAL, as on a KVM descriptor.
 function k.handlefile(handle)
   local queues = {}
@@ -1168,9 +1220,6 @@ function k.handlefile(handle)
     local ok, item, failure = k.read(handle, name, n)
     if not ok then
       return nil, item, item == "bad_state" and "EINVAL" or "EIO", failure
-    elseif item == nil then
-      k.listen(handle, name)
-      return k.BLOCK
     end
     return item
   end
@@ -1205,8 +1254,12 @@ function k.handlefile(handle)
       end
       return answered(answer)
     end,
-    events = function(self)
-      local source = {handle}
+    events = function(self, wanted)
+      local named, source = wanted.PRI, {handle}
+      if type(named) == "string" and not queues[named] then
+        return noqueue(named)
+      end
+      local heard = type(named) == "string" and {[named] = true} or heard
       for name in pairs(heard) do
         source[#source + 1] = name
       end

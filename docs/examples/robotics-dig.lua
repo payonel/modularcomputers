@@ -2,11 +2,11 @@
 -- space, and again, LENGTH times. It breaks as a player does with that tool: swing answers at once
 -- with its number, and its result comes in the device's actions queue once it's done, or couldn't
 -- be. It stops at what it can't break or walk into, and says how far it got.
-local sys = require("sys")
+local devices = require("devices")
 
 local LENGTH = tonumber(arg[1] or "8")
 
-local robot = assert(sys.open("/dev/robotics0"))
+local robot = assert(devices.open("robotics0"))
 
 -- What a failed end says: its why, and a blocked one's block's name (- when none is named: its name is "") and the face
 -- that met it.
@@ -19,22 +19,22 @@ end
 
 -- Gives the robot an action and waits for its result: ok, or false and why.
 local function go(method, ...)
-  local action, why = sys.ioctl(robot, method, ...) -- (its number, or nil and why it couldn't be given)
+  local action, why = robot[method](...) -- (its number, or nil and why it couldn't be given)
   if not action then
     return false, why
   end
   local done
   repeat
-    done = assert(sys.ioctl(robot, "read", "actions")) -- the next result, waiting for it
+    done = assert(robot.read("actions")) -- the next result, waiting for it
   until done.action >= action
   return done.ok, reason(done)
 end
 
-local held = sys.ioctl(robot, "held")
+local held = robot.held()
 print("digging with " .. (held and held.name or "a bare hand"))
 
 for dug = 0, LENGTH - 1 do
-  local ahead = assert(sys.ioctl(robot, "scan", "front"))[1] -- (the first thing there: a creature, else its block)
+  local ahead = assert(robot.scan("front"))[1] -- (the first thing there: a creature, else its block)
   if ahead.kind == "block" then
     local swung, why = go("swing", "front")
     if not swung then

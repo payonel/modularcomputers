@@ -123,6 +123,13 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 		return BUSY;
 	}
 
+	/** Whether it's idle: a look too, that what comes at a refusal comes at (news, its work's end). */
+	@Method(doc = "sync(): whether it's idle")
+	@Override
+	public Result sync(Arguments args) {
+		return Result.ok(refusal(SYNC) == null);
+	}
+
 	@Method(doc = "work(ticks): works that many ticks; its number at once (its result: work)")
 	public Result work(Arguments args) {
 		long ticks = args.checkInteger(0);
