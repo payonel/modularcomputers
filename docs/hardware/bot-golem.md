@@ -100,8 +100,8 @@ legs do: hit it to pick it up as a Tier 2 Bot Golem Torso (its parts in it), or 
 view. A torso crafted over its legs, in any crafting grid (2x2 is
 enough), is the golem again, with all it kept.
 
-It runs on its battery, as a case does: swap the battery, or walk it onto a
-[charging pad](/hardware/charging-pad/). It does nothing until a
+It runs on its batteries, as a case does, [the last bay's first](/hardware/battery/#use): swap them, or walk it onto a
+[charging pad](/hardware/charging-pad/), which charges the first bay's first. It does nothing until a
 program tells its robotics device to act. See [Robotics device](/devices/robotics/) for
 what a program can do with it, and its examples.
 

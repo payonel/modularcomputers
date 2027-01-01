@@ -18,8 +18,6 @@ None known.
   (`Device.kept`), but it doesn't know whose: another computer on the same cable that takes it
   meanwhile reads the first one's results. Recommended: keep the board's id with them, and empty them
   for any other board.
-- **A charging pad charges only a golem's first battery.** `ChargingPadBlockEntity.charge` fills the one
-  in the first bay (`UPS_SLOT`), so a tier 2 golem's second never charges on a pad.
 
 ## Decisions for the user
 

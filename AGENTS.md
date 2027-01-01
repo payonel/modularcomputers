@@ -614,8 +614,9 @@ waits for a move under way); `stop` is free, ending a move where it is and holdi
 
 A plate a robot stands on to charge (user design, 2026-10-24): green particles round it while it
 does. Its power is a device's, as the Disk Station's: the bus's while a running computer has it,
-else its own buffer, which its battery fills. It charges the robot's battery (its board's buffer
-without one), ten running CPUs' worth a tick by default (`power.rate.charging_pad`). Its device (`charger0`) says what it's doing and
+else its own buffer, which its battery fills. It charges the robot's batteries in series, the first
+bay's first (the user's; a board drains them from its last), its board's buffer without one, ten
+running CPUs' worth a tick by default (`power.rate.charging_pad`). Its device (`charger0`) says what it's doing and
 what's docked on it (`docked`, a board id, whatever it is: the user's), and reports each coming and
 leaving (`docked`, `undocked`, its `id`).
 
@@ -1485,5 +1486,7 @@ Lessons from mistakes, each with its test:
 - **A device that a program waits on saves what ends the wait:** the sound card saved nothing, so a program
   waiting for room as the world was saved waited for ever after a load. (`aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad`)
   And what a card saves isn't the players': a hub sent them all its cards held. (`whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers`)
+- **"The battery" is every bay:** a pad charged the first bay's only, once a golem had two. A slot constant is
+  a range's start: loop over its bays. (`aGolemsBatteriesChargeInSeriesFromTheFirstBay`)
 - An empty dedicated server stops ticking after a minute unless `pause-when-empty-seconds=-1`
   (`scripts/devserver.sh` sets it).

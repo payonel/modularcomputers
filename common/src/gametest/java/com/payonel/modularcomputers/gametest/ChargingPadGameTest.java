@@ -81,6 +81,39 @@ public class ChargingPadGameTest {
 		});
 	}
 
+	/** A golem's batteries charge in series, the first bay's first (the user's): the second once the first is full, or takes none. */
+	@GameTest(maxTicks = 200)
+	public void aGolemsBatteriesChargeInSeriesFromTheFirstBay(GameTestHelper helper) {
+		pad(helper, true);
+		BotGolem golem = golem(helper, PAD);
+		int rate = com.payonel.modularcomputers.config.ModConfig.costs().chargingPadRate();
+		int capacity = com.payonel.modularcomputers.power.BatteryTier.TIER_1.capacity();
+		ItemStack nearlyFull = new ItemStack(ModItems.TIER1_BATTERY);
+		nearlyFull.set(ModComponents.CHARGE, new BatteryCharge(capacity - rate * 20, BatteryCharge.UNSETTLED));
+		ItemStack flat = new ItemStack(ModItems.TIER1_BATTERY);
+		flat.set(ModComponents.CHARGE, BatteryCharge.EMPTY);
+		golem.board().parts().setItem(CaseMenu.UPS_SLOT, nearlyFull);
+		golem.board().parts().setItem(CaseMenu.UPS_SLOT + 1, flat);
+		java.util.function.IntUnaryOperator bay = n -> BatteryItem.charge(golem.board().parts().getItem(CaseMenu.UPS_SLOT + n)).units();
+		// (looked at each tick: its own computer, off, takes what its buffer misses from the last bay, so that one may only fall till the first is full)
+		int[] second = {0};
+		boolean[] first = {false}; // (it's been full)
+		helper.onEachTick(() -> {
+			if (!first[0] && bay.applyAsInt(0) < capacity) {
+				helper.assertTrue(bay.applyAsInt(1) <= second[0], "the second waits for the first");
+			}
+		});
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(bay.applyAsInt(0) == capacity && bay.applyAsInt(1) >= rate * 5, "the first full, then the second: " + bay.applyAsInt(0) + " " + bay.applyAsInt(1)))
+			.thenExecute(() -> {
+				first[0] = true;
+				golem.board().parts().setItem(CaseMenu.UPS_SLOT, ModItems.TIER3_BATTERY.charged()); // (one that never needs charging)
+				second[0] = bay.applyAsInt(1);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(bay.applyAsInt(1) >= second[0] + rate * 5, "the second all the same: " + bay.applyAsInt(1)))
+			.thenSucceed();
+	}
+
 	@GameTest(maxTicks = 10)
 	public void aBatteryPutInChargesAtOnce(GameTestHelper helper) {
 		ChargingPadBlockEntity pad = pad(helper, true);

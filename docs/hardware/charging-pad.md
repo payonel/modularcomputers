@@ -28,8 +28,10 @@ glowing particles rise round the golem while it does.
 ## Use
 
 Place the pad, and walk a golem onto it (its [robotics device](/devices/robotics/) does the
-walking). While a golem stands on it, the pad charges the golem's battery (a tier 2's: the one in its first bay), or its board's own power
-buffer when it has no battery. Swapping the golem's battery works too.
+walking). While a golem stands on it, the pad charges the golem's batteries one after another: the first
+bay's until it's full, then the second's (a tier 2 golem has two). A golem runs on them the other way
+round, [the last bay's first](/hardware/battery/#use). With no battery in it, the pad fills its board's own
+power buffer. Swapping the golem's batteries works too.
 
 The pad's power is a device's, as a [Disk Station](/hardware/disk-station/)'s is: while a running
 computer has the pad on its bus (by [cable](/hardware/cable/), or right against it), the computer

@@ -24,6 +24,10 @@ Put a battery in a battery bay of a [case](/hardware/case/): tier 1 has one bay,
 tier 3 three. A computer is ready to run when it has a [CPU](/hardware/cpu/) and a battery with
 charge. The case view shows the charge, the load, and how long the batteries will last.
 
+With more than one, a computer runs on them one after another, from the last bay to the first, so the
+first bay's is the last to run down. A [charging pad](/hardware/charging-pad/) charges a golem's from the
+first bay to the last.
+
 A battery is rated in days of a running computer: a tier 1 [CPU](/hardware/cpu/) running and a
 [screen](/hardware/screen/), 110 W, the [yardstick](/concepts/power/#units). It holds a fixed amount
 of power, so a computer that draws more (a higher tier, more devices) runs it down sooner. How many

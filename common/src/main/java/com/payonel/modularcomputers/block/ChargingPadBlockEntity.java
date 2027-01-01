@@ -29,8 +29,8 @@ import net.minecraft.world.phys.AABB;
  * A charging pad (user design, 2026-10-24): a robot standing on it (a bot golem) charges, little
  * green glowing particles round it while it does. Its power is a device's: the bus's while a
  * running computer has it on its bus (by cable, or right against it), else its own buffer, which
- * its battery fills, as a case's does. It charges the robot's battery; a robot with none, its
- * board's buffer. Its device ({@link ChargingPad}) says what it's doing and when a robot comes and
+ * its battery fills, as a case's does. It charges the robot's batteries, the first bay's first; a
+ * robot with none, its board's buffer. Its device ({@link ChargingPad}) says what it's doing and when a robot comes and
  * goes. A battery bay and a radio slot (a Bluetooth card), as other blocks on the network have.
  */
 public final class ChargingPadBlockEntity extends CardHolderBlockEntity {
@@ -175,31 +175,44 @@ public final class ChargingPadBlockEntity extends CardHolderBlockEntity {
 	}
 
 	/**
-	 * Gives {@code robot} a tick's charge: into its battery (its board's buffer when it has none),
-	 * as much as it takes, paid from the bus or the buffer; whether it charged anything.
+	 * Gives {@code robot} a tick's charge: into its batteries, one after another from its first bay (the
+	 * user's: it drains them from its last), each as much as it takes; its board's buffer when it has
+	 * none. Paid from the bus or the buffer; whether it charged anything.
 	 */
 	private boolean charge(BotGolem robot) {
-		ItemStack stack = robot.board().parts().getItem(CaseMenu.UPS_SLOT);
 		long now = level.getGameTime();
-		int room;
-		if (stack.getItem() instanceof BatteryItem battery) {
+		int left = com.payonel.modularcomputers.config.ModConfig.costs().chargingPadRate(); // (power.rate.charging_pad)
+		boolean any = false;
+		boolean batteries = false;
+		for (int bay = 0; bay < CaseMenu.UPS_BAYS && left > 0; bay++) {
+			ItemStack stack = robot.board().parts().getItem(CaseMenu.UPS_SLOT + bay);
+			if (!(stack.getItem() instanceof BatteryItem battery)) {
+				continue;
+			}
+			batteries = true;
 			if (battery.tier().infinite()) {
-				return false;
+				continue;
 			}
 			BatteryCharge charge = BatteryItem.charge(stack).rest(battery.tier(), now);
-			room = battery.tier().capacity() - charge.units();
-		} else {
-			room = robot.board().power().capacity() - robot.board().power().level();
+			int amount = Math.min(left, battery.tier().capacity() - charge.units());
+			if (amount <= 0) {
+				continue;
+			}
+			if (!pay(amount)) {
+				return any;
+			}
+			stack.set(ModComponents.CHARGE, charge.charge(battery.tier(), amount)); // in place: not a part change
+			left -= amount;
+			any = true;
 		}
-		int amount = Math.min(com.payonel.modularcomputers.config.ModConfig.costs().chargingPadRate(), room); // (power.rate.charging_pad)
+		if (batteries) {
+			return any;
+		}
+		int amount = Math.min(left, robot.board().power().capacity() - robot.board().power().level());
 		if (amount <= 0 || !pay(amount)) {
 			return false;
 		}
-		if (stack.getItem() instanceof BatteryItem battery) {
-			stack.set(ModComponents.CHARGE, BatteryItem.charge(stack).rest(battery.tier(), now).charge(battery.tier(), amount)); // in place: not a part change
-		} else {
-			robot.board().power().fill(amount);
-		}
+		robot.board().power().fill(amount);
 		return true;
 	}
 
