@@ -781,7 +781,8 @@ can look at them. A handle never holds a host file open: writes buffer and commi
 close (power lost before close loses them). Its I/O stays on the server thread, as it's fast (a
 15 MiB commit 7 to 21 ms, a Disk Station's 15 MiB clone 5 ms, a format 1 ms; no fsync, the page
 cache takes it), under a tick. **What writes much is an action** (the user's: no device's call waits): a
-file's `close` (its result in the handle's own `actions`, the handle gone once it's read) and `setMode` answer a
+file's `close` (its result in the handle's own `actions`, the handle gone once it's read; it always closes, the user's,
+  2027-01-01: one that couldn't write leaves the file as it was, and what was written is gone) and `setMode` answer a
 number, and the host does the work as it's given, so its result is there at once, and a program never has to
 know that; mcos's `sys.close` waits for it (`hfs.lua`'s `flush`). What has its answer already (`read`, `stat`,
 `list`, `mkdir`...) gives it: a result would cost every read a second call. A file's time is the world's (game time, 50 ms a tick), never the host's,

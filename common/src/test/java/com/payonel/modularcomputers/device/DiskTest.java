@@ -355,19 +355,28 @@ class DiskTest {
 		var none = new com.payonel.modularcomputers.runtime.Arguments(List.of());
 		Disk.FileHandle file = (Disk.FileHandle) disk.open(new com.payonel.modularcomputers.runtime.Arguments(List.of("/a", "w"))).first();
 		file.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("kept")));
+		file.close(none);
+		Object before = disk.getUsed(none).first();
+		file = (Disk.FileHandle) disk.open(new com.payonel.modularcomputers.runtime.Arguments(List.of("/a", "w"))).first();
+		file.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("much more than it held")));
 		Path scratch = storage().resolveSibling("d1.tmp");
+		Files.deleteIfExists(scratch);
 		Files.writeString(scratch, "in the way"); // (the host can't build the new file)
 		Object failing = file.close(none).first();
-		assertThat(file.close(none).failure().table()).as("how it went is read first").isEqualTo(Map.of("why", "limit", "of", "actions", "max", 1L));
+		assertThat(file.close(none).failure()).as("closed, whatever came of it").isEqualTo(Disk.CLOSED);
+		assertThat(Files.readString(storage().resolve("a"))).as("the file as it was").isEqualTo("kept");
+		assertThat(disk.getUsed(none).first()).as("its space given back").isEqualTo(before);
 		@SuppressWarnings("unchecked")
 		Map<String, Object> failed = (Map<String, Object>) Disk.FileHandle.restore(file.persisted()).queues().getFirst().read(1).first();
 		assertThat(failed).as("the same after a load").isEqualTo(file.queues().getFirst().read(1).first());
 		assertThat(failed).containsEntry("event", "close").containsEntry("action", failing).containsEntry("ok", false).containsEntry("why", "fault")
 			.containsEntry("condition", "io_error").containsEntry("call", Map.of("args", List.of(), "progress", 0L));
-		assertThat(file.isOpen()).as("open still, its writes kept").isTrue();
+		assertThat(file.isOpen()).as("gone, its result read").isFalse();
 		Files.delete(scratch);
+		file = (Disk.FileHandle) disk.open(new com.payonel.modularcomputers.runtime.Arguments(List.of("/a", "w"))).first();
+		file.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("new")));
 		Object number = file.close(none).first();
-		assertThat(Files.readString(storage().resolve("a"))).isEqualTo("kept");
+		assertThat(Files.readString(storage().resolve("a"))).isEqualTo("new");
 		assertThat(file.close(none).failure()).as("closed already").isEqualTo(Disk.CLOSED);
 		Disk.FileHandle loaded = Disk.FileHandle.restore(file.persisted());
 		for (Disk.FileHandle one : List.of(file, loaded)) {

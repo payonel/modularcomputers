@@ -262,8 +262,7 @@ Fails with `bad_argument`: `expected = "whence"`, or `argument = 2`, `expected =
 Commits what was written and closes. It answers its number, and how it went is its result, in the handle's
 own `actions` queue: `{seq, event = "close", action, ok = true}`, `action` the number. Once that's read, the
 handle is gone. A close that couldn't write has `ok = false`, why (a `fault` with `condition =
-"io_error"`; or `limit`, `of = "disk"`), and its `call`; the handle stays open with its writes kept, and can be
-closed again. At the board:
+"io_error"`; or `limit`, `of = "disk"`), and its `call`: what was written is gone, and the file is as it was. At the board:
 
 <!-- lua-fragment -->
 ```lua

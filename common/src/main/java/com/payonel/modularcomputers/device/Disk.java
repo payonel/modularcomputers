@@ -1132,10 +1132,10 @@ public final class Disk implements Device, Buffered {
 	 * program's memory), and the writes it hasn't committed, as extents over the file. Its own reads
 	 * see its writes. Writes reserve the space they'll take, or fail as a full disk does
 	 * (a limit of the disk). {@code close} commits them atomically: the new file is built beside the
-	 * disk's folder and renamed over the old one, so the file is all old or all new; only when that
-	 * worked does the handle drop its buffer (a failure leaves it, to retry). Power lost before
+	 * disk's folder and renamed over the old one, so the file is all old or all new. It always
+	 * closes: with a commit that failed, the file is as it was and what was written is gone. Power lost before
 	 * {@code close} loses them, as in real life. How a close went is a result, in its {@code actions}, and
-	 * it's gone once that's read (or it stays open, the close having failed). It's a Lua userdata that Styx keeps when the computer
+	 * it's gone once that's read. It's a Lua userdata that Styx keeps when the computer
 	 * is saved ({@link #persisted}, {@link #restore}).
 	 */
 	public static final class FileHandle implements Handle {
@@ -1156,7 +1156,7 @@ public final class Disk implements Device, Buffered {
 		private long windowStart = -1;
 		private byte[] window = new byte[0];
 		private boolean open = true;
-		/** How its last close went, till its program reads it (null: none waits). */
+		/** How its close went, till its program reads it (null: none waits). */
 		private Map<String, Object> result;
 		/** The program's memory its buffered writes are charged to, and how much (their bytes). */
 		private com.payonel.modularcomputers.runtime.MemoryAccount account = com.payonel.modularcomputers.runtime.MemoryAccount.UNLIMITED;
@@ -1215,7 +1215,7 @@ public final class Disk implements Device, Buffered {
 			return List.of(actions);
 		}
 
-		/** How its close went, till it's read: there's one at a time. */
+		/** How its close went, till it's read: there's one, ever. */
 		private final com.payonel.modularcomputers.bus.DeviceQueue actions = new com.payonel.modularcomputers.bus.DeviceQueue() {
 			@Override
 			public String name() {
@@ -1239,7 +1239,7 @@ public final class Disk implements Device, Buffered {
 
 			@Override
 			public String doc() {
-				return "how its close went: {seq, event = \"close\", action (the number its call gave), ok = true}; or ok = false, why (limit: the disk is full; a fault), its why's fields, and call = {args, progress}: nothing written, and it's open still";
+				return "how its close went: {seq, event = \"close\", action (the number its call gave), ok = true}; or ok = false, why (limit: the disk is full; a fault), its why's fields, and call = {args, progress}: closed, nothing written, the file as it was";
 			}
 
 			@Override
@@ -1447,11 +1447,8 @@ public final class Disk implements Device, Buffered {
 
 		private static final String CLOSE = "close";
 
-		@Method(doc = "close(): commits what was written, all at once (the file is all old or all new), and closes. Returns its number, its result in actions: {event = \"close\", action, ok = true}, or why not, and it stays open, its writes kept")
+		@Method(doc = "close(): commits what was written, all at once (the file is all old or all new), and closes. Returns its number, its result in actions: {event = \"close\", action, ok = true}, or why it couldn't be written: closed all the same, the file as it was")
 		public Result close(Arguments args) {
-			if (open && result != null) {
-				return Result.fail(com.payonel.modularcomputers.runtime.Failure.limit(com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS, actions.capacity())); // (one that failed: how it did is read first)
-			}
 			Disk disk;
 			try {
 				disk = disk();
@@ -1469,39 +1466,36 @@ public final class Disk implements Device, Buffered {
 		/** A failed close's call: its arguments (none), and how much was written (none: a commit is all or nothing). */
 		private static final Map<String, Object> NOTHING_WRITTEN = java.util.Collections.unmodifiableMap(DeviceQueues.call(List.of(), 0L));
 
-		/** Commits it and closes it: null, or why it couldn't, and it's as it was. */
+		/** Commits it and closes it, whatever comes of the commit: null, or why it couldn't be written. */
 		private com.payonel.modularcomputers.runtime.Failure committed(Disk disk) {
+			disk.reserved -= reservation(); // (the file's space now, or nobody's)
 			try {
 				if (writable() && (!writes.isEmpty() || length != base)) {
-					commit(disk); // (its reservation becomes the file's space)
-				} else {
-					disk.reserved -= reservation();
+					commit(disk);
 				}
+				return null;
 			} catch (Refused e) {
 				return e.failure;
 			} catch (IOException e) {
 				return com.payonel.modularcomputers.runtime.Failure.ioError(PART, e);
+			} finally {
+				disk.handles.remove(this);
+				open = false;
+				clearWrites();
 			}
-			disk.handles.remove(this);
-			open = false;
-			clearWrites();
-			return null;
 		}
 
 		/** Builds the new file beside the disk's folder and renames it over the old one, in one step. */
 		private void commit(Disk disk) throws IOException {
 			Path target = disk.resolve(path, false);
 			long current = Files.isRegularFile(target) ? Files.size(target) : 0;
-			// The space it takes now (the file may have changed meanwhile); its own reservation is given back as it goes.
-			long reservation = reservation();
-			disk.reserved -= reservation;
+			Path scratch = Files.createTempFile(disk.scratch(), "commit", ".tmp");
 			try {
-				disk.grow(length - current);
+				disk.grow(length - current); // (the space it takes now: the file may have changed meanwhile)
 			} catch (Refused e) {
-				disk.reserved += reservation; // nothing changed: the program can retry
+				Files.deleteIfExists(scratch);
 				throw e;
 			}
-			Path scratch = Files.createTempFile(disk.scratch(), "commit", ".tmp");
 			try {
 				try (RandomAccessFile out = new RandomAccessFile(scratch.toFile(), "rw")) {
 					if (!mode.startsWith("w") && Files.isRegularFile(target)) {
@@ -1530,7 +1524,6 @@ public final class Disk implements Device, Buffered {
 			} catch (IOException e) {
 				Files.deleteIfExists(scratch);
 				disk.grow(current - length); // undo: nothing was committed
-				disk.reserved += reservation;
 				throw e;
 			}
 			windowStart = -1;
