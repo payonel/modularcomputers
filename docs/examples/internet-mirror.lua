@@ -1,6 +1,6 @@
 -- Mirror a list of files from a web server into a folder, several downloads at once.
 --
--- A card has only so many requests open at once (a server setting); this keeps 4. Each is started
+-- A card has only so many requests open at once (a server setting); this keeps 2. Each is started
 -- with the request method, which gives a file for it; then one loop waits with sys.poll for any of
 -- them to have something (PRI), and reads one thing from each that has: its head first (its status and
 -- headers), then its body a piece at a time ("": its end). A download whose body is full of unread
@@ -10,7 +10,7 @@
 local sys = require("sys")
 
 local CARD = "/dev/internet0"
-local OPEN = 4 -- requests open at once: no more than the server lets a card have (a setting)
+local OPEN = 2 -- requests open at once: no more than the server lets a card have (a setting)
 local PIECE = 4096 -- the most one read of a body takes
 
 local base, folder = arg[1], arg[2]

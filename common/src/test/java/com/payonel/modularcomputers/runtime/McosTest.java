@@ -8,6 +8,7 @@ import com.payonel.modularcomputers.device.Disk;
 import com.payonel.modularcomputers.device.DiskTier;
 import com.payonel.modularcomputers.device.Terminal;
 import com.payonel.modularcomputers.display.Resolution;
+import com.payonel.modularcomputers.internet.TestInternet;
 import com.payonel.modularcomputers.machine.Cpu;
 import com.payonel.modularcomputers.machine.CpuTier;
 import com.payonel.modularcomputers.machine.Eeprom;
@@ -676,8 +677,7 @@ class McosTest extends McosHarness {
 		});
 		web.start();
 		String url = "http://127.0.0.1:" + web.getAddress().getPort();
-		com.payonel.modularcomputers.device.InternetCard.policyFrom(
-			() -> new com.payonel.modularcomputers.internet.InternetPolicy(true, java.util.List.of("127.0.0.1"), java.util.List.of()));
+		TestInternet.local();
 		// (a server whose body ends before the length it said)
 		try (var cut = new java.net.ServerSocket(0, 0, java.net.InetAddress.getLoopbackAddress())) {
 			Thread.ofVirtual().start(() -> {
@@ -707,7 +707,7 @@ class McosTest extends McosHarness {
 			assertThat(read(root().resolve("c4"))).as("not allowed: refused").isEqualTo("7\n");
 			assertThat(read(root().resolve("c5"))).as("its body ended early: curl's own status for it").isEqualTo("18\n");
 		} finally {
-			com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}
@@ -781,8 +781,7 @@ class McosTest extends McosHarness {
 		});
 		web.start();
 		String url = "http://127.0.0.1:" + web.getAddress().getPort() + "/";
-		com.payonel.modularcomputers.device.InternetCard.policyFrom(
-			() -> new com.payonel.modularcomputers.internet.InternetPolicy(true, java.util.List.of("127.0.0.1"), java.util.List.of()));
+		TestInternet.local();
 		try {
 			var card = new com.payonel.modularcomputers.device.InternetCard();
 			devices.put(Motherboard.exp(0), card);
@@ -809,7 +808,7 @@ class McosTest extends McosHarness {
 			assertThat(read(root().resolve("again"))).as("the first program's requests closed with its file: room for another").isEqualTo("taken\n");
 		} finally {
 			done.countDown();
-			com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}

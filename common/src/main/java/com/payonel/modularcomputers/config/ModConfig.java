@@ -257,8 +257,8 @@ public final class ModConfig {
 				""", List.of(INTERNET_RESPONSE_BUFFER)),
 			new Block("""
 				# How long a request may take, in seconds: to connect; waiting with nothing read; and in all, from
-				# its start to its end, the time its download waits for the program counted. Each more than 0;
-				# fractions work. A request past one fails, timed out.
+				# its start to its end, the time its download waits for the program counted. Each 0 or
+				# more, 0 for no limit; fractions work. A request past one fails, timed out.
 				""", List.of(INTERNET_CONNECT_TIMEOUT, INTERNET_READ_TIMEOUT, INTERNET_REQUEST_TIMEOUT)),
 			new Block("""
 				# How big, in KiB: the most a response's status line and headers may take together (past it, the
@@ -268,7 +268,7 @@ public final class ModConfig {
 			new Block("""
 				# How many requests may be open at once: on one card, and running on the whole server (every
 				# card's: each runs on a thread of its own). Past either, a request isn't made. Each a whole
-				# count, 1 or more.
+				# number, 0 or more, 0 for no limit.
 				""", List.of(INTERNET_REQUESTS_PER_CARD, INTERNET_REQUESTS_PER_SERVER)))),
 		new Group("""
 			# robot: the bot golem (what its robotics costs is power.cost.robot).
@@ -420,10 +420,11 @@ public final class ModConfig {
 
 	/** Internet cards' limits, from these values. */
 	private static InternetLimits internetLimits(Values values) {
-		String seconds = "a number of seconds more than 0";
-		return InternetLimits.of(values.positive(INTERNET_CONNECT_TIMEOUT, seconds), values.positive(INTERNET_READ_TIMEOUT, seconds),
-			values.positive(INTERNET_REQUEST_TIMEOUT, seconds), values.count(INTERNET_MAX_HEADER), values.count(INTERNET_MAX_UPLOAD),
-			values.count(INTERNET_REQUESTS_PER_CARD), values.count(INTERNET_REQUESTS_PER_SERVER));
+		String seconds = "a number of seconds, 0 or more (0: no limit)";
+		String requests = "a whole number of requests, 0 or more (0: no limit)";
+		return InternetLimits.of(values.number(INTERNET_CONNECT_TIMEOUT, seconds), values.number(INTERNET_READ_TIMEOUT, seconds),
+			values.number(INTERNET_REQUEST_TIMEOUT, seconds), values.count(INTERNET_MAX_HEADER), values.count(INTERNET_MAX_UPLOAD),
+			values.whole(INTERNET_REQUESTS_PER_CARD, requests), values.whole(INTERNET_REQUESTS_PER_SERVER, requests));
 	}
 
 	/** What devices draw, from these values. */
@@ -508,7 +509,11 @@ public final class ModConfig {
 
 		/** A draw: power units a tick, a whole number 0 or more, or its default (with a warning) if it isn't. */
 		int draw(Setting setting) {
-			String what = "a whole number of power units a tick, 0 or more";
+			return whole(setting, "a whole number of power units a tick, 0 or more");
+		}
+
+		/** A whole number, 0 or more, or its default (with a warning) if it isn't. */
+		int whole(Setting setting, String what) {
 			int fallback = (Integer) setting.fallback();
 			double number = number(setting, what);
 			if (number != Math.rint(number)) {

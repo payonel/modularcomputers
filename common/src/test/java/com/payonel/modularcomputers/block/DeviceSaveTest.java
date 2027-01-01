@@ -2,6 +2,7 @@ package com.payonel.modularcomputers.block;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.payonel.modularcomputers.internet.TestInternet;
 import com.payonel.modularcomputers.machine.Reads;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -110,7 +111,7 @@ class DeviceSaveTest {
 	@Test
 	@org.junit.jupiter.api.parallel.ResourceLock("InternetCard.policy")
 	void anInternetCardsLogOutlastsASave() throws Exception {
-		com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> new com.payonel.modularcomputers.internet.InternetPolicy(true, java.util.List.of("127.0.0.1"), java.util.List.of()));
+		TestInternet.local();
 		try (var closed = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
 			String url = "http://127.0.0.1:" + closed.getLocalPort() + "/";
 			closed.close(); // (nobody listens: its requests fail)
@@ -136,7 +137,7 @@ class DeviceSaveTest {
 			}
 			assertThat(Reads.any(after)).isNull();
 		} finally {
-			com.payonel.modularcomputers.device.InternetCard.policyFrom(() -> com.payonel.modularcomputers.internet.InternetPolicy.DEFAULT);
+			TestInternet.restore();
 		}
 	}
 }

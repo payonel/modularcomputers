@@ -327,19 +327,19 @@ public final class Defaults {
 		public static final String DENY = "";
 		/** How much of a response's body a request holds unread before its download waits, in KiB. */
 		public static final int RESPONSE_BUFFER_KIB = 64;
-		/** How long a request may take to connect, in seconds. */
-		public static final double CONNECT_TIMEOUT = 10;
+		/** How long a request may take to connect, in seconds (0: no limit, as for each of these times). */
+		public static final double CONNECT_TIMEOUT = 2;
 		/** How long a request may wait with nothing read, in seconds. */
-		public static final double READ_TIMEOUT = 30;
+		public static final double READ_TIMEOUT = 2;
 		/** How long a request may take in all, in seconds, time its download waits for room counted: ten minutes (a server dripping a byte a while can't keep its thread for ever). */
 		public static final double REQUEST_TIMEOUT = 600;
 		/** The most a response's status line and headers may take together, in KiB. */
 		public static final int MAX_HEADER_KIB = 64;
 		/** The most a request's own body (an upload) may be, in KiB: 1 MiB. */
 		public static final int MAX_UPLOAD_KIB = 1024;
-		/** How many requests a card has open at once. */
-		public static final int REQUESTS_PER_CARD = 4;
-		/** How many requests run at once on the whole server, every card's: however many computers players build, their threads are bounded. */
+		/** How many requests a card has open at once (0: no limit): a computer that wants more takes another card. */
+		public static final int REQUESTS_PER_CARD = 2;
+		/** How many requests run at once on the whole server (0: no limit), every card's: however many computers players build, their threads are bounded. */
 		public static final int REQUESTS_PER_SERVER = 64;
 
 		private Internet() {

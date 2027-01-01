@@ -206,7 +206,7 @@ public final class HttpExchange implements Runnable {
 
 	/** Past its time in all: it ends. */
 	private void inTime() throws IOException {
-		if (System.nanoTime() - started > limits.requestNanos()) { // (elapsed, compared: a deadline added up could wrap round)
+		if (limits.requestNanos() != InternetLimits.NONE && System.nanoTime() - started > limits.requestNanos()) { // (elapsed, compared: a deadline added up could wrap round)
 			throw new java.net.SocketTimeoutException("timed out");
 		}
 	}

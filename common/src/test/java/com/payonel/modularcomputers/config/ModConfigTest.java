@@ -168,8 +168,8 @@ class ModConfigTest {
 			"power.battery.tier2.duration: 20\n", "power.battery.tier3.duration: 0\n", "power.battery.tier2.recharge_rate: 0.5\n",
 			"power.rate.charging_pad: 10\n", "power.cost.network.wireless_send_per_block: 0.0625\n", "power.cost.terminal.write: 0.01\n",
 			"device.ring_depth.all: 512\n", "internet.enabled: true\n", "internet.allow:\n", "internet.deny:\n",
-			"internet.response_buffer_kib: 64\n", "internet.connect_timeout: 10\n", "internet.read_timeout: 30\n", "internet.request_timeout: 600\n",
-			"internet.max_header_kib: 64\n", "internet.max_upload_kib: 1024\n", "internet.requests_per_card: 4\n", "internet.requests_per_server: 64\n",
+			"internet.response_buffer_kib: 64\n", "internet.connect_timeout: 2\n", "internet.read_timeout: 2\n", "internet.request_timeout: 600\n",
+			"internet.max_header_kib: 64\n", "internet.max_upload_kib: 1024\n", "internet.requests_per_card: 2\n", "internet.requests_per_server: 64\n",
 			"device.motion_sensor.interval: 5\n", "device.motion_sensor.threshold: 0.1\n", "robot.pathfinding_range: 96\n", "power.cost.robot.walk: 1\n", "power.cost.robot.turn: 1\n",
 			"power.cost.robot.hand: 1\n", "power.cost.robot.thrusters: 5\n");
 		assertThat(BatteryTier.TIER_2.rechargeRate()).isEqualTo(0.5);
@@ -261,27 +261,31 @@ class ModConfigTest {
 
 	/**
 	 * The internet card's limits are settings (the user's, 2026-11-21), in an admin's units: its
-	 * timeouts in seconds (more than 0, fractions too), its sizes in KiB and its counts, whole, 1 or
-	 * more; their defaults today's, a value set what a request is held to.
+	 * timeouts in seconds (fractions too) and its counts, whole, each 0 for no limit (the user's,
+	 * 2026-12-31), and its sizes in KiB, whole, 1 or more; a value set is what a request is held to.
 	 */
 	@Test
 	void theInternetCardsLimitsAreSettings() {
-		assertThat(ModConfig.internetLimits()).as("today's").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(10_000, 30_000,
-			600_000_000_000L, 64 * 1024, 1024 * 1024, 4, 64));
+		assertThat(ModConfig.internetLimits()).as("the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2000, 2000,
+			600_000_000_000L, 64 * 1024, 1024 * 1024, 2, 64));
 		assertThat(ModConfig.apply(props("internet.connect_timeout", "2.5", "internet.read_timeout", "5", "internet.request_timeout", "60",
-			"internet.max_header_kib", "8", "internet.max_upload_kib", "16", "internet.requests_per_card", "2", "internet.requests_per_server", "10")))
+			"internet.max_header_kib", "8", "internet.max_upload_kib", "16", "internet.requests_per_card", "3", "internet.requests_per_server", "10")))
 			.isEmpty();
 		assertThat(ModConfig.internetLimits()).isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2500, 5000, 60_000_000_000L,
-			8 * 1024, 16 * 1024, 2, 10));
-		List<String> warnings = ModConfig.apply(props("internet.connect_timeout", "0", "internet.read_timeout", "-1", "internet.request_timeout", "soon",
-			"internet.max_header_kib", "0", "internet.max_upload_kib", "1.5", "internet.requests_per_card", "0", "internet.requests_per_server", "-3"));
+			8 * 1024, 16 * 1024, 3, 10));
+		assertThat(ModConfig.apply(props("internet.connect_timeout", "0", "internet.read_timeout", "0", "internet.request_timeout", "0",
+			"internet.requests_per_card", "0", "internet.requests_per_server", "0"))).isEmpty();
+		assertThat(ModConfig.internetLimits()).as("0: no limit").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(0, 0, 0,
+			64 * 1024, 1024 * 1024, 0, 0));
+		List<String> warnings = ModConfig.apply(props("internet.connect_timeout", "-0.5", "internet.read_timeout", "-1", "internet.request_timeout", "soon",
+			"internet.max_header_kib", "0", "internet.max_upload_kib", "1.5", "internet.requests_per_card", "2.5", "internet.requests_per_server", "-3"));
 		assertThat(warnings).hasSize(7);
-		assertThat(warnings.subList(0, 3)).allSatisfy(warning -> assertThat(warning).contains("should be a number of seconds more than 0"));
-		assertThat(ModConfig.internetLimits()).as("bad: the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(10_000,
-			30_000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 4, 64));
+		assertThat(warnings.subList(0, 3)).allSatisfy(warning -> assertThat(warning).contains("should be a number of seconds, 0 or more (0: no limit)"));
+		assertThat(ModConfig.internetLimits()).as("bad: the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2000,
+			2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 2, 64));
 		ModConfig.apply(props("internet.request_timeout", "1e300", "internet.read_timeout", "0.0001"));
 		assertThat(ModConfig.internetLimits().requestNanos()).as("for ever, near enough: no deadline wraps round").isEqualTo(Long.MAX_VALUE / 2);
-		assertThat(ModConfig.internetLimits().readMillis()).as("never 0, a socket's for ever").isEqualTo(1);
+		assertThat(ModConfig.internetLimits().readMillis()).as("never rounded to 0, no limit").isEqualTo(1);
 	}
 
 	@Test

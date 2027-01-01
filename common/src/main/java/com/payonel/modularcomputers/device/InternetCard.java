@@ -297,9 +297,9 @@ public final class InternetCard extends Card {
 			return Result.fail(Failure.denied("disabled", ""));
 		}
 		InternetLimits limits = com.payonel.modularcomputers.config.ModConfig.internetLimits(); // (the settings as the request starts)
-		if (open.size() >= limits.perCard()) {
+		if (InternetLimits.reached(open.size(), limits.perCard())) {
 			return Result.fail(Failure.limit("open_requests", limits.perCard()));
-		} else if (RUNNING.get() >= limits.perServer()) {
+		} else if (InternetLimits.reached(RUNNING.get(), limits.perServer())) {
 			return Result.fail(Failure.limit("server_requests", limits.perServer())); // (the server's, every card's: no device's news ends it, so not busy)
 		}
 		String url = args.checkString(0);

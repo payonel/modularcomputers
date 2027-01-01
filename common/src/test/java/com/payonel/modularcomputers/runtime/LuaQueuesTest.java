@@ -10,7 +10,7 @@ import com.payonel.modularcomputers.device.NetworkCard;
 import com.payonel.modularcomputers.device.RingDepths;
 import com.payonel.modularcomputers.device.Terminal;
 import com.payonel.modularcomputers.display.Resolution;
-import com.payonel.modularcomputers.internet.InternetPolicy;
+import com.payonel.modularcomputers.internet.TestInternet;
 import com.payonel.modularcomputers.machine.Cpu;
 import com.payonel.modularcomputers.machine.CpuTier;
 import com.payonel.modularcomputers.machine.Eeprom;
@@ -552,11 +552,11 @@ class LuaQueuesTest {
 		web.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
 		web.createContext("/", answers);
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		try {
 			test.accept("http://127.0.0.1:" + web.getAddress().getPort() + "/");
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}

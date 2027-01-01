@@ -665,7 +665,9 @@ program's, so each hop is judged again; a request can't set the headers that fra
 Content-Length, Connection...), carry line breaks, or send credentials in its URL; no proxies,
 cookies or server details are sent. Admins can turn it off, allow or deny hosts and ranges, and set its limits
 (its timeouts, the sizes of a response's headers and a request's body, requests a card and a
-server): `internet.*` settings, each request taking them as it starts (`InternetLimits`).
+server): `internet.*` settings, each request taking them as it starts (`InternetLimits`). 0 is no limit for
+a timeout or a count (the user's, 2026-12-31, as curl's `--max-time 0`), never for a size (the server's
+memory); a card's default is 2 requests, and a computer that wants more takes more cards.
 
 ### Network cards
 
@@ -674,7 +676,8 @@ cables, a WLAN card through the air, to a card's address (its id, a MAC) or to e
 reaches; nothing routes between the two networks. WLAN cards come in OC's tiers and ranges (tier 1
 16 blocks, tier 2 400, their recipes after OC's: redstone torches, an ender pearl); a frame reaches
 as far as its sender's strength (OC's `setStrength`, a method), and a send costs more
-the farther it reaches (OC's wirelessCostPerRange); any tier hears any other.
+the farther it reaches (OC's wirelessCostPerRange), taken or refused (the user's, 2026-12-31: the refusal is the other machine's,
+and the signal went out; a frame too long never does); any tier hears any other.
 - **Over the bus's own cables:** a cable is a shared fabric, not one host's private bus. Two cases
   on one cable are two hosts on it (two Macs on one Thunderbolt cable, SAN hosts on a Fibre Channel
   fabric); the bus devices on it still belong to one board at a time, and frames go between the

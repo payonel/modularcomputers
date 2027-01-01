@@ -121,7 +121,8 @@ The card's address: its id, which other cards send to.
 Sends a frame of at most 8192 bytes to the card with that address (with or without `id:`). Gives
 `true` when it was taken, else it fails with one of the two above (through its file, `nil`, the
 why, `EINVAL` and the failure). A longer frame fails with
-`{why = "limit", of = "frame", max = 8192}`. Sending costs power. The card never tries again itself.
+`{why = "limit", of = "frame", max = 8192}`. Sending costs power, taken or
+refused: the signal went out, and the refusal is the other card's. The card never tries again itself.
 
 ### broadcast(data) → count
 

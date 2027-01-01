@@ -4,13 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.payonel.modularcomputers.config.ModConfig;
 import com.payonel.modularcomputers.device.InternetCard;
-import com.payonel.modularcomputers.internet.InternetPolicy;
+import com.payonel.modularcomputers.internet.TestInternet;
 import com.payonel.modularcomputers.machine.Motherboard;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterEach;
@@ -55,7 +54,7 @@ class InternetMcosTest extends McosHarness {
 		});
 		web.start();
 		url = "http://127.0.0.1:" + web.getAddress().getPort();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		devices.put(Motherboard.exp(0), card);
 		ticks.add(card::tick);
 	}
@@ -63,7 +62,7 @@ class InternetMcosTest extends McosHarness {
 	@AfterEach
 	void close() {
 		go.countDown();
-		InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+		TestInternet.restore();
 		web.stop(0);
 	}
 

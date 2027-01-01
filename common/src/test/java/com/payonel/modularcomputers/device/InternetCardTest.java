@@ -2,7 +2,7 @@ package com.payonel.modularcomputers.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.payonel.modularcomputers.internet.InternetPolicy;
+import com.payonel.modularcomputers.internet.TestInternet;
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.sun.net.httpserver.HttpServer;
 import com.payonel.modularcomputers.bus.DeviceQueue;
@@ -42,7 +42,7 @@ class InternetCardTest {
 			exchange.close();
 		});
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		try {
 			InternetCard card = new InternetCard();
 			card.accepting(true); // (as on a running computer's bus: it takes data)
@@ -65,7 +65,7 @@ class InternetCardTest {
 			assertThat(Reads.waiting(card)).as("taken: nothing left").isFalse();
 			page.close(args());
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}
@@ -110,7 +110,7 @@ class InternetCardTest {
 			exchange.close();
 		});
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		try {
 			InternetCard card = new InternetCard();
 			card.accepting(true);
@@ -120,7 +120,7 @@ class InternetCardTest {
 			assertThat(((String) read(page, "body").first()).length()).as("the rest, at once").isEqualTo(size - 100);
 			page.close(args());
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}
@@ -146,7 +146,7 @@ class InternetCardTest {
 			}
 		});
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		InternetCard.responseBuffer(com.payonel.modularcomputers.config.Defaults.Internet.RESPONSE_BUFFER_KIB);
 		try {
 			InternetCard card = new InternetCard();
@@ -156,7 +156,7 @@ class InternetCardTest {
 			assertThat(((String) read(page, "body").first()).length()).as("its whole buffer, in one read").isEqualTo(buffer);
 			page.close(args());
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}
@@ -201,7 +201,7 @@ class InternetCardTest {
 			exchange.close();
 		});
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		try {
 			String base = "http://127.0.0.1:" + web.getAddress().getPort();
 			InternetCard card = new InternetCard();
@@ -227,7 +227,7 @@ class InternetCardTest {
 			assertThat(Reads.any(card)).as("logged once").isNull();
 		} finally {
 			hold.countDown();
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}
@@ -237,7 +237,7 @@ class InternetCardTest {
 	 * internet.requests_per_card, internet.requests_per_server), and a request past either is refused
 	 * saying the max set. A request this card has open stays open till it's closed, however it went
 	 * (the default policy refuses its address as it runs); one that's running (a server that takes it
-	 * and never answers) runs till then too.
+	 * and never answers) runs till then too. 0 refuses none (the user's, 2026-12-31).
 	 */
 	@Test
 	@ResourceLock("InternetCard.policy")
@@ -257,9 +257,10 @@ class InternetCardTest {
 			assertThat(full.failure().table()).isEqualTo(Map.of("why", "limit", "of", "open_requests", "max", 2L));
 			handles.forEach(page -> page.close(args()));
 
+			TestInternet.local();
 			set.setProperty("internet.requests_per_server", "1");
+			set.setProperty("internet.read_timeout", "0"); // (it runs till it's closed)
 			assertThat(com.payonel.modularcomputers.config.ModConfig.apply(set)).isEmpty();
-			InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
 			String url = "http://127.0.0.1:" + quiet.getLocalPort() + "/";
 			var first = card.request(args(url)); // (running, or refused if another's still is: either way, one runs now)
 			var next = card.request(args(url));
@@ -268,11 +269,24 @@ class InternetCardTest {
 			if (!first.failed()) {
 				((Request) first.first()).close(args());
 			}
+
+			set.setProperty("internet.requests_per_card", "0");
+			set.setProperty("internet.requests_per_server", "0");
+			assertThat(com.payonel.modularcomputers.config.ModConfig.apply(set)).isEmpty();
+			List<Request> many = new java.util.ArrayList<>();
+			for (int i = 0; i < MORE_THAN_ANY_DEFAULT; i++) {
+				var one = card.request(args(url));
+				assertThat(one.failed()).as("no limit").isFalse();
+				many.add((Request) one.first());
+			}
+			many.forEach(page -> page.close(args()));
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
-			com.payonel.modularcomputers.config.ModConfig.apply(new java.util.Properties());
+			TestInternet.restore();
 		}
 	}
+
+	/** More requests than a server's default count, or a card's. */
+	private static final int MORE_THAN_ANY_DEFAULT = com.payonel.modularcomputers.config.Defaults.Internet.REQUESTS_PER_SERVER + 1;
 
 	/** Runs {@code test} with a card and a server on the loopback answering {@code answers} (its requests by path). */
 	private interface With {
@@ -288,7 +302,7 @@ class InternetCardTest {
 			thread.start();
 		});
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		try {
 			InternetCard card = new InternetCard();
 			card.accepting(true);
@@ -296,7 +310,7 @@ class InternetCardTest {
 			card.accepting(false);
 			card.powerOff();
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}
@@ -352,7 +366,7 @@ class InternetCardTest {
 	@ResourceLock("InternetCard.policy")
 	void aFailedRequestMakesBothQueuesReadyAndReadingEitherSaysWhy() throws Exception {
 		web(com.sun.net.httpserver.HttpExchange::close, (card, base) -> {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT); // (the loopback refused)
+			TestInternet.restore(); // (the loopback refused)
 			Request page = (Request) card.request(args("http://127.0.0.1:1/")).first();
 			until(() -> queue(page, "head").ready() && queue(page, "body").ready(), "it failed");
 			assertThat(read(page, "head").error()).isEqualTo("denied");

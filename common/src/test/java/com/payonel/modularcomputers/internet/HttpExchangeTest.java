@@ -287,6 +287,30 @@ class HttpExchangeTest {
 		}
 	}
 
+	/**
+	 * 0 is no limit (the user's, 2026-12-31; curl's --max-time 0), for each timeout: a server that takes
+	 * its time to answer is waited for, its request neither timed out at once nor by any default.
+	 */
+	@Test
+	void aTimeoutOfZeroIsNoLimit() throws Exception {
+		try (java.net.ServerSocket slow = answering(out -> {
+			try {
+				Thread.sleep(SLOW_MILLIS);
+				out.write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi".getBytes(StandardCharsets.ISO_8859_1));
+				out.flush();
+			} catch (java.io.IOException | InterruptedException e) {
+				// (the request's over)
+			}
+		})) {
+			Heard heard = timed("http://127.0.0.1:" + slow.getLocalPort() + "/", limits(0, 0, 0, 64, 1024), new long[1]);
+			assertThat(heard.failed).isNull();
+			assertThat(heard.status).isEqualTo(200);
+		}
+	}
+
+	/** How long the slow server takes to answer, in milliseconds: past the default read timeout. */
+	private static final long SLOW_MILLIS = DEFAULTS.readMillis() + 500;
+
 	/** How often the dripping server sends a byte, in milliseconds: well within a read's timeout. */
 	private static final long DRIP_MILLIS = 10;
 

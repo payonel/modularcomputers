@@ -238,7 +238,7 @@ A request's queues, read with its `read` ioctl, which waits:
 
 ### Mirror several files at once
 
-Up to 4 requests open, all waited on by one poll:
+Up to 2 requests open, all waited on by one poll:
 `lua internet-mirror.lua https://example.com/files /home/mirror a.txt b.txt c.txt`.
 
 ```lua

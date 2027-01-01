@@ -11,7 +11,7 @@ import com.payonel.modularcomputers.device.InternetCard;
 import com.payonel.modularcomputers.device.NetworkCard;
 import com.payonel.modularcomputers.device.Terminal;
 import com.payonel.modularcomputers.display.Resolution;
-import com.payonel.modularcomputers.internet.InternetPolicy;
+import com.payonel.modularcomputers.internet.TestInternet;
 import com.payonel.modularcomputers.machine.Cpu;
 import com.payonel.modularcomputers.machine.CpuTier;
 import com.payonel.modularcomputers.machine.Eeprom;
@@ -326,7 +326,7 @@ class NetworkExamplesTest extends McosHarness {
 			exchange.close();
 		});
 		web.start();
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
+		TestInternet.local();
 		try {
 			InternetCard card = new InternetCard();
 			devices.put(Motherboard.exp(0), card);
@@ -334,7 +334,7 @@ class NetworkExamplesTest extends McosHarness {
 			boot();
 			test.run("http://127.0.0.1:" + web.getAddress().getPort());
 		} finally {
-			InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);
+			TestInternet.restore();
 			web.stop(0);
 		}
 	}

@@ -22,10 +22,6 @@ None known.
   config file's name, the world's `modularcomputers/disks` folder, the GitHub repo and the Pages URL:
   about 4,300 occurrences in 640 files, and the paths of about 880. No save compatibility is needed
   and nothing is published. Open: whether to rename, and the new mod id.
-- **0 as no limit for the internet card's settings.** Its timeouts and request counts take "more
-  than 0" (`InternetLimits`, `docs/settings.md`). curl's `--max-time 0` and wget's `--timeout=0`
-  mean no limit. Recommended: yes, the defaults staying finite; `internet.request_timeout` is what
-  bounds a request's server thread.
 - **The internet card: raw TCP, and rate limits.** OC's `connect` (raw TCP to the internet), if
   wanted; rate limits a card or a player, if servers need them.
 - **Bluetooth's reach and cost.** A link reaches any distance within a dimension (`Bluetooth`'s
@@ -33,10 +29,6 @@ None known.
   (`NetworkCard`: `wiredSend`), undercutting WLAN's cost a block. None of it is in
   `docs/devices/bluetooth-card.md`. Open: a range limit or a cost, and whether links show
   differently in the bus order.
-- **A network card's refused frame costs as a sent one.** `NetworkCard.checked` charges before the other card
-  answers, so an `unreachable` or a full card's refusal is paid for. A Disk Station, a robot's hand and a
-  crafting card charge nothing for what they refuse; but a real card's signal went out either way. Open:
-  whether it stays so.
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
