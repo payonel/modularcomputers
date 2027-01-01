@@ -1009,7 +1009,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   the queues are too busy for a log, and OpenOS's showed every signal; `evtest` shows what a device gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
 - **`evtest [device]`** (the user's, 2026-12-31, for what people used OpenOS's `dmesg` for) prints what any device's
   queues give, a line an item in `seq` order: Linux's, which is for input devices, made for every device. Keys are
-  watched at `/dev/tty`: each goes to whoever reads first, and the console reads every terminal's, so a terminal's own
+  watched at `/dev/tty`, each going down, repeating and up (the user's: it pushes the kitty keyboard protocol's
+  flags while it runs, `ESC[>27u`, which the terminal has for it; `-a`, showkey's, leaves the keyboard as it is): each goes to whoever reads first, and the console reads every terminal's, so a terminal's own
   file would show none. A watcher changes nothing it watches: `/dev/dsp` opened only to read gives the card's
   events and leaves its format and sound alone. Every device's page in the manual has a *With evtest* section
   (`docs_check.py`).
@@ -1268,6 +1269,13 @@ Lessons from mistakes, each with its test:
   never read its input hung `rsh` at its end. A relay writes only where there's room (`rshd` polls
   `OUT`), or gives each way a thread (`rsh`, as BSD's forked), and reads to the end before it closes.
   (`rshOfACommandThatWritesMuchBeforeItReadsGivesAllOfIt`, `rshOfACommandThatLeavesItsInputUnread...`)
+- **"There's no such thing" is a fact to look up, as any:** the manual was told a terminal says nothing of a key's
+  release, from what a VT100 does and a summary's word, while `TerminalKeyboard` had had it for months. Before a
+  page, or an answer, says what the mod can't do, grep for it. (`everyKeyUpAndDownIsSaidAndTheKeyboardGivenBack`)
+- **A thing in two blocks breaks as one:** a robotic piston's arm, mined, left its piston whole and its program
+  believing it out; the piston, broken, left its arm standing. What vanilla does for its own two-block things (a
+  piston's head: `affectNeighborsAfterRemoval`, `canSurvive`) ours do, and the block's own moves say they're a
+  piston's (`UPDATE_MOVE_BY_PISTON`), so only a break breaks. (`anArmBrokenBreaksItsPiston`, `aPistonBrokenTakesItsArms`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than a terminal's `data` holds at once in a test (`Terminal.INPUT_CAPACITY`, 1024 bytes) drops the rest: split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`
@@ -1420,6 +1428,17 @@ Lessons from mistakes, each with its test:
   room in the device, so an action given to a device just filled may go. A test that needs one held up
   has its program give actions till none goes (`GIVE`'s `stuck`): counting ticks with the device full wasn't
   enough, as on a starved host they pass while the computer runs nothing. (`aProgramThatNeverReadsItsOwnResultsWaitsOnItself...`, failing on CI)
+- **A wait that's already true waits for nothing:** the harness's `untilIdle`, called right after a test gave the
+  server something to do, found the computer idle still and returned before it was done, so what the test did next
+  raced it (`nc`'s datagram and the `cp` of what it heard, failing once in many loaded runs). A wait for the end of
+  something counts what hasn't begun. (`idleIsAfterWhatTheServerWasGivenToDo`)
+- **Without job control, a background command reads `/dev/null`** (POSIX's): mcos's sh left it the terminal, so a
+  `nc -ul 7 &` took the rest of the next line typed after its first letter. It looked like a test failing now
+  and then, its command never run: a half-typed line on the screen is somebody else reading the keys.
+  (`aBackgroundJobNeverTakesWhatsTypedAtTheShell`)
+- **A test that changes what every test shares takes its lock:** tests run side by side, and one class changed the
+  internet cards' policy without `McosTest.INTERNET_POLICY`, putting the default back under another's request
+  (curl's 7 for 18). Every test that reaches `InternetCard.policyFrom` has the `@ResourceLock`.
 - **A burst isn't one moment to a reader:** a test filling a queue past its room expected an exact count
   lost, but the first item wakes the kernel, which may take one mid-burst. Assert what holds however it
   falls: what's read and what's `lost` add up to what was made. Nor do two items put in one after the other end

@@ -1,17 +1,45 @@
--- evtest [device]: prints what a device gives as it comes, a line an item, until ^C: evtest(1), which
+-- evtest [-a] [device]: prints what a device gives as it comes, a line an item, until ^C: evtest(1), which
 -- prints a Linux input device's events. Any device with queues (/dev/robotics0, or robotics0), or a
--- terminal line (/dev/tty: the keys typed, as the bytes a program reads). With no device it lists those
+-- terminal line (/dev/tty: each key pressed, repeated and released). With no device it lists those
 -- there are and asks for one.
 -- First what the device is and its queues, then each item from now on: its seq (its number on the
 -- device), the queue it came in, and its fields: its event, then the rest by name, a table's after its own
 -- (drift.forward=1). Bytes, which have no number or fields, are a Lua string. It only reads: a device's
--- every reader gets everything. Exits 1 when the device can't be watched, or goes.
+-- every reader gets everything.
+-- At a terminal line, which a key's release says nothing to by default, it has the terminal report every key
+-- up and down, and Shift and Ctrl alone, while it runs: the kitty keyboard protocol, as Linux's terminals have
+-- it (push its flags, CSI > flags u; pop them, CSI < u). A line a key: press, repeat or release, its key's
+-- number and name, the modifiers held, the text it typed, and the bytes that said so. -a leaves the keyboard
+-- as it is and prints the bytes any program gets (showkey -a's), a key a line.
+-- Exits 1 when the device can't be watched, or goes.
 local sys = require("sys")
 local fs = require("fs")
 
 local CLASS = "/sys/class/" -- a directory a type, in it one a device, in it queues/, one a queue
 local TTY = "/dev/tty"
 local KEYS = "data" -- what a terminal calls the queue of what's typed
+-- What it asks of the keyboard: kitty's flags 1 (no key's bytes are another's), 2 (repeats and releases),
+-- 8 (every key, modifiers too) and 16 (the text a press typed).
+local REPORT_ALL, REPORT_AS_BEFORE = "\27[>27u", "\27[<u"
+local EVENTS = {"press", "repeat", "release"}
+local MODIFIERS = {"shift", "alt", "ctrl", "super", "hyper", "meta", "caps_lock", "num_lock"} -- by bit, from 1
+local CTRL = 4
+-- The names of the keys that type no text, by the protocol's numbers...
+local NAMES = {[9] = "tab", [13] = "enter", [27] = "escape", [32] = "space", [127] = "backspace", [57358] = "caps lock",
+  [57359] = "scroll lock", [57360] = "num lock", [57361] = "print screen", [57362] = "pause", [57363] = "menu",
+  [57409] = "keypad .", [57410] = "keypad /", [57411] = "keypad *", [57412] = "keypad -", [57413] = "keypad +",
+  [57414] = "keypad enter", [57415] = "keypad =", [57441] = "left shift", [57442] = "left ctrl", [57443] = "left alt",
+  [57444] = "left super", [57447] = "right shift", [57448] = "right ctrl", [57449] = "right alt", [57450] = "right super"}
+for i = 0, 9 do
+  NAMES[57399 + i] = "keypad " .. i
+end
+for i = 13, 35 do
+  NAMES[57364 + i - 1] = "f" .. i
+end
+-- ...and of those a VT100 or xterm had a sequence for, which they keep: by its letter (CSI A), or its number (CSI 3 ~).
+local LETTERS = {A = "up", B = "down", C = "right", D = "left", H = "home", F = "end", P = "f1", Q = "f2", S = "f4"}
+local TILDES = {[2] = "insert", [3] = "delete", [5] = "page up", [6] = "page down", [13] = "f3", [15] = "f5", [17] = "f6",
+  [18] = "f7", [19] = "f8", [20] = "f9", [21] = "f10", [23] = "f11", [24] = "f12"}
 local READ_SIZE = 4096
 local STDOUT = 1
 
@@ -90,30 +118,84 @@ local function testing()
   say("Testing ... (interrupt to exit)")
 end
 
--- The keys typed at a terminal line, a key a line: an escape sequence (an arrow's "\27[A") and a UTF-8
--- character whole.
-local function keys(fd)
+-- What a key's bytes say, by the kitty protocol (CSI number ; modifiers : event ; text u, or a letter or ~ for
+-- the u), as a line; nil: they aren't a key's (a paste's text). And whether it's ^C going down.
+local function decoded(key)
+  local number, modifiers, event, text, final = key:match("^\27%[(%d*);?(%d*):?(%d*);?([%d:]*)([~A-Zu])$")
+  if not number then
+    final = key:match("^\27O([A-Z])$")
+    if not final then
+      return nil
+    end
+    number, modifiers, event, text = "", "", "", ""
+  end
+  number = tonumber(number)
+  local name = final == "u" and (NAMES[number] or number and utf8.char(number)) or final == "~" and TILDES[number] or LETTERS[final]
+  if not name then
+    return nil
+  end
+  local bits = (tonumber(modifiers) or 1) - 1 -- (sent one more than they are)
+  local held = {}
+  for i, modifier in ipairs(MODIFIERS) do
+    if bits & 1 << i - 1 ~= 0 then
+      held[#held + 1] = modifier
+    end
+  end
+  event = tonumber(event) or 1
+  local line = string.format("%-7s key=", EVENTS[event]) .. (final == "u" and number .. " (" .. name .. ")" or "(" .. name .. ")")
+  if #held > 0 then
+    line = line .. " mods=" .. table.concat(held, "+")
+  end
+  if text ~= "" then
+    local typed = {}
+    for code in text:gmatch("%d+") do
+      typed[#typed + 1] = utf8.char(tonumber(code))
+    end
+    line = line .. " text=" .. quote(table.concat(typed))
+  end
+  return line .. " bytes=" .. quote(key), name == "c" and bits & CTRL ~= 0 and event == 1
+end
+
+-- The keys at a terminal line, a key a line: each up and down, or ('plain') the bytes any program gets, an
+-- escape sequence (an arrow's "\27[A") and a UTF-8 character whole.
+local function keys(fd, plain)
   local saved = sys.ioctl(fd, "TCGETS")
   local raw = {}
   for flag, on in pairs(saved) do
     raw[flag] = on
   end
-  raw.icanon, raw.echo, raw.icrnl = false, false, false -- (isig stays: ^C ends it)
-  sys.signal("SIGINT", function()
+  raw.icanon, raw.echo, raw.icrnl = false, false, false -- (isig stays: a ^C that comes as its byte ends it)
+  local function finish(status)
+    if not plain then
+      sys.write(fd, REPORT_AS_BEFORE)
+    end
     sys.ioctl(fd, "TCSETS", saved)
-    os.exit(130) -- (128 + SIGINT, as if ended by it)
-  end)
+    os.exit(status)
+  end
+  for signal, number in pairs({SIGHUP = 1, SIGINT = 2, SIGTERM = 15}) do
+    sys.signal(signal, function() finish(128 + number) end) -- (as if ended by it)
+  end
   sys.ioctl(fd, "TCSETS", raw)
   testing()
+  if not plain then
+    sys.write(fd, REPORT_ALL)
+  end
   while true do
     local typed, why = sys.read(fd, READ_SIZE)
     if not typed or typed == "" then
-      sys.ioctl(fd, "TCSETS", saved)
-      die(TTY, ": ", why or "hung up")
+      io.stderr:write("evtest: ", TTY, ": ", why or "hung up", "\n")
+      finish(1)
     end
     while typed ~= "" do
       local key = typed:match("^\27%[[0-?]*[ -/]*[@-~]") or typed:match("^\27O.") or typed:match("^\27?" .. utf8.charpattern) or typed:sub(1, 1)
-      say(KEYS, " ", quote(key))
+      local line, interrupt
+      if not plain then
+        line, interrupt = decoded(key)
+      end
+      say(line or KEYS .. " " .. quote(key))
+      if interrupt then
+        finish(130) -- (^C comes as a key like any, so the tty doesn't know it for SIGINT)
+      end
       typed = typed:sub(#key + 1)
     end
   end
@@ -168,15 +250,19 @@ local function watch(path, device, queues)
   end
 end
 
+local plain = arg[1] == "-a"
+if plain then
+  table.remove(arg, 1)
+end
 if #arg > 1 or (arg[1] or ""):sub(1, 1) == "-" then
-  io.stderr:write("usage: evtest [device]\n")
+  io.stderr:write("usage: evtest [-a] [device]\n")
   return 1
 end
 
-local path = arg[1]
+local path = arg[1] or plain and TTY
 if not path then
   print("Available devices:")
-  print(TTY .. "\tthe keys typed here")
+  print(TTY .. "\tthis terminal's keys")
   for _, device in ipairs(sys.devices()) do
     if device.type ~= "terminal" and #queuesof(device) > 0 then
       print("/dev/" .. device.name .. "\t" .. device.type)
@@ -197,8 +283,15 @@ local fd, why = sys.open(path, "r")
 if not fd then
   die(path, ": ", why)
 elseif sys.isatty(fd) then
+  sys.close(fd)
+  fd = sys.open(path, "r+") -- (to write to too: the keyboard's mode is set by an escape sequence)
+  if not fd then
+    die(path, ": ", "can't be written to")
+  end
   say("Device: ", path, ", a terminal line")
-  keys(fd)
+  keys(fd, plain)
+elseif plain then
+  die(path, ": not a terminal line")
 end
 sys.close(fd)
 local device

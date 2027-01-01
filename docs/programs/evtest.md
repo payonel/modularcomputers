@@ -11,13 +11,13 @@ hidden: true
 
 ## Synopsis
 
-<strong>evtest</strong> \[<em>device</em>\]
+<strong>evtest</strong> \[<strong>-a</strong>\] \[<em>device</em>\]
 
 ## Description
 
 <strong>evtest</strong> prints each thing a device tells its computer, a line each, as it happens: a robot's finished walk, a creature a motion sensor saw, a lever pulled. It goes on until ^C.
 
-<em>device</em> is a file in <em>/dev</em>, as <strong>lsdev</strong>(1) names it (<strong>/dev/robotics0</strong>, or just <strong>robotics0</strong>), of any device that has queues. With <strong>/dev/tty</strong> it prints the keys you type instead. With no <em>device</em> it lists what it can watch here, and asks for one.
+<em>device</em> is a file in <em>/dev</em>, as <strong>lsdev</strong>(1) names it (<strong>/dev/robotics0</strong>, or just <strong>robotics0</strong>), of any device that has queues. With <strong>/dev/tty</strong> it prints each key you press and let go instead. With no <em>device</em> it lists what it can watch here, and asks for one.
 
 It says what the device is and which queues it has, then a line an item, from when it began (never what came before):
 
@@ -30,9 +30,14 @@ It says what the device is and which queues it has, then a line an item, from wh
 <strong>fields</strong>
 : What it says, as <em>name</em>=<em>value</em>: <strong>event</strong> first, then the rest in order of name. A field that's a table is its own fields, after its name and a dot (<strong>drift.right=1</strong>).
 
-At <strong>/dev/tty</strong> a line is <strong>data</strong> and a key: the bytes a program reads for it, as a Lua string, so it can be copied into one. An arrow is an escape sequence (<strong>"\\27\[A"</strong>); Enter is <strong>"\\r"</strong>. Nothing typed goes to the shell.
+At <strong>/dev/tty</strong> a line is a key: <strong>press</strong>, <strong>repeat</strong> or <strong>release</strong>; <strong>key</strong>, its number and name; <strong>mods</strong>, the modifiers held; <strong>text</strong>, what it typed; and <strong>bytes</strong>, what a program reads for it, as a Lua string, so it can be copied into one. Every key is there, Shift and Ctrl alone too. Nothing typed goes to the shell.
 
 It only reads, and every reader of a device is given everything, so it can run beside a program using the same device.
+
+## Options
+
+<strong>-a</strong>
+: At <strong>/dev/tty</strong> (the device, when none is given), print the keys as a program gets them that asks for nothing more: <strong>data</strong> and a press's bytes, as a Lua string. An arrow is <strong>"\\27\[A"</strong>, Enter is <strong>"\\r"</strong>, and a key's release is nothing.
 
 ## Exit status
 
@@ -42,6 +47,7 @@ It only reads, and every reader of a device is given everything, so it can run b
 
 ```text
 evtest /dev/tty
+evtest -a
 evtest /dev/robotics0
 evtest motion0 | grep zombie
 evtest redstone0 > /tmp/log &
@@ -53,7 +59,9 @@ Linux's <strong>evtest</strong> watches input devices (keyboards, mice) by their
 
 A terminal's own file (<strong>/dev/terminal0</strong>) can't be watched: the console reads its keys. Use <strong>/dev/tty</strong>.
 
-A key is what the terminal sends as it's pressed: there's nothing for its release, nor for Shift or Ctrl alone.
+A terminal says nothing of a key's release unless it's asked. <strong>evtest</strong> asks with the kitty keyboard protocol, as programs on Linux's terminals do: it writes ESC \[ \> 27 u as it starts, and ESC \[ \< u as it ends. Ended by <strong>kill -9</strong>, it can't put the keyboard back, and the shell gets the sequences. Escape never comes: it closes the screen's view.
+
+<strong>-a</strong> is that of Linux's <strong>showkey</strong>.
 
 A results' queue is lossless: if <strong>evtest</strong>'s output goes to a program that stops reading it, its device takes no more actions once the queue is full, until <strong>evtest</strong> ends.
 

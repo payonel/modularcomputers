@@ -132,7 +132,7 @@ public final class VtDecoder {
 	private final java.util.ArrayDeque<Integer> keyboardStack = new java.util.ArrayDeque<>();
 	/** How many pushed keyboard modes are kept (kitty's stack, bounded). */
 	private static final int KEYBOARD_STACK = 16;
-	/** The kitty flags this terminal acts on (1, 2 and 8; 4 and 16 are acknowledged, not reported). */
+	/** The kitty flags this terminal acts on (1, 2, 8 and 16; 4 is acknowledged, not reported). */
 	public static final int KEYBOARD_FLAGS = 31;
 	/** The CSI sequence being run's private prefix ('?', '>', '<', '='), or 0. */
 	private char prefix;

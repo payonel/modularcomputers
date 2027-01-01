@@ -9,6 +9,7 @@ import com.payonel.modularcomputers.device.Disk;
 import com.payonel.modularcomputers.device.DiskTier;
 import com.payonel.modularcomputers.device.NetworkCard;
 import com.payonel.modularcomputers.device.RoboticsDevice;
+import com.payonel.modularcomputers.device.TerminalKeyboard;
 import com.payonel.modularcomputers.machine.SlowDevice;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -99,11 +100,75 @@ class EvtestTest extends McosHarness {
 		assertThat(lines.stream().filter(line -> line.contains(" events event=news")).count()).isEqualTo(items / 2);
 	}
 
-	/** At a terminal line, each key as a Lua string of its bytes, an arrow's sequence and a UTF-8 character whole; ^C gives the line back, and none of it was typed at the shell. */
+	/**
+	 * At a terminal line, every key going down, repeating and up, Shift alone too (the user's, 2026-12-31: the
+	 * kitty protocol, which the terminal has for it), till ^C, itself a key then; and the keyboard is as it was.
+	 */
+	@Test
+	void everyKeyUpAndDownIsSaidAndTheKeyboardGivenBack() {
+		boot();
+		type("evtest /dev/tty > /keys; echo $? > /status\r");
+		settle(() -> screen.decoder().keyboardFlags() != 0);
+		screen.key(TerminalKeyboard.ENTER, 0, TerminalKeyboard.RELEASE); // (the one that started it)
+		screen.key(TerminalKeyboard.LEFT_SHIFT, TerminalKeyboard.SHIFT, TerminalKeyboard.PRESS);
+		screen.key('a', TerminalKeyboard.SHIFT, TerminalKeyboard.PRESS, "A");
+		screen.key('a', TerminalKeyboard.SHIFT, TerminalKeyboard.REPEAT, "A");
+		screen.key('a', TerminalKeyboard.SHIFT, TerminalKeyboard.RELEASE);
+		screen.key(TerminalKeyboard.LEFT_SHIFT, 0, TerminalKeyboard.RELEASE);
+		screen.key(TerminalKeyboard.UP, 0, TerminalKeyboard.PRESS);
+		screen.key(TerminalKeyboard.UP, 0, TerminalKeyboard.RELEASE);
+		screen.key(TerminalKeyboard.F1, 0, TerminalKeyboard.PRESS);
+		screen.key(TerminalKeyboard.DELETE, TerminalKeyboard.ALT, TerminalKeyboard.PRESS);
+		screen.key(0xE9, 0, TerminalKeyboard.PRESS, "\u00e9");
+		screen.key(TerminalKeyboard.F1 + 12, 0, TerminalKeyboard.PRESS);
+		screen.press("p"); // (pasted: text, no key's)
+		untilIdle();
+		screen.key('c', TerminalKeyboard.CONTROL, TerminalKeyboard.PRESS);
+		untilFile(root().resolve("status"), "130\n");
+		assertThat(read(root().resolve("keys")).lines().skip(2).toList()).containsExactly(
+			"release key=13 (enter) bytes=\"\\27[13;1:3u\"",
+			"press   key=57441 (left shift) mods=shift bytes=\"\\27[57441;2u\"",
+			"press   key=97 (a) mods=shift text=\"A\" bytes=\"\\27[97;2;65u\"",
+			"repeat  key=97 (a) mods=shift text=\"A\" bytes=\"\\27[97;2:2;65u\"",
+			"release key=97 (a) mods=shift bytes=\"\\27[97;2:3u\"",
+			"release key=57441 (left shift) bytes=\"\\27[57441;1:3u\"",
+			"press   key=(up) bytes=\"\\27[A\"",
+			"release key=(up) bytes=\"\\27[1;1:3A\"",
+			"press   key=(f1) bytes=\"\\27OP\"",
+			"press   key=(delete) mods=alt bytes=\"\\27[3;3~\"",
+			"press   key=233 (\u00e9) text=\"\u00e9\" bytes=\"\\27[233;1;233u\"",
+			"press   key=57376 (f13) bytes=\"\\27[57376u\"",
+			"data \"p\"",
+			"press   key=99 (c) mods=ctrl bytes=\"\\27[99;5u\"");
+		assertThat(screen.decoder().keyboardFlags()).as("the keyboard as it was").isZero();
+		type("echo fine > /after\r");
+		untilFile(root().resolve("after"), "fine\n");
+	}
+
+	/** Ended by a signal it gives the keyboard back too. */
+	@Test
+	void killedItGivesTheKeyboardBack() {
+		boot();
+		file("kill.lua", """
+			local sys = require("sys")
+			local child = sys.spawn("/bin/evtest", {"/dev/tty"})
+			while not io.open("/go") do sys.sleep(0.05) end
+			sys.kill(child, "SIGTERM")
+			sys.waitpid(child)
+			io.open("/done", "w"):close()
+			""");
+		type("lua /kill.lua 2> /err\r");
+		settle(() -> screen.decoder().keyboardFlags() != 0);
+		file("go", "");
+		untilFile(root().resolve("done"), "");
+		assertThat(screen.decoder().keyboardFlags()).isZero();
+	}
+
+	/** With -a, each key as a Lua string of its bytes, an arrow's sequence and a UTF-8 character whole; ^C gives the line back, and none of it was typed at the shell. */
 	@Test
 	void theKeysTypedAreSaidAsLuaStrings() {
 		boot();
-		type("evtest /dev/tty > /keys; echo $? > /status\r");
+		type("evtest -a > /keys; echo $? > /status\r");
 		untilIdle();
 		type("a \r\t\"\\");
 		screen.press("\u001b[A");
@@ -127,9 +192,9 @@ class EvtestTest extends McosHarness {
 		devices.put("id:motion", motion);
 		boot();
 		type("evtest /dev/eeprom 2> /a; echo $? >> /a; evtest /dev/terminal0 2> /b; echo $? >> /b; evtest nosuch0 2> /c; echo $? >> /c\r");
-		type("evtest /etc/profile 2> /d; echo $? >> /d; evtest -x 2> /e; echo $? >> /e; touch /done\r");
+		type("evtest /etc/profile 2> /d; echo $? >> /d; evtest -x 2> /e; echo $? >> /e; evtest -a storage0 2> /f; echo $? >> /f; touch /done\r");
 		untilFile(root().resolve("done"), "");
-		for (String name : List.of("a", "b", "c", "d", "e")) {
+		for (String name : List.of("a", "b", "c", "d", "e", "f")) {
 			assertThat(read(root().resolve(name)).lines().toList()).as(name).hasSize(2).last().isEqualTo("1");
 		}
 		assertThat(read(root().resolve("b"))).as("where its keys are").contains("/dev/tty");

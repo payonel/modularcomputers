@@ -6,6 +6,7 @@ import com.payonel.modularcomputers.device.Face;
 import com.payonel.modularcomputers.device.OperatorCard;
 import com.payonel.modularcomputers.device.RedstoneCard;
 import com.payonel.modularcomputers.device.RoboticPiston;
+import com.payonel.modularcomputers.device.TerminalKeyboard;
 import com.payonel.modularcomputers.device.SoundCard;
 import com.payonel.modularcomputers.device.SoundFormat;
 import com.payonel.modularcomputers.machine.Motherboard;
@@ -171,18 +172,23 @@ class DeviceExamplesTest extends McosHarness {
 	}
 
 	@Test
-	void theKeysProgramSaysTheBytesOfEachKeyUntilQ() {
+	void theKeysProgramSaysEachKeyDownAndUpUntilQ() {
 		boot();
 		file("keys.lua", example("terminal-keys"));
-		type("lua /keys.lua > /out 2> /err; stty > /line; touch /done\r");
-		untilIdle();
-		for (String key : List.of("a", "A", "\r", "\u001b[A", "\u0003", "q")) { // (^C too: raw, it's a byte)
-			screen.press(key);
-			untilIdle(); // (each on its own, as a hand types)
-		}
+		type("lua /keys.lua > /dev/tty 2> /err; touch /done\r");
+		settle(() -> screen.decoder().keyboardFlags() != 0);
+		screen.key(TerminalKeyboard.LEFT_SHIFT, TerminalKeyboard.SHIFT, TerminalKeyboard.PRESS);
+		screen.key('a', TerminalKeyboard.SHIFT, TerminalKeyboard.PRESS, "A");
+		screen.key('a', TerminalKeyboard.SHIFT, TerminalKeyboard.REPEAT, "A");
+		screen.key('a', TerminalKeyboard.SHIFT, TerminalKeyboard.RELEASE);
+		screen.key(TerminalKeyboard.LEFT_SHIFT, 0, TerminalKeyboard.RELEASE);
+		screen.key(TerminalKeyboard.UP, 0, TerminalKeyboard.PRESS);
+		screen.key(TerminalKeyboard.UP, 0, TerminalKeyboard.RELEASE);
+		screen.key('q', 0, TerminalKeyboard.PRESS, "q");
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("err"))).isEmpty();
-		assertThat(read(root().resolve("out")).split("\r\n")).containsExactly("\"a\"", "\"A\"", "\"\\13\"", "\"\\27[A\"", "\"\\3\"", "\"q\"");
+		assertThat(screenText()).containsSubsequence("down 57441u", "down 97u typed A", "repeat 97u typed A", "up 97u", "up 57441u", "down A", "up 1A", "down 113u typed q");
+		assertThat(screen.decoder().keyboardFlags()).as("its keyboard given back").isZero();
 	}
 
 	/** The manual's lines of evtest at a piston (docs/devices/robotic-piston.md). */

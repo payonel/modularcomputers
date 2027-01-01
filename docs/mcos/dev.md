@@ -93,31 +93,49 @@ After three lines about the device, a line is:
 
 ### The keyboard
 
-A program reads keys from its terminal, `/dev/tty`. This shows what it gets for each one. Here the keys are
-`a`, Shift+`a`, Enter, the up arrow, then Ctrl+C to end:
+Keys are read from your terminal, `/dev/tty`. `evtest` shows each one as it goes down, repeats and comes up, Shift
+and Ctrl alone too. Here Shift+`a`, then the up arrow. The first line is the Enter that started it, coming up. Ctrl+C
+ends it:
 
 ```
 $ evtest /dev/tty
 Device: /dev/tty, a terminal line
 Testing ... (interrupt to exit)
-data "a"
-data "A"
-data "\r"
-data "\27[A"
+release key=13 (enter) bytes="\27[13;1:3u"
+press   key=57441 (left shift) mods=shift bytes="\27[57441;2u"
+press   key=97 (a) mods=shift text="A" bytes="\27[97;2;65u"
+release key=97 (a) mods=shift bytes="\27[97;2:3u"
+release key=57441 (left shift) bytes="\27[57441;1:3u"
+press   key=(up) bytes="\27[A"
+release key=(up) bytes="\27[1;1:3A"
 ```
 
-If you know OpenComputers and OpenOS, this takes the place of watching for `key_down`, and it's different in
-three ways:
+- `key` is the key itself, its number and name: `a` is 97 with Shift or without. A few keys have only a name, as
+  terminals never gave them a number.
+- `mods` is what was held with it, and `text` what it typed.
+- `bytes` is what a program reads for it, as a Lua string.
 
-- **A key is bytes, not a code.** A letter is itself, Enter is `"\r"`, and keys with no character send a short
-  sequence that starts with escape (`"\27"`), as every Linux terminal does. There's no `keyboard.keys` table:
-  compare strings.
-- **There's no `key_up`,** and nothing for Shift or Ctrl alone: Shift+`a` is `"A"`, Ctrl+`a` is `"\1"`.
+**If you know OpenComputers and OpenOS,** `press` is `key_down` and `release` is `key_up`. Two things are different:
+
+- **A program has to ask for them.** A terminal starts as every Linux terminal does: a key sends its character as it
+  goes down (an arrow, a short sequence starting with escape), and nothing as it comes up. That's all most programs
+  need, and `evtest -a` shows it. Writing `ESC [ > 27 u` asks for the rest. It's from the *kitty keyboard protocol*,
+  which many of today's Linux terminals have, and `ESC [ < u` puts the keyboard back.
 - **There's no `/dev/keyboard0`.** The screen and its keyboard are one device, a [terminal](/devices/terminal/), and
   the console reads its keys for whichever program is in front. That's why you watch `/dev/tty`, not
   `/dev/terminal0`.
 
-The same in a program of your own:
+The same keys as most programs get them:
+
+```
+$ evtest -a /dev/tty
+Device: /dev/tty, a terminal line
+Testing ... (interrupt to exit)
+data "A"
+data "\27[A"
+```
+
+Key down and up in a program of your own:
 
 ```lua
 {% include terminal-keys.lua %}
@@ -127,14 +145,18 @@ With the same keys, then `q`:
 
 ```
 $ lua terminal-keys.lua
-"a"
-"A"
-"\13"
-"\27[A"
-"q"
+up 13u
+down 57441u
+down 97u typed A
+up 97u
+up 57441u
+down A
+up 1A
+down 113u typed q
 ```
 
-(`"\13"` and `"\r"` are the same string: Lua's `%q` writes the byte's number.)
+A program that ends without putting the keyboard back leaves the shell getting these sequences too, so put it back
+however the program ends. Escape never comes, either way: it closes the screen's view.
 
 ### A robot
 

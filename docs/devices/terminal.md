@@ -71,21 +71,35 @@ group, so what the console writes shows there too. Its file has the `read` ioctl
 
 ## With evtest
 
-Watch the keys at `/dev/tty`, the terminal you're at. [`evtest`](/programs/evtest/) prints the bytes a program gets for each key, until
-Ctrl+C. Here `a`, Shift+`a`, Enter and the up arrow:
+Watch the keys at `/dev/tty`, the terminal you're at. [`evtest`](/programs/evtest/) prints each one as it goes down,
+repeats and comes up, until Ctrl+C. Here Shift+`a`, then the up arrow (the first line is the Enter that started it):
 
 ```
 $ evtest /dev/tty
 Device: /dev/tty, a terminal line
 Testing ... (interrupt to exit)
-data "a"
+release key=13 (enter) bytes="\27[13;1:3u"
+press   key=57441 (left shift) mods=shift bytes="\27[57441;2u"
+press   key=97 (a) mods=shift text="A" bytes="\27[97;2;65u"
+release key=97 (a) mods=shift bytes="\27[97;2:3u"
+release key=57441 (left shift) bytes="\27[57441;1:3u"
+press   key=(up) bytes="\27[A"
+release key=(up) bytes="\27[1;1:3A"
+```
+
+It asks the terminal for that while it runs, with the [kitty keyboard protocol](#what-a-terminal-understands). With `-a`
+it asks for nothing, and prints what most programs get, a press's bytes:
+
+```
+$ evtest -a /dev/tty
+Device: /dev/tty, a terminal line
+Testing ... (interrupt to exit)
 data "A"
-data "\r"
 data "\27[A"
 ```
 
-Each is a Lua string, so it can be copied into a program. [/dev](/mcos/dev/#the-keyboard) has the same in Lua, and says what to
-expect coming from OpenComputers.
+[/dev](/mcos/dev/#the-keyboard) explains the fields, has the same in Lua, and says what to expect coming from
+OpenComputers.
 
 A terminal's own file can't be watched: a key goes to whoever reads it first, and the console reads them all, so `evtest`
 sends you to the tty:
@@ -134,8 +148,9 @@ All tiers use the same VT decoder, and differ in colors:
 It understands the common xterm subset: cursor movement, erasing and editing, scroll regions, SGR
 (bold, reverse, 16, 256 and 24-bit colors), the alternate screen, the cursor's shape, autowrap (`?7`),
 application cursor keys (`?1`), bracketed paste (`?2004`), sixel display mode (`?80`), device status
-and cursor position reports, the kitty keyboard protocol (flags 1, 2, 8 and 16: a key's
-press with the text it typed), and a VT420's rectangle copy and fill (DECCRA `ESC[t;l;b;r;1;t;l;1$v`,
+and cursor position reports, the kitty keyboard protocol (`ESC[>…u` pushes its flags, `ESC[<u`
+pops them: 1, a key's bytes never mean another's; 2, its repeats and releases; 8, every key, Shift and Ctrl alone too;
+16, the text a press typed), and a VT420's rectangle copy and fill (DECCRA `ESC[t;l;b;r;1;t;l;1$v`,
 DECFRA `ESC[c;t;l;b;r$x`). Anything else is parsed and ignored. A BEL (`\a`) rings the terminal's bell at its block.
 
 Every tier reads text as UTF-8, as terminal emulators do today: a program writes UTF-8 bytes, and

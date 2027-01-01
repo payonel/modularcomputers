@@ -3,6 +3,7 @@
 evtest \- print what a device gives, as it comes
 .SH SYNOPSIS
 .B evtest
+.RB [ -a ]
 .RI [ device ]
 .SH DESCRIPTION
 .B evtest
@@ -21,7 +22,7 @@ or just
 .BR robotics0 ),
 of any device that has queues. With
 .B /dev/tty
-it prints the keys you type instead. With no
+it prints each key you press and let go instead. With no
 .I device
 it lists what it can watch here, and asks for one.
 .PP
@@ -48,17 +49,36 @@ fields, after its name and a dot
 .PP
 At
 .B /dev/tty
-a line is
-.B data
-and a key: the bytes a program reads for it, as a Lua string, so it can be
-copied into one. An arrow is an escape sequence
-(\fB"\e27[A"\fR);
-Enter is
-\fB"\er"\fR.
-Nothing typed goes to the shell.
+a line is a key:
+.BR press ,
+.B repeat
+or
+.BR release ;
+.BR key ,
+its number and name;
+.BR mods ,
+the modifiers held;
+.BR text ,
+what it typed; and
+.BR bytes ,
+what a program reads for it, as a Lua string, so it can be copied into one.
+Every key is there, Shift and Ctrl alone too. Nothing typed goes to the shell.
 .PP
 It only reads, and every reader of a device is given everything, so it can run
 beside a program using the same device.
+.SH OPTIONS
+.TP
+.B -a
+At
+.B /dev/tty
+(the device, when none is given), print the keys as a program gets them that
+asks for nothing more:
+.B data
+and a press's bytes, as a Lua string. An arrow is
+\fB"\e27[A"\fR,
+Enter is
+\fB"\er"\fR,
+and a key's release is nothing.
 .SH EXIT STATUS
 0 when nobody reads what it prints any more
 .RB ( head
@@ -68,6 +88,7 @@ leaves the bus; 130 when ^C ends it.
 .SH EXAMPLES
 .nf
 evtest /dev/tty
+evtest -a
 evtest /dev/robotics0
 evtest motion0 | grep zombie
 evtest redstone0 > /tmp/log &
@@ -83,8 +104,17 @@ A terminal's own file
 can't be watched: the console reads its keys. Use
 .BR /dev/tty .
 .PP
-A key is what the terminal sends as it's pressed: there's nothing for its
-release, nor for Shift or Ctrl alone.
+A terminal says nothing of a key's release unless it's asked.
+.B evtest
+asks with the kitty keyboard protocol, as programs on Linux's terminals do: it
+writes ESC [ > 27 u as it starts, and ESC [ < u as it ends. Ended by
+.BR "kill -9" ,
+it can't put the keyboard back, and the shell gets the sequences. Escape never
+comes: it closes the screen's view.
+.PP
+.B -a
+is that of Linux's
+.BR showkey .
 .PP
 A results' queue is lossless: if
 .BR evtest 's
