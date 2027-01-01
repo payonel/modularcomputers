@@ -390,6 +390,38 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("true nil nil false true nil nil false");
 	}
 
+	/** A file opened in the tick of a burst its device then trims: what went meanwhile isn't waited for, so what comes after the open is the file's. */
+	@Test
+	void aFileOpenedAsABurstIsTrimmedReadsAllThatComesAfter() {
+		boot();
+		boolean[] burst = {false};
+		slow.asPeeked = () -> burst[0] = true;
+		ticks.add(() -> { // (just before the turn that opens the file, and more than a turn reads: its trim comes while the file opens)
+			if (burst[0]) {
+				burst[0] = false;
+				slow.newsBurst(DEVICE + 20_000);
+			}
+		});
+		run("trimmed", """
+			local w = assert(sys.open(DEV, "w"))
+			local seen = {}
+			for i = 1, 3 do
+			  sys.ioctl(w, "peek")
+			  local fd = assert(sys.open(DEV))
+			  mark("open" .. i)
+			  local a, b = waitread(fd, "events"), waitread(fd, "events")
+			  seen[#seen + 1] = tostring(b.seq == a.seq + 1) .. " " .. tostring(a.lost) .. " " .. tostring(more(fd))
+			  sys.close(fd)
+			end
+			out(table.unpack(seen))
+			""");
+		for (int i = 1; i <= 3; i++) {
+			marked("open" + i);
+			at(() -> slow.newsBurst(2));
+		}
+		says("true nil false true nil false true nil false");
+	}
+
 	/** The same for a lossless queue another reader holds up: what waits in the device was there before. */
 	@Test
 	void aFileOpenedWhileAnotherHoldsAQueueUpReadsNoneOfWhatWaited() {

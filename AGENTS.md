@@ -1443,6 +1443,9 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **A test that changes what every test shares takes its lock:** every test that reaches
   `InternetCard.policyFrom` has the `@ResourceLock` (`McosTest.INTERNET_POLICY`), and sets its internet up
   through `TestInternet`.
+- **A count of what waits is true for that moment only:** a lossy queue is trimmed at its tick's end, so what
+  was counted may go before it's read, and skipping by the old count skips what comes next. A queue found empty
+  says nothing waits, whatever the count said. (`aFileOpenedAsABurstIsTrimmedReadsAllThatComesAfter`)
 - **A burst isn't one moment to a reader:** the first item wakes the kernel, which may take one mid-burst.
   Assert what holds however it falls: what's read and what's `lost` add up to what was made. Nor do two
   items put in one after the other end a wait together: a test wanting both has its program wait for a key

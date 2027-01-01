@@ -385,6 +385,7 @@ local function begin(reader, pipes)
       while first > 0 do
         local got, item = fetch(reader.id, name)
         if not got then
+          waiting = 0 -- (empty before all that was counted came: a tick's trim took the rest, and nothing's left to skip)
           break
         end
         local size = type(item) == "string" and #item or 1

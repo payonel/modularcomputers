@@ -141,8 +141,13 @@ public final class SlowDevice implements com.payonel.modularcomputers.bus.Device
 		return Result.ok(queues.begin());
 	}
 
+	/** What the world does as a program's peek is served: within its turn. */
+	public Runnable asPeeked = () -> {
+	};
+
 	@Method(doc = "peek(): how many works it's done")
 	public Result peek(Arguments args) {
+		asPeeked.run();
 		return Result.ok(done);
 	}
 
