@@ -75,7 +75,7 @@ public class RecipeGameTest {
 		make("tier1_wlan_card", "TQT", "ccc", "GGG"),
 		make("internet_card", "VQY", "ccc", "GGG"),
 		make("tier2_wlan_card", "OQm", "ccc", "GGG"),
-		make("bluetooth_card", "OQm", "clc", "GGG"),
+		make("bluetooth_card", "OQO", "cEc", "GGG"),
 		make("redstone_card", "XQ ", "ccc", "GGG"),
 		make("sound_card", "jQ ", "ccc", "GGG"),
 		make("motion_sensor_card", "oQ ", "ccc", "GGG"),

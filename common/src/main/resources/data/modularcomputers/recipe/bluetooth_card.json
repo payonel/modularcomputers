@@ -6,12 +6,11 @@
 		"O": "minecraft:ender_pearl",
 		"Q": "modularcomputers:chip",
 		"c": "minecraft:copper_nugget",
-		"l": "minecraft:lapis_lazuli",
-		"m": "minecraft:emerald"
+		"E": "minecraft:echo_shard"
 	},
 	"pattern": [
-		"OQm",
-		"clc",
+		"OQO",
+		"cEc",
 		"GGG"
 	],
 	"result": {
