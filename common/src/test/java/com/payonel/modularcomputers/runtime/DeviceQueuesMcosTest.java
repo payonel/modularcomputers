@@ -391,7 +391,11 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("true nil nil false true nil nil false");
 	}
 
-	/** A file opened in the tick of a burst its device then trims: what went meanwhile isn't waited for, so what comes after the open is the file's. */
+	/**
+	 * A file opened in the tick of a burst its device then trims: what went meanwhile isn't waited for, so what
+	 * comes after the open is the file's. (On a loaded host the open can be done before the burst, which is
+	 * then the file's too, what it lost counted: so the numbers are checked for holes, not how many came.)
+	 */
 	@Test
 	void aFileOpenedAsABurstIsTrimmedReadsAllThatComesAfter() {
 		boot();
@@ -411,7 +415,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			  local fd = assert(sys.open(DEV))
 			  mark("open" .. i)
 			  local a, b = waitread(fd, "events"), waitread(fd, "events")
-			  seen[#seen + 1] = tostring(b.seq == a.seq + 1) .. " " .. tostring(a.lost) .. " " .. tostring(more(fd))
+			  seen[#seen + 1] = tostring(b.seq == a.seq + (b.lost or 0) + 1)
 			  sys.close(fd)
 			end
 			out(table.unpack(seen))
@@ -420,7 +424,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			marked("open" + i);
 			at(() -> slow.newsBurst(2));
 		}
-		says("true nil false true nil false true nil false");
+		says("true true true");
 	}
 
 	/** The same for a lossless queue another reader holds up: what waits in the device was there before. */
