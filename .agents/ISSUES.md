@@ -30,8 +30,12 @@ None known.
   call waits is its file's setting, `O_NONBLOCK`, and waiting is the default; libraries are convenience; sockets
   work as Linux's. Open: which ioctls wait (an action given to a busy device, a queue's next item, `sync`), and
   what each fails with when it mustn't; the name of the ioctl that takes an item; what of `init.lua`, `sysfs`
-  and `tmpfs` calling the board is the processor's (traps, the clock, interrupts) and not a device's. Open too: which device files `sys.read`
-  works on, and where the text the others' drivers make goes. The manual and the code say what an ioctl does
+  and `tmpfs` calling the board is the processor's (traps, the clock, interrupts) and not a device's. Decided too: `/dev` is
+  Linux's, every device's file opening (its ioctls need a descriptor) and `sys.read` and `sys.write` each working
+  only where the device has bytes (a terminal, a raw disk, the EEPROM, a sound card, internet requests and
+  connections), `EINVAL` elsewhere; a device's state as text is in `/sys`, a small file a value. Open: whether
+  `/sys`'s files of settings take writes, and what gives a device an action from the shell, a line written to its
+  `/dev` file today (the user's, 2026-11-18). The manual and the code say what an ioctl does
   today, and change together. The code
   today: a socket has no read, write or accept that doesn't wait: Linux's are
   `O_NONBLOCK` and `MSG_DONTWAIT`, failing with `EAGAIN` (`EWOULDBLOCK`, the same number). Polling for 0
