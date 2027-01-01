@@ -25,8 +25,13 @@ None known.
 - **Internet sockets that listen, and datagrams** (the user's: add `bind` and `listen`, a setting, off by
   default). Open: which ports, who may connect, TLS, what a listening socket costs; `shutdown` with them;
   UDP's shape on the card, its setting and its limits.
-- **mcos's sockets and ioctls, reviewed against Linux's** (the user's, 2027-01-01: sockets work as Linux's
-  sockets, ioctls as Linux's ioctls). A socket has no read, write or accept that doesn't wait: Linux's are
+- **mcos's system calls, made Linux's** (the user's, 2027-01-01). Decided: only drivers touch the board, which
+  never waits; bytes go through `sys.read` and `sys.write`, a device's commands through `sys.ioctl`; whether a
+  call waits is its file's setting, `O_NONBLOCK`, and waiting is the default; libraries are convenience; sockets
+  work as Linux's. Open: which ioctls wait (an action given to a busy device, a queue's next item, `sync`), and
+  what each fails with when it mustn't; the name of the ioctl that takes an item; what of `init.lua`, `sysfs`
+  and `tmpfs` calling the board is the processor's (traps, the clock, interrupts) and not a device's. The code
+  today: a socket has no read, write or accept that doesn't wait: Linux's are
   `O_NONBLOCK` and `MSG_DONTWAIT`, failing with `EAGAIN` (`EWOULDBLOCK`, the same number). Polling for 0
   seconds stands in for a read's, not for a write's: `OUT` says there's some room, and `sys.write` waits till
   all of it is taken. `read`, `write` and `accept` are system calls on Linux, never ioctls. A device's
