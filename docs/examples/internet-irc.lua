@@ -1,14 +1,10 @@
--- Chat on an IRC server, through a raw TCP connection of the internet card's.
---
--- connect gives a file for the connection at once, a descriptor of its own, with three queues: actions
--- says how connecting went (and its close), data is what comes, and events says when there's room to
--- write again. What's typed goes to the channel, /quit leaves. Port 6697 is IRC's over TLS; any other
--- is taken as plain.
+-- Chat on an IRC server, through a TCP connection of the internet card's: an internet socket, read and
+-- written as any file. What's typed goes to the channel, /quit leaves. Port 6697 is IRC's over TLS; any
+-- other is taken as plain.
 --
 -- usage: lua internet-irc.lua HOST PORT NICK CHANNEL
 local sys = require("sys")
 
-local CARD = "/dev/internet0"
 local TLS_PORT = 6697
 local STDIN = 0
 
@@ -18,26 +14,11 @@ if not (host and port and nick and channel) then
   os.exit(2)
 end
 
-local card = assert(sys.open(CARD))
-local irc = assert(sys.ioctl(card, "connect", host, port, port == TLS_PORT))
-sys.poll({[irc] = {PRI = "actions"}}) -- waits until it has, or couldn't
-local connected = assert(sys.ioctl(irc, "read", "actions"))
-if not connected.ok then
-  io.stderr:write("internet-irc: ", connected.why, " ", connected.reason or "", "\n") -- network connection_refused...
-  os.exit(1)
-end
+local irc = assert(sys.socket("stream", "inet"))
+assert(sys.connect(irc, host, port, {tls = port == TLS_PORT})) -- waits until it has, or can't
 
--- Sends a line, all of it: a write takes what there's room for.
 local function send(line)
-  local data = line .. "\r\n"
-  while true do
-    data = data:sub(assert(sys.ioctl(irc, "write", data)) + 1)
-    if data == "" then
-      return
-    end
-    sys.poll({[irc] = {PRI = "events"}}) -- full: waits until there's room again
-    assert(sys.ioctl(irc, "read", "events"))
-  end
+  assert(sys.write(irc, line .. "\r\n"))
 end
 
 -- A line from the server: its pings answered, what's said shown as <nick> text, the rest as it is.
@@ -55,13 +36,11 @@ end
 
 send("NICK " .. nick)
 send("USER " .. nick .. " 0 * :" .. nick)
-assert(sys.ioctl(irc, "listen", "data")) -- (what poll tells of: not its room to write)
 local came = "" -- the start of a line whose end hasn't come
-local open = true
-while open do
-  local ready = sys.poll({[STDIN] = {IN = true}, [irc] = {PRI = true}}) -- waits for either
+while true do
+  local ready = sys.poll({[STDIN] = {IN = true}, [irc] = {IN = true}}) -- waits for either
   if ready[irc] then
-    local data, why = sys.ioctl(irc, "read", "data")
+    local data, why = sys.read(irc)
     if not data or data == "" then -- it broke, or the server closed it
       print("disconnected" .. (why and ": " .. why or ""))
       break
@@ -76,10 +55,9 @@ while open do
     local typed = sys.read(STDIN):gsub("\n$", "")
     if typed == "/quit" or typed == "" then -- (or ^D)
       send("QUIT")
-      open = false
-    else
-      send("PRIVMSG " .. channel .. " :" .. typed)
+      break
     end
+    send("PRIVMSG " .. channel .. " :" .. typed)
   end
 end
 sys.close(irc) -- (what's still to send goes first)

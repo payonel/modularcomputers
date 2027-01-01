@@ -744,7 +744,7 @@ class LuaQueuesTest {
 			Machine again = reloaded(new SlowDevice());
 			again.resumeProgram(saved);
 			settle(again, () -> Parked.parked(again));
-			assertThat(said(again)).containsExactly("[data]", "false network connection_lost", "false connection_lost", "false connection_lost nil");
+			assertThat(said(again)).containsExactly("[data,events]", "false network connection_lost", "false connection_lost", "false connection_lost nil");
 			again.pressPower();
 		} finally {
 			TestInternet.restore();

@@ -32,6 +32,8 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 	/** How full what it has to send is, as last said; and how many of those went unread. */
 	private Map<String, Object> latest;
 	private long lost;
+	/** After a load: its events' reader has been told it's lost. */
+	private boolean toldLost;
 
 	InternetConnection(InternetCard card, String host, long port, boolean tls, List<Object> given, MemoryAccount account, InternetLimits limits) {
 		super(card, given, limits.connectionBytes());
@@ -161,7 +163,7 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 		return KIND;
 	}
 
-	@Method(doc = "write(data): gives it bytes to send; returns how many it took (fewer, or 0, when it has no room, or isn't connected yet: its events say when there's room again), or false and why it broke")
+	@Method(doc = "write(data): gives it bytes to send; returns how many it took (fewer, or 0, when it has no room: its events say when there's room again; 0 till it's connected), or false and why it broke")
 	public Result write(Arguments args) {
 		String data = args.checkString(0);
 		if (closing) {
@@ -202,11 +204,15 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 
 		@Override
 		public String doc() {
-			return "how full what it has to send is, as it falls to half and as it empties: {seq, event = \"buffer\", used, capacity}, in bytes; only the last waits";
+			return "how full what it has to send is, as it falls to half and as it empties (it broke: none of it is left): {seq, event = \"buffer\", used, capacity}, in bytes; only the last waits";
 		}
 
 		@Override
 		public Result read(long max) {
+			if (card == null && !toldLost) {
+				toldLost = true;
+				return Result.fail(error);
+			}
 			Map<String, Object> event = latest;
 			if (event != null && lost > 0) {
 				event.put("lost", lost);
@@ -214,6 +220,12 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 			latest = null;
 			lost = 0;
 			return Result.ok((Object) event);
+		}
+
+		/** After a load, once: a program that waited for room hears that none will come. */
+		@Override
+		public boolean ready() {
+			return used() > 0 || card == null && !toldLost;
 		}
 	});
 }

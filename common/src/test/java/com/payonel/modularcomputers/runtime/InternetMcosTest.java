@@ -244,6 +244,147 @@ class InternetMcosTest extends McosHarness {
 		}
 	}
 
+	/** An internet socket is a file as any: connect waits, then reads and writes do, poll says when they won't, and a close's rest still goes. */
+	@Test
+	void anInternetSocketConnectsReadsAndWritesAsAnyFile() throws Exception {
+		var heard = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+		try (java.net.ServerSocket server = echo(heard)) {
+			boot();
+			run("""
+				local s = assert(sys.socket("stream", "inet"))
+				local _, _, early = sys.read(s)
+				assert(sys.connect(s, "127.0.0.1", %1$d))
+				local _, _, again = sys.connect(s, "127.0.0.1", %1$d)
+				local now = sys.poll({[s] = {IN = true, OUT = true}}, 0)[s]
+				local wrote = assert(sys.write(s, "hello"))
+				local ready = sys.poll({[s] = {IN = true}}, 30)[s]
+				local came = ""
+				while #came < 5 do came = came .. assert(sys.read(s, 2)) end
+				sys.write(s, " bye")
+				assert(sys.close(s))
+				out(early, again, tostring(now.IN), tostring(now.OUT), wrote, tostring(ready.IN), came)
+				""".formatted(server.getLocalPort()));
+			says("ENOTCONN EISCONN nil true 5 true hello");
+			settle(() -> !heard.isEmpty());
+			assertThat(heard).containsExactly("hello bye");
+		}
+	}
+
+	/** A write of more than the connection holds waits for room till it's all taken; the other end's close is the end of what's read. */
+	@Test
+	void anInternetSocketsWriteWaitsForRoomAndItsReadForTheEnd() throws Exception {
+		int size = 300_000;
+		long[] got = {0};
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+			Thread.ofVirtual().start(() -> {
+				try (java.net.Socket peer = server.accept()) {
+					got[0] = peer.getInputStream().readNBytes(size).length;
+					peer.getOutputStream().write("y".repeat(size).getBytes());
+				} catch (java.io.IOException e) {
+					got[0] = -1;
+				}
+			});
+			boot();
+			run("""
+				local s = assert(sys.socket("stream", "inet"))
+				assert(sys.connect(s, "127.0.0.1", %d))
+				local wrote = assert(sys.write(s, ("x"):rep(%d)))
+				local read = 0
+				while true do
+				  local data = assert(sys.read(s))
+				  if data == "" then break end
+				  read = read + #data
+				end
+				out(wrote, read, tostring(sys.read(s) == ""), tostring(sys.poll({[s] = {IN = true}}, 0)[s].IN))
+				""".formatted(server.getLocalPort(), size));
+			says(size + " " + size + " true true");
+			assertThat(got[0]).isEqualTo(size);
+		}
+	}
+
+	/** What can't be done says so by Linux's names, and the card's own failure comes last. */
+	@Test
+	void anInternetSocketsFailuresAreErrnosAndTheCardsOwn() throws Exception {
+		int closed;
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+			closed = server.getLocalPort();
+		}
+		var heard = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+		try (java.net.ServerSocket server = echo(heard)) {
+			boot();
+			run("""
+				local function errno(...) local a, _, e, f = ... return a == nil and e .. (f and ":" .. f.why or "") or "ok" end
+				local s = assert(sys.socket("stream", "inet"))
+				out(errno(sys.socket("dgram", "inet")), errno(sys.socket("stream", "ax25")), errno(sys.bind(s, 1)), errno(sys.listen(s)),
+				  errno(sys.accept(s)), errno(sys.shutdown(s)), errno(sys.ioctl(s, "SIOCGIFCONF")), errno(sys.write(s, "x")),
+				  errno(sys.connect(s, "127.0.0.1", 0)), errno(sys.connect(s, "127.0.0.1", 25)), errno(sys.connect(s, "127.0.0.2", 80)),
+				  errno(sys.connect(s, "127.0.0.1", %d)), errno(sys.connect(s, "127.0.0.1", %d)))
+				""".formatted(closed, server.getLocalPort()));
+			says("EPROTONOSUPPORT EAFNOSUPPORT EOPNOTSUPP EOPNOTSUPP EOPNOTSUPP EOPNOTSUPP ENOTTY ENOTCONN EINVAL EACCES:denied EACCES:denied "
+				+ "ECONNREFUSED:network ok");
+		}
+	}
+
+	/** A connection reset while its program waits for room ends the write, as a broken pipe; and a read says it was reset. */
+	@Test
+	void anInternetSocketResetEndsTheWriteWaitingOnIt() throws Exception {
+		try (java.net.ServerSocket server = new java.net.ServerSocket()) {
+			server.setReceiveBufferSize(4096); // (soon full)
+			server.bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+			boot();
+			run("""
+				sys.signal("SIGPIPE", "ignore")
+				local s = assert(sys.socket("stream", "inet"))
+				assert(sys.connect(s, "127.0.0.1", %d))
+				io.open("/writing", "w"):close()
+				local w, f
+				repeat -- (till both ends' hosts are full, and it waits)
+				  local wrote, _, errno, failure = sys.write(s, ("x"):rep(65536))
+				  w, f = errno, failure
+				until not wrote
+				local _, _, r = sys.read(s)
+				local state = sys.poll({[s] = {OUT = true}}, 30)[s]
+				out(w, f.reason, r, tostring(state.OUT), tostring(state.ERR))
+				""".formatted(server.getLocalPort()));
+			settle(() -> Files.isRegularFile(root().resolve("writing")) || Files.isRegularFile(root().resolve("err")) && !read(root().resolve("err")).isEmpty());
+			try (java.net.Socket peer = server.accept()) {
+				LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
+				int[] rested = {0};
+				settle(() -> { // (waiting, tick after tick: full)
+					rested[0] = runner.state() == Runner.State.WAITING ? rested[0] + 1 : 0;
+					return rested[0] > 60;
+				});
+				peer.setSoLinger(true, 0);
+			}
+			says("EPIPE connection_lost ECONNRESET true true");
+		}
+	}
+
+	/** No card, or it's taken out while a program reads: the network's unreachable, and nothing waits for ever. */
+	@Test
+	void anInternetSocketWithItsCardGoneIsUnreachable() throws Exception {
+		try (java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+			boot();
+			run("""
+				local s = assert(sys.socket("stream", "inet"))
+				assert(sys.connect(s, "127.0.0.1", %1$d))
+				io.open("/asked", "w"):close()
+				local _, _, r = sys.read(s)
+				local t = assert(sys.socket("stream", "inet"))
+				local _, _, c = sys.connect(t, "127.0.0.1", %1$d)
+				out(r, c)
+				""".formatted(server.getLocalPort()));
+			settle(() -> Files.isRegularFile(root().resolve("asked")));
+			untilIdle();
+			takeTheCardOut();
+			says("ENETUNREACH ENETUNREACH");
+		}
+	}
+
+	private void takeTheCardOut() {
+		server.add(() -> bus.unplug(Motherboard.exp(0)));
+	}
+
 	/** The card's file is its log: a line a connection, as it connected or didn't. */
 	@Test
 	void theCardsLogHasALineAConnection() throws Exception {

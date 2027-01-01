@@ -294,8 +294,9 @@ See [/dev](/mcos/dev/) for the same with an action. Anything else fails with `EN
 
 See [Networking](/mcos/networking/) for how they behave.
 
-### sys.socket([kind]) → fd
-`"dgram"` (UDP, the default) or `"stream"` (TCP).
+### sys.socket([kind[, domain]]) → fd
+`"dgram"` (UDP, the default) or `"stream"` (TCP), over the network cards. With the domain `"inet"`, a
+`"stream"` is a connection to [the internet](/mcos/networking/#the-internet), through an internet card.
 ### sys.bind(fd, port) → port
 ### sys.sendto(fd, data, address, port) → count
 ### sys.recvfrom(fd) → data, address, port
@@ -304,7 +305,9 @@ As `recvfrom`, and where the datagram came in: `{interface, to, distance}` (the 
 its address, and how far the datagram came, in blocks), as `recvmsg`'s `IP_PKTINFO` says.
 ### sys.listen(fd[, backlog]) → true
 ### sys.accept(fd) → fd, address, port
-### sys.connect(fd, address, port) → true
+### sys.connect(fd, address, port[, options]) → true
+Waits until it's open. On an `"inet"` socket `address` is a host's name or address, and
+`{tls = true}` makes the connection TLS's.
 ### sys.shutdown(fd) → true
 
 ## The computer

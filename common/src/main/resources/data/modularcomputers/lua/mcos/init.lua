@@ -917,14 +917,14 @@ syscalls.write = withfd(function(p, request, d, fd, data)
   end
   request.done = request.done or 0
   while request.done < #data do
-    local count, why, errno = d:write(request.done == 0 and data or data:sub(request.done + 1))
+    local count, why, errno, failure = d:write(request.done == 0 and data or data:sub(request.done + 1))
     if count == k.BLOCK then
       return k.BLOCK
     elseif not count then
       if errno == "EPIPE" then
         post(p, "SIGPIPE")
       end
-      return nil, why, errno
+      return nil, why, errno, failure
     end
     request.done = request.done + count
   end
@@ -1006,7 +1006,7 @@ local net -- (lib/modules/net.lua, once a socket is made)
 syscalls.ioctl = withfd(function(p, request, d, fd, op, ...)
   local arg = ...
   if d.type == "socket" then
-    return net.ioctl(d, op, type(arg) == "table" and fromuser(arg) or arg)
+    return (d.family or net).ioctl(d, op, type(arg) == "table" and fromuser(arg) or arg)
   elseif d.ioctl then
     -- a device file's: its own ioctls, and its device's methods (arguments copied in, as a call's;
     -- as many as given: a method called with none is a stream's take, served from what's come)
@@ -1499,18 +1499,30 @@ syscalls.watch = withfd(function(p, request, d, fd, file)
   return inotify.watch(d, at)
 end)
 
--- Sockets, as Linux's: socket([type]) an open file ("dgram", UDP's, or "stream", TCP's), bind(fd,
+-- Sockets, as Linux's: socket([type[, "inet"]]) an open file ("dgram", UDP's, or "stream", TCP's), bind(fd,
 -- port), sendto(fd, data, address, port), recvfrom(fd) (data, address, port), recvmsg(fd) (and where it
 -- came in: {interface, to, distance}), listen(fd[, backlog]),
 -- connect(fd, address, port), accept(fd) (a new one, the peer's address and port), shutdown(fd) (no
--- more to send), and their ioctls (lib/modules/net.lua, loaded at the first).
-function syscalls.socket(p, request, kind)
+-- more to send), and their ioctls (lib/modules/net.lua, loaded at the first). Those are the network
+-- cards'; of the domain "inet", the internet's: connect(fd, host, port[, {tls = true}]) alone
+-- (lib/modules/inet.lua).
+local inet
+function syscalls.socket(p, request, kind, domain)
   local fd = lowestfd(p)
   if not fd then
     return fail("EMFILE")
   end
-  net = net or module("net", k, vfs)
-  local d, why, errno = net.socket(kind)
+  local family
+  if domain == nil then
+    net = net or module("net", k, vfs)
+    family = net
+  elseif domain == "inet" then
+    inet = inet or module("inet", k)
+    family = inet
+  else
+    return nil, "Address family not supported by protocol", "EAFNOSUPPORT"
+  end
+  local d, why, errno = family.socket(kind)
   if not d then
     return nil, why, errno
   end
@@ -1529,7 +1541,7 @@ function syscalls.accept(p, request, fd)
   if not new then
     return fail("EMFILE")
   end
-  local conn, address, port = net.accept(d, request)
+  local conn, address, port = (d.family or net).accept(d, request)
   if conn == k.BLOCK or not conn then
     return conn, address, port
   end
@@ -1542,7 +1554,7 @@ for _, name in ipairs({"bind", "sendto", "recvfrom", "recvmsg", "listen", "conne
     if d.type ~= "socket" then
       return nil, "Socket operation on non-socket", "ENOTSOCK"
     end
-    return net[name](d, request, ...)
+    return (d.family or net)[name](d, request, ...)
   end)
 end
 

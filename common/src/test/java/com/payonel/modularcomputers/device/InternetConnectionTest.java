@@ -280,6 +280,21 @@ class InternetConnectionTest {
 		}
 	}
 
+	/** It breaks while its program waits for room: its events say none of it is left, and the write then says why, so that wait ends. */
+	@Test
+	void oneThatBreaksWithMuchUnsentEndsItsWritersWait() throws Exception {
+		InternetConnection connection = open(card);
+		Socket peer = server.accept();
+		next(connection, "actions");
+		fill(connection);
+		card.tick();
+		queue(connection, "events").read(1); // (what it said as it filled)
+		peer.setSoLinger(true, 0);
+		peer.close(); // (reset)
+		assertThat(next(connection, "events")).containsEntry("event", "buffer").containsEntry("used", 0L);
+		assertThat(connection.write(args("x")).failure().get("reason")).isEqualTo("connection_lost");
+	}
+
 	/** The other end never reading again, a close gives up after its write timeout, and says so. */
 	@Test
 	void aCloseTheOtherEndTakesNothingOfTimesOut() throws Exception {
@@ -384,6 +399,9 @@ class InternetConnectionTest {
 		assertThat(queue(connected, "data").ready()).isTrue();
 		assertThat(queue(connected, "data").read(1).failure().get("reason")).isEqualTo("connection_lost");
 		assertThat(connected.write(args("x")).failure().get("reason")).isEqualTo("connection_lost");
+		assertThat(queue(connected, "events").ready()).as("one waiting for room hears, once").isTrue();
+		assertThat(queue(connected, "events").read(1).failure().get("reason")).isEqualTo("connection_lost");
+		assertThat(queue(connected, "events").ready()).isFalse();
 		assertThat(connected.close(args()).failure().get("reason")).isEqualTo("connection_lost");
 		assertThat(connected.isOpen()).isFalse();
 

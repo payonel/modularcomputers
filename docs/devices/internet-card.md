@@ -57,7 +57,18 @@ print(head.status, body:read())  -- the body, a piece at a time ("": its end)
 body:close()
 ```
 
-Under it, the card is used as any device: through its file, `/dev/internet0` (`internet1` for the next card),
+and a TCP connection with a [socket](/mcos/networking/#the-internet), read and written as any file:
+
+```lua
+local sys = require("sys")
+local irc = assert(sys.socket("stream", "inet"))
+assert(sys.connect(irc, "irc.libera.chat", 6697, {tls = true}))  -- waits until it has connected
+sys.write(irc, "NICK steve\r\n")
+print(sys.read(irc))                                              -- waits for some ("": the other end closed)
+sys.close(irc)
+```
+
+Under both, the card is used as any device: through its file, `/dev/internet0` (`internet1` for the next card),
 whose ioctls are its methods by name (below), in any open mode. They
 [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls), so a program that uses them waits with `sys.poll`:
 
@@ -235,7 +246,7 @@ Nothing of a connection waits: each step answers at once, and its queues say wha
 |---|---|---|
 | `actions` | yes | how connecting went, `{seq, event = "connect", action, ok = true}` (`action` the number the call gave), and later how its close did, `event = "close"`; one that failed has `ok = false`, its why's fields and its `call` |
 | `data` | yes | the bytes that come; `""` once the other end has closed; a failed or broken connection's reads say why, once they've given what came |
-| `events` | no | `{seq, event = "buffer", used, capacity}`: how many bytes are still to send, as they fall to half of what it holds, and to none. Only the last is kept |
+| `events` | no | `{seq, event = "buffer", used, capacity}`: how many bytes are still to send, as they fall to half of what it holds, and to none (sent, or dropped as it broke). Only the last is kept |
 
 When `data` is full the other end is held back, as TCP does, so nothing is lost however slowly a program
 reads. At the board:
@@ -253,9 +264,10 @@ end
 board.invoke(irc, "close")
 ```
 
-In mcos it's a file descriptor of the program's own, used as a request's is: its `read` ioctl gives a
-queue's next item (`nil`: none yet), `listen` says which queues `sys.poll` gives `PRI` for, and its methods
-are ioctls.
+In mcos a [socket](/mcos/networking/#the-internet) does all this, and waits where there's something to wait
+for. To do it yourself, the card's `connect` ioctl gives a file descriptor of the program's own, used as a
+request's is: its `read` ioctl gives a queue's next item (`nil`: none yet), `listen` says which queues
+`sys.poll` gives `PRI` for, and its methods are ioctls.
 
 <!-- lua-fragment -->
 ```lua
@@ -281,8 +293,9 @@ Closes it. What's still to send goes first, and its result, in `actions`, says w
 it). What came and wasn't read is dropped. One still connecting gives up: its `connect` ends `stopped`.
 Once its close's result is read, the handle is gone.
 
-In mcos `sys.close` does the same and waits for nothing, as does the program's end: what it wrote still
-goes. To know it all went, call the `close` ioctl and read `actions` before `sys.close`.
+In mcos `sys.close`, a socket's too, does the same and waits for nothing, as does the program's end: what it
+wrote still goes. To know it all went, use the `connect` ioctl's descriptor, call its `close` ioctl and read
+`actions` before `sys.close`.
 
 ### When it's cut off
 
@@ -376,7 +389,7 @@ With the `http` library, following redirects:
 
 ### Chat on IRC
 
-A connection's three queues, with what's typed, in one poll:
+A socket over TLS, with what's typed, in one poll:
 `lua internet-irc.lua irc.libera.chat 6697 steve '#craft'`.
 
 ```lua

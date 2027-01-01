@@ -35,7 +35,7 @@ public final class TcpConnection implements Runnable {
 		/** The other end sends nothing more. */
 		void end();
 
-		/** What's unsent fell to half its room, or to none. */
+		/** What's unsent fell to half its room, or to none (sent, or dropped as it broke: {@link #failed} first). */
 		void unsent(int bytes);
 
 		/** It couldn't connect, or it broke: nothing more comes or goes. */
@@ -266,11 +266,14 @@ public final class TcpConnection implements Runnable {
 	/** Its socket failed on one of its threads. */
 	private void broke(IOException e) {
 		boolean asked;
+		boolean left;
 		synchronized (this) {
 			if (finishing || !end()) {
 				return;
 			}
 			asked = closing;
+			left = used > 0;
+			used = 0;
 		}
 		dialer.abort();
 		Failure why = stuck ? Failure.network("timed_out", e) : Dialer.why(e);
@@ -278,6 +281,9 @@ public final class TcpConnection implements Runnable {
 			listener.closed(why, sent());
 		} else {
 			listener.failed(why);
+			if (left) {
+				listener.unsent(0); // (who waits for room hears: their next write says why)
+			}
 		}
 	}
 }

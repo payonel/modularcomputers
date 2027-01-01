@@ -678,9 +678,13 @@ memory); a card's default is 2 requests, and a computer that wants more takes mo
   (`InternetConnection`, over `TcpConnection`), and **nothing of a device waits** (the user's: blocking is
   an OS's): `connect` and `close` answer at once, and their ends are in its `actions`, a non-blocking
   socket's way; `write` takes what fits, its `events` saying when there's room, as the sound card's. `close` sends
-  what's unsent first, given up after `internet.write_timeout` with none of it taken. Whether mcos
-  offers a blocking `connect` is open (ISSUES.md); its descriptor takes its ioctls alone, as a
-  request's, as all fds behave alike (the user's).
+  what's unsent first, given up after `internet.write_timeout` with none of it taken. As it
+  breaks its `events` say it's empty, so who waits for room hears. Its ioctl's descriptor takes ioctls
+  alone, as a request's, as all fds behave alike (the user's).
+- **mcos's blocking form is a socket** (the user's): `sys.socket("stream", "inet")` (`lib/modules/inet.lua`),
+  whose `connect(fd, host, port[, {tls = true}])`, `read` and `write` wait, and whose `close` doesn't, as
+  Linux's. It fails with Linux's errnos, the card's own failure after them. TLS is the card's, so it's an
+  option of `connect`, not a library over the socket.
 - **Connecting counts as a request, connected doesn't** (the user's): a connection's cost is its buffers,
   both ways, in its computer's RAM. An autosave leaves it open; its computer unloading, stopping or
   losing power resets it, what's unsent lost; after a load it's dead, `network connection_lost`.
@@ -1073,7 +1077,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   kernel does the tty work. `spawn`'s `setsid` gives the child its stdin's tty as its controlling
   tty when free (login_tty's step: mcos has no fork); closing the master hangs up (SIGHUP, then EOF
   and EIO). The window size is the pty's (`TIOCSWINSZ`, which sends SIGWINCH, ignored by default).
-- **Sockets** are UDP and TCP over the network cards (`lib/modules/net.lua`; a frame's data starts
+- **Sockets** (but the internet's: the internet card) are UDP and TCP over the network cards (`lib/modules/net.lua`; a frame's data starts
   with IP's protocol number), with Linux's names for interfaces (eth0, wlan0) and `SIOCGIFCONF` to
   list them; a card's settings (its wake message, its strength) are its methods, on its `/dev` file;
   no commands for them (`ifconfig`, `ethtool` have no purpose
@@ -1398,6 +1402,12 @@ What's easy to get wrong here, and why, each with the test that catches it:
   test server instead of failing the test: compare with `Objects.equals` in an `assertTrue`.
 - **`x or "-"` hides a false:** ask `x == nil` when false is an answer (a lossy queue's `lossless` in
   `/sys`). (`sysShowsADevicesQueues`)
+- **What breaks wakes whoever waits on it, in every queue of it:** a connection's reader hears from `data`, and
+  one waiting for room hears from `events` alone, so a break said in only one leaves the other waiting for
+  ever. (`oneThatBreaksWithMuchUnsentEndsItsWritersWait`, `anInternetSocketResetEndsTheWriteWaitingOnIt`)
+- **A test never waits on its own thread for what its ticks bring:** nothing ticks a computer but the test, so a
+  blocking `accept()` before the program has connected waits for ever. Settle on a file it writes first.
+  (`anInternetSocketResetEndsTheWriteWaitingOnIt`)
 - **What a program polls for and never takes makes every poll ready:** a file's `PRI` is every queue it
   listens to. Reading a state file from its start drops its events (what's lossy), never its results, so
   a program that sets a card and only reads its state again must listen to `events` alone, or its own

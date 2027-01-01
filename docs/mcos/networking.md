@@ -6,7 +6,8 @@ order: 50
 
 mcos talks over the network cards with sockets, UDP and TCP, in Linux's shape. A
 [network card](/devices/network-card/) sends frames over cables, a [WLAN card](/devices/wlan-card/)
-through the air; mcos puts ports, datagrams and connections on top of them.
+through the air; mcos puts ports, datagrams and connections on top of them. A socket of the domain
+`"inet"` is a connection to [the real internet](#the-internet), through an internet card.
 
 ## Addresses and interfaces
 
@@ -145,7 +146,41 @@ $ echo hi | nc <the first computer's card id> 7000
 
 ## The internet
 
-The [internet card](/devices/internet-card/) reaches the real internet: HTTP and HTTPS requests, and
-TCP connections. They aren't sockets: a program uses the card itself, through its methods on
-`/dev/internet0` (`request`, `connect`); [`wget`](/programs/wget/) and [`curl`](/programs/curl/)
-use it.
+The [internet card](/devices/internet-card/) reaches the real internet. A TCP connection through it is a
+stream socket of the domain `"inet"`, connected to a host's name or address:
+
+```lua
+local sys = require("sys")
+local s = assert(sys.socket("stream", "inet"))
+assert(sys.connect(s, "irc.libera.chat", 6697, {tls = true})) -- waits until it is open
+sys.write(s, "NICK steve\r\n")
+print(sys.read(s))                                            -- waits for some; "" at the end
+sys.close(s)
+```
+
+- `sys.connect(fd, host, port[, options])`: waits until the connection is open, or can't be.
+  `options.tls` makes it TLS's, the host's certificate checked against its name: the card does that
+  part, and the program reads and writes the same bytes either way. It uses the computer's first
+  internet card.
+- `sys.read`, `sys.write` and `sys.poll` work as on any stream: a read waits for bytes, and a write for room.
+- `sys.close(fd)` waits for nothing: what was written still goes, in the background, as on Linux.
+- It only connects out: `bind`, `listen`, `accept`, `shutdown` and datagrams fail with `EOPNOTSUPP`, and
+  a kind other than `"stream"` with `EPROTONOSUPPORT`.
+
+A failure is `nil`, words, the errno, and the [card's own failure](/devices/internet-card/#failures) fourth,
+which says more (why an address is denied):
+
+| errno | When |
+|---|---|
+| `EAI_NONAME` | no such host |
+| `ECONNREFUSED`, `ETIMEDOUT` | the host refused it, or never answered |
+| `EPROTO` | TLS failed: another's certificate, or no TLS there |
+| `EACCES` | the server's operator doesn't allow that address or port, or connections at all |
+| `EAGAIN` | as many connecting at once as the card, or the server, takes |
+| `ENOBUFS` | the computer has no memory left for its buffers |
+| `ENETUNREACH` | there's no internet card, or it was taken out |
+| `ECONNRESET` | a read: the connection broke |
+| `EPIPE` | a write: the connection broke (and `SIGPIPE` is sent) |
+
+HTTP and HTTPS are the card's too: the [`http` library](/mcos/sys-api/#http), and
+[`wget`](/programs/wget/) and [`curl`](/programs/curl/) built on it.
