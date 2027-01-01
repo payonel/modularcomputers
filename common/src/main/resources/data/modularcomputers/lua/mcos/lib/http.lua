@@ -68,7 +68,7 @@ local function take(page, queue, n)
       return answer
     elseif why == nil then
       local ready
-      ready, why = sys.poll({[page] = {PRI = queue}})
+      ready, why = sys.poll({[page] = {PRI = true, queues = {queue}}})
     end
     if why ~= nil then
       return nil, said(why, failure), failure

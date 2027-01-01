@@ -208,6 +208,7 @@ class InternetMcosTest extends McosHarness {
 				local _, _, w = sys.write(c, "x")
 				assert(sys.ioctl(c, "listen", "data"))
 				local quiet = next(sys.poll({[c] = {PRI = true}}, 0.2)) == nil
+				assert(sys.poll({[c] = {PRI = true, queues = {"actions"}}}, 0)) -- (any of its queues, as its read)
 				local took = assert(sys.ioctl(c, "write", "hello"))
 				assert(sys.poll({[c] = {PRI = true}}, 30)[c])
 				local came = ""

@@ -145,7 +145,7 @@ until done and done.action >= action
 local sys = require("sys")
 local fd = assert(sys.open("/dev/robotics0"))
 assert(sys.ioctl(fd, "walk", 3))
-sys.poll({[fd] = {PRI = "actions"}})           -- sleeps until there's a result
+sys.poll({[fd] = {PRI = true, queues = {"actions"}}})  -- sleeps until there's a result
 local done = sys.ioctl(fd, "read", "actions")
 ```
 

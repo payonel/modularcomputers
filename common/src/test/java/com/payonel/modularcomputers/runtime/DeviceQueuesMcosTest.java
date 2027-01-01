@@ -168,28 +168,29 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("EBUSY actions false integer");
 	}
 
-	/** PRI for one queue, by its name: what the others have doesn't end the wait. One the file hasn't is EINVAL. */
+	/** PRI for the queues a poll names: what the others have doesn't end the wait. One the file hasn't is EINVAL, as is no list. */
 	@Test
-	void aPollForOneQueueByItsNameWaitsForThatOne() {
+	void aPollForTheQueuesItNamesWaitsForThose() {
 		boot();
 		run("named", """
 			local fd = assert(sys.open(DEV))
-			local function has(queue, seconds)
-			  local ready, _, errno = sys.poll({[fd] = {PRI = queue}}, seconds)
+			local function has(queues, seconds)
+			  local ready, _, errno = sys.poll({[fd] = {PRI = true, queues = queues}}, seconds)
 			  return ready and tostring(ready[fd] ~= nil and ready[fd].PRI) or errno
 			end
 			mark("open")
-			local any = has(true, 60)
-			local actions, events, nosuch = has("actions", 0.2), has("events", 0), has("nosuch", 0)
+			local any = has(nil, 60)
+			local actions, events, nosuch = has({"actions"}, 0.2), has({"actions", "events"}, 0), has({"events", "nosuch"}, 0)
+			local name, none, set = has("events", 0), has({}, 0), has({events = true}, 0)
 			assert(sys.ioctl(fd, "listen", "events"))
-			local unheard = has("actions", 0)
+			local unheard = has({"actions"}, 0)
 			assert(sys.ioctl(fd, "listen"))
 			assert(sys.ioctl(fd, "work", 5))
-			out(any, actions, events, nosuch, unheard, has("actions", 60), sys.ioctl(fd, "read", "actions").event)
+			out(any, actions, events, nosuch, name, none, set, unheard, has({"actions"}, 60), sys.ioctl(fd, "read", "actions").event)
 			""");
 		marked("open");
 		at(() -> slow.newsBurst(3));
-		says("true false true EINVAL EINVAL true work");
+		says("true false true EINVAL EINVAL EINVAL EINVAL EINVAL true work");
 	}
 
 	// Actions and their results.

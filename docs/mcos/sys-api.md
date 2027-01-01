@@ -232,8 +232,9 @@ if ready[sock] then print(sys.recvfrom(sock)) end
 A tty is ready to read when a line is; a pipe when it has data; a device's file of events when one
 waits; a file of a device's state (a redstone card's), and a disk's file, always. A device's file has `PRI`
 while a [queue](/concepts/queues/) it listens to has something for it, so a program can wait for a device,
-for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`); `PRI = "actions"`, a
-queue's name in place of `true`, is for that queue alone (`EINVAL`: the file listens to none of that name).
+for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`). `queues`,
+a list of names beside it, is which queues it's for: `{PRI = true, queues = {"actions"}}` waits for a result,
+whatever else has come (`EINVAL`: the file doesn't listen to one of that name).
 A file open only to write has no `PRI`. A device that does
 [one action at a time](/concepts/interrupts/#one-action-at-a-time) has `OUT` when it can take an action, and a
 sound card's file while it has room, after a write that filled it once it has played down to half.
@@ -286,7 +287,7 @@ just that, and is what most programs want:
 ```lua
 local item = sys.ioctl(fd, "read", "events")
 while not item do
-  sys.poll({[fd] = {PRI = "events"}})
+  sys.poll({[fd] = {PRI = true, queues = {"events"}}})
   item = sys.ioctl(fd, "read", "events")
 end
 ```

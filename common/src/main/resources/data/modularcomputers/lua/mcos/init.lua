@@ -1565,7 +1565,7 @@ end
 -- takes); empty: the time passed. Each file says what's true of it now (its events: a tty's line,
 -- a pipe's data, a device's event or change); one that can't, a disk's file, always is readable and
 -- writable, as on Linux. A device it waits on is listened to (its file does: k.listen). A device's file
--- takes a queue's name for PRI's true: that queue alone (EINVAL: one it doesn't listen to).
+-- may say which queues its PRI is for, {PRI = true, queues = {"actions"}} (EINVAL: one it doesn't listen to).
 local ALWAYS = {HUP = true, ERR = true}
 
 function syscalls.poll(p, request, fds, seconds)

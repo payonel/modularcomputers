@@ -90,8 +90,8 @@ decides who waits for what. A program uses a device's file as any file:
   with no queue named, of any. `sys.ioctl(fd, "listen", "events")` says which the file is given: a file open to read is given
   them all, and [must read what it's given](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).
 - **`sys.poll({[fd] = {PRI = true}}, seconds)`** is the wait: it sleeps until the file has something to
-  read, with a time limit, or beside other files. `PRI = "actions"` is for that queue alone, and `OUT =
-  true` until the device can take an action.
+  read, with a time limit, or beside other files. `{PRI = true, queues = {"actions"}}` is for the queues
+  named alone, and `OUT = true` until the device can take an action.
 - **Its text is the device too**, for the shell: `cat /dev/redstone0` reads a line a face, and
   `echo "set east 15" > /dev/redstone0` sets one. A line written is a method's call, by the
   method's own name, then its arguments, as its ioctl is (`set east 15` is

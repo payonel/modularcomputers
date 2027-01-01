@@ -848,8 +848,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   nothing mcos makes up stands for a device's method (no invented `SIOC*`). Two ioctls beside them are the kernel's,
   for the device's queues: `read([queue[, n]])`, the next item (no name: any queue's, in
   `seq` order; nil: none yet), and `listen([queue, ...])`, which queues the file has (evdev's `EVIOCSMASK`; all by
-  default). Its file is ready for poll (`PRI`) while a queue it listens to has something (`PRI = "actions"`, a
-  queue's name for `true`: that one alone). **Polling
+  default). Its file is ready for poll (`PRI`) while a queue it listens to has something (of those a
+  poll names, when it does: `{PRI = true, queues = {"actions"}}`, the user's, 2027-01-01). **Polling
   takes nothing:** what a poll found is the file's to give the next read. A queue only the kernel reads
   (a network card's `data`: sockets are its door) isn't offered (`KERNEL_QUEUES`). Reading gives the
   device's data: `get`'s answer (the EEPROM too: convenient, the user's call), what's written going

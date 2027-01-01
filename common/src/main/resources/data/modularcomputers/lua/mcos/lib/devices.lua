@@ -98,7 +98,7 @@ local function take(fd, deadline, queue, n)
       return table.unpack(answer, 1, answer.n)
     end
     local left = deadline and math.max(0, deadline - sys.uptime())
-    local ready, why, errno = sys.poll({[fd] = {PRI = queue or true}}, left)
+    local ready, why, errno = sys.poll({[fd] = {PRI = true, queues = queue and {queue}}}, left)
     if not ready then
       return nil, why, errno
     elseif not next(ready) then

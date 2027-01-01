@@ -79,7 +79,7 @@ local page = assert(sys.ioctl(card, "request", "https://example.com/"))
 
 -- The next thing in a queue of the request's, waiting for it.
 local function take(queue)
-  sys.poll({[page] = {PRI = queue}})
+  sys.poll({[page] = {PRI = true, queues = {queue}}})
   return assert(sys.ioctl(page, "read", queue))
 end
 local result = take("actions")             -- how the request went: its response, or why it failed
@@ -272,10 +272,10 @@ request's is: its `read` ioctl gives a queue's next item (`nil`: none yet), `lis
 <!-- lua-fragment -->
 ```lua
 local irc = assert(sys.ioctl(card, "connect", "irc.libera.chat", 6697, true))
-sys.poll({[irc] = {PRI = "actions"}})                 -- waits until it has connected, or couldn't
+sys.poll({[irc] = {PRI = true, queues = {"actions"}}})  -- waits until it has connected, or couldn't
 local connected = sys.ioctl(irc, "read", "actions")
 sys.ioctl(irc, "write", "NICK steve\r\n")
-sys.poll({[irc] = {PRI = "data"}})                    -- waits for some
+sys.poll({[irc] = {PRI = true, queues = {"data"}}})     -- waits for some
 local bytes = sys.ioctl(irc, "read", "data")
 sys.close(irc)
 ```

@@ -357,12 +357,9 @@ local function nextitem(reader, name, n)
 end
 k.nextitem = nextitem
 
--- Whether a reader has something to read, of queue 'only' or (nil) of any: PRI (a failure too: its read says it).
-local function ready(reader, only)
-  if only then
-    return ask(reader, only) ~= false
-  end
-  for name in pairs(reader.pipes) do
+-- Whether a reader has something to read, of the queues named: PRI (a failure too: its read says it).
+local function ready(reader, names)
+  for name in pairs(names) do
     if ask(reader, name) ~= false then
       return true
     end
@@ -640,7 +637,7 @@ local function streamfile(reader, driver)
   return {
     type = "device",
     events = function(self)
-      return {IN = at < #line or ready(reader)}
+      return {IN = at < #line or ready(reader, reader.pipes)}
     end,
     read = function(self, n)
       if at >= #line then
@@ -1060,6 +1057,25 @@ local function noqueue(name)
   return nil, NOT_FOUND, "EINVAL", {why = NOT_FOUND, kind = "queue", value = type(name) == "string" and name or tostring(name)}
 end
 
+-- The queues a poll's PRI is for, as keys: those its 'queues' names (a list: {"actions"}), of those its file
+-- has, or all it hears. EINVAL: a name that isn't one it has, or no list of names.
+local function polled(wanted, heard, has)
+  if wanted.queues == nil then
+    return heard
+  end
+  local names = {}
+  for _, name in ipairs(type(wanted.queues) == "table" and wanted.queues or {}) do
+    if not has[name] then
+      return noqueue(name)
+    end
+    names[name] = true
+  end
+  if not next(names) then
+    return fail("EINVAL")
+  end
+  return names
+end
+
 -- A device's method as an ioctl's answer: the method's (true for a method that answers nothing, as a
 -- Linux ioctl's 0), or why it failed (its word), EINVAL (EIO for a fault), then the failure itself, {why, ...} (its
 -- fields: the device's own shape for that why).
@@ -1083,7 +1099,7 @@ end
 --     when none are named.
 -- Both are EBADF on a file open only to write, which has no pipes and holds no one up. None of them
 -- waits, as no device's method does at the board: poll is the wait. PRI: a queue it listens to has
--- something (the one named, when it's asked for by a queue's name: PRI = "actions"). OUT: a device that
+-- something (of those a poll's 'queues' names, when it has one). OUT: a device that
 -- does one thing at a time can take a command (one it couldn't was EBUSY). ENODEV: the device is gone
 -- (HUP to a poll).
 local function withmethods(d, device, reader)
@@ -1184,11 +1200,11 @@ local function withmethods(d, device, reader)
       state.OUT = takes(device)
     end
     if mine() then
-      local named = type(wanted.PRI) == "string" and wanted.PRI or nil
-      if named and not reader.pipes[named] then
-        return noqueue(named)
+      local names, why, errno = polled(wanted, reader.pipes, reader.pipes)
+      if not names then
+        return nil, why, errno
       end
-      state.PRI = ready(reader, named)
+      state.PRI = ready(reader, names)
     elseif not queued and k.devices.byid[id] then
       k.listen(id) -- (its going wakes a poll waiting on it)
     end
@@ -1202,7 +1218,7 @@ end
 
 -- A handle a device's method answered (an internet request), as a file of the program that asked: its
 -- queues, read straight from it, as it has one reader (read(queue[, n]), the queue named: nil when
--- there's nothing yet), which of them poll's PRI is for (listen; or the one it names), and its own
+-- there's nothing yet), which of them poll's PRI is for (listen; or its 'queues'), and its own
 -- methods, by name. None of them waits. Closing it calls its close.
 -- Its bytes and tables aren't a file's: read and write are EINVAL, as on a KVM descriptor.
 function k.handlefile(handle)
@@ -1256,18 +1272,18 @@ function k.handlefile(handle)
       return answered(answer)
     end,
     events = function(self, wanted)
-      local named, source = wanted.PRI, {handle}
-      if type(named) == "string" and not queues[named] then
-        return noqueue(named)
+      local names, why, errno = polled(wanted, heard, queues)
+      if not names then
+        return nil, why, errno
       end
-      local heard = type(named) == "string" and {[named] = true} or heard
-      for name in pairs(heard) do
+      local source = {handle}
+      for name in pairs(names) do
         source[#source + 1] = name
       end
       if board.waitForInterrupt(0, source)[handle] then -- (a look: a wait of no time takes nothing)
         return {PRI = true}
       end
-      for name in pairs(heard) do
+      for name in pairs(names) do
         k.listen(handle, name) -- (empty, all of them)
       end
       return {PRI = false}

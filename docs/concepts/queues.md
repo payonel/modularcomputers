@@ -173,15 +173,15 @@ local soon = devices.event(robot, 5)      -- the same, for at most 5 seconds
 Under it are two ioctls that every such file has, beside the device's own methods, `read([queue[, n]])` and
 `listen([queue, ...])`. **An ioctl never waits**, as the board's calls don't: `read` gives `nil` when
 there's nothing yet, and `sys.poll` is the wait. A device's file has `PRI` while there's something for it
-to read: of any queue it listens to, or, asked for by a queue's name, of that one. A queue of bytes has
-to be named.
+to read: of any queue it listens to, or, with a list of queues named, of those. A queue of bytes has
+to be named to be read.
 
 ```lua
 local fd = assert(sys.open("/dev/robotics0"))
 local action = assert(sys.ioctl(fd, "walk", 3))
 local done = sys.ioctl(fd, "read", "actions")
-while not done do                               -- nil: nothing yet
-  sys.poll({[fd] = {PRI = "actions"}})          -- sleeps until there's a result
+while not done do  -- nil: nothing yet
+  sys.poll({[fd] = {PRI = true, queues = {"actions"}}})  -- sleeps until there's a result
   done = sys.ioctl(fd, "read", "actions")
 end
 ```

@@ -63,7 +63,7 @@ abstract class McosHarness {
 		  while true do
 		    local answer = table.pack(sys.ioctl(fd, "read", queue, n))
 		    if answer[1] ~= nil or answer[2] ~= nil then return table.unpack(answer, 1, answer.n) end
-		    local ready, why, errno = sys.poll({[fd] = {PRI = queue or true}})
+		    local ready, why, errno = sys.poll({[fd] = {PRI = true, queues = queue and {queue}}})
 		    if not ready then return nil, why, errno end
 		  end
 		end

@@ -215,7 +215,7 @@ device has a bounded pipe a queue, and everything is copied to all of them.
 ```lua
 local fd = sys.open("/dev/robotics0")
 local action = sys.ioctl(fd, "walk", 3)           -- its number
-sys.poll({[fd] = {PRI = "actions"}})              -- waits for the next result, shoves or not
+sys.poll({[fd] = {PRI = true, queues = {"actions"}}})  -- waits for the next result, shoves or not
 local done = sys.ioctl(fd, "read", "actions")     -- takes it (nil: none yet)
 local next = sys.ioctl(fd, "read")                -- the next item of any queue, in seq order
 sys.ioctl(fd, "listen", "events")                 -- only events
@@ -234,8 +234,9 @@ sys.ioctl(fd, "listen", "events")                 -- only events
   device hasn't got is `EINVAL`, a byte queue not named too.
 - _(mine)_ **`sys.poll`: `PRI` while a queue the file listens to has something.** A program
   picks them with `listen`, so it can wait for a result with a time limit too. Text files have `IN`.
-- _(mine)_ `PRI = "actions"`, a queue's name in place of `true`, is that queue alone: a wait for one queue
-  while another it listens to has items would otherwise never sleep. One it doesn't listen to is `EINVAL`.
+- **`{PRI = true, queues = {"actions"}}`** (the user's, 2027-01-01) is for those queues alone: a wait for one
+  queue while another it listens to has items would otherwise never sleep. One it doesn't listen to is
+  `EINVAL`. _(mine)_ So is a `queues` that's no list of names, or an empty one.
 - _(mine)_ Order across queues is by `seq` among what has come: a queue held back by another reader's
   full pipe isn't waited for.
 

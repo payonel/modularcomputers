@@ -86,7 +86,7 @@ your own loops. The [devices library](/mcos/devices-library/) has these same cal
 which is what most programs want.
 
 The file is ready for `sys.poll`'s `PRI` while there's something for it to read: of any queue it listens to,
-or, asked for by a queue's name (`PRI = "actions"`), of that one. Each file open to read is
+or, with a list of queues named (`{PRI = true, queues = {"actions"}}`), of those. Each file open to read is
 given everything that comes after its open, so a program and a `cat` each see it all, and at most 32
 items of each queue wait in a file. With that full, a lossless queue is held up till the file is read or
 closed, everyone's next action with it, and of a lossy one the file's oldest goes, counted in `lost`:
@@ -99,8 +99,8 @@ local sys = require("sys")
 local robot = assert(sys.open("/dev/robotics0"))
 local action = assert(sys.ioctl(robot, "walk", 3))
 local done = sys.ioctl(robot, "read", "actions")
-while not done do                          -- (nil: nothing yet)
-  sys.poll({[robot] = {PRI = "actions"}})  -- sleeps until there's a result
+while not done do  -- (nil: nothing yet)
+  sys.poll({[robot] = {PRI = true, queues = {"actions"}}})  -- sleeps until there's a result
   done = sys.ioctl(robot, "read", "actions")
 end
 print(done.action == action, done.ok)
