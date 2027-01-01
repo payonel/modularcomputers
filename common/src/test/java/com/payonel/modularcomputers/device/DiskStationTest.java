@@ -65,7 +65,7 @@ class DiskStationTest {
 		station.accepting(true);
 	}
 
-	/** An action's call answers its number, and how it went is in its actions: done, or the host's fault, and what isn't asked by a program is none's news. */
+	/** An action's call answers its number, and how it went is in its actions: done, or the host's fault; one pressed in its GUI the same, and refused while nobody reads the results. */
 	@Test
 	void howAnActionWentIsItsResult() {
 		Disk disk = disk("r");
@@ -77,11 +77,27 @@ class DiskStationTest {
 		station.restore(new java.util.LinkedHashMap<>(station.saved())); // (a save meanwhile: it waits still)
 		assertThat(Reads.raw(station, "actions")).isEqualTo(Map.of("seq", (Long) failing + 1, "event", "update", "action", failing, "ok", false, "why", "fault",
 			"condition", "io_error", "part", "storage", "message", "i/o error", "call", Map.of("args", List.of(), "progress", 0L)));
-		assertThat(station.act("update").error()).as("its GUI's: said there").isEqualTo("fault");
+		assertThat(station.act("update").error()).as("its GUI's: how it went, said there").isEqualTo("fault");
+		assertThat(Reads.raw(station, "actions")).as("and its result, as a program's").isEqualTo(Map.of("seq", (Long) failing + 3, "event", "update", "action", (Long) failing + 2, "ok", false, "why", "fault",
+			"condition", "io_error", "part", "storage", "message", "i/o error", "call", Map.of("args", List.of(), "progress", 0L)));
 		bay.copyFails = false;
 		assertThat(station.act("format").failed()).isFalse();
+		assertThat(Reads.raw(station, "actions")).isEqualTo(Map.of("seq", (Long) failing + 5, "event", "format", "action", (Long) failing + 4, "ok", true));
+		int paid = bay.paid;
+		var results = station.queues().getFirst();
+		while (!results.full()) {
+			station.act("format");
+		}
+		assertThat(bay.paid).isGreaterThan(paid);
+		paid = bay.paid;
+		assertThat(station.act("format").failure().table()).as("its results unread").isEqualTo(Map.of("why", "limit", "of", "actions", "max", results.capacity()));
+		assertThat(bay.paid).as("refused: free").isEqualTo(paid);
+		station.accepting(false);
+		assertThat(station.act("format").failed()).as("no program runs: nobody's results").isFalse();
+		station.accepting(true);
 		bay.disks.remove(DiskStation.TARGET);
 		assertThat(station.format(args()).failed()).as("refused: no action, no result").isTrue();
+		assertThat(station.act("format").failed()).isTrue();
 		assertThat(Reads.waiting(station)).isFalse();
 		disk.retire();
 	}

@@ -809,8 +809,9 @@ computer supplies it, else from its battery, checked first, then paid in full be
 is free, a copy that fails part way stays paid. A robot's hand and a crafting card's moves cost nothing refused
 either (`BusPower.paid`). Disks go in and come out by hand, in its GUI; a switch is dead until the disks it needs are in. A
 clone takes the source's format, refused when it doesn't fit (a raw disk only onto a tier as big). Its
-actions are a device's as any (a number, a result in `actions`, done as they're given), but what's pressed in
-its GUI is said there alone: no program asked for it. Its
+actions are a device's as any (a number, a result in `actions`, done as they're given), what's pressed in its
+GUI too (the user's, 2027-01-01: a click is another way to give an action), so a press is refused while the
+results are full. Its
 recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting a disk alone does).
 
 ### mcos

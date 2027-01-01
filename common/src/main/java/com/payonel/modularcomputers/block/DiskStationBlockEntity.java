@@ -40,7 +40,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 	public static final int SLOTS = 4;
 	/** What the GUI's status shows: how the last action went. */
 	public enum Outcome {
-		NONE, DONE, NO_DISK, NO_SOURCE, NO_POWER, NO_FIT, READ_ONLY, FAILED;
+		NONE, DONE, NO_DISK, NO_SOURCE, NO_POWER, NO_FIT, READ_ONLY, UNREAD, FAILED;
 
 		static Outcome of(Result result) {
 			if (!result.failed()) {
@@ -55,7 +55,11 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 					default -> FAILED;
 				};
 				case com.payonel.modularcomputers.runtime.Failure.DENIED -> Disk.READ_ONLY.equals(failure.get("reason")) ? READ_ONLY : FAILED;
-				case com.payonel.modularcomputers.runtime.Failure.LIMIT -> "disk".equals(failure.get("of")) ? NO_FIT : FAILED;
+				case com.payonel.modularcomputers.runtime.Failure.LIMIT -> switch (String.valueOf(failure.get("of"))) {
+					case "disk" -> NO_FIT;
+					case com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS -> UNREAD; // (its computer's program reads none of its results)
+					default -> FAILED;
+				};
 				default -> FAILED;
 			};
 		}
@@ -255,7 +259,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 		return stack.getItem() instanceof BatteryItem battery ? BatteryItem.charge(stack).percent(battery.tier()) : 0;
 	}
 
-	/** A button pressed in its GUI: the action, done as its device does it. */
+	/** A button pressed in its GUI: an action of its device's, as a program's. */
 	public void act(String action) {
 		outcome = Outcome.of(device.act(action));
 		setChanged();

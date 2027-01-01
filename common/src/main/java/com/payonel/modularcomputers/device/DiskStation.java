@@ -18,8 +18,8 @@ import java.util.Map;
  * on; its source, optional, is only read (a write blocker's role, as forensic docks have), for
  * cloning. Both are on the bus too, beside it. Every action is a method (a line written to its
  * file calls it), the same as its GUI's buttons; each costs power, the bus's or its battery's. As any
- * action, its call answers a number and how it went is in {@code actions}; a button's is its GUI's to
- * say, never a program's news. The host does the work as it's given (milliseconds), so it's never busy.
+ * action, its call answers a number and how it went is in {@code actions}, a button's too (the user's: a
+ * click is another way to give an action), as well as in its GUI. The host does the work as it's given (milliseconds), so it's never busy.
  * Disks go in and come out by hand, in its GUI.
  */
 public final class DiskStation implements Device, Buffered {
@@ -166,13 +166,26 @@ public final class DiskStation implements Device, Buffered {
 		return Result.ok(state);
 	}
 
-	/** A GUI button's action, by its name (its menu takes only the buttons it has, so any other is the host's bug): how it went, said to no program, as none asked. */
+	/**
+	 * A GUI button's action, by its name (its menu takes only the buttons it has, so any other is the host's
+	 * bug): an action as a program's, with a number and its result in {@code actions}, refused while that's
+	 * full (as the board refuses a program's). Returns how it went, for its GUI.
+	 */
 	public Result act(String action) {
 		if (!ACTIONS.contains(action)) {
 			throw new IllegalArgumentException("not a Disk Station action: " + action);
 		}
+		var results = queues.queue(com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS);
+		if (results.full()) {
+			return Result.fail(com.payonel.modularcomputers.runtime.Failure.limit(results.name(), results.capacity()));
+		}
 		Result refused = refused(action);
-		return refused != null ? refused : work(action);
+		if (refused != null) {
+			return refused;
+		}
+		Result[] went = new Result[1];
+		queues.atOnce(action, List.of(), () -> went[0] = work(action));
+		return went[0];
 	}
 
 	// ---- its results --------------------------------------------------------------------------

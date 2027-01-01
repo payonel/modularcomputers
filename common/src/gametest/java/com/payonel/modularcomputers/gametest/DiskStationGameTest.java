@@ -106,15 +106,17 @@ public class DiskStationGameTest {
 		helper.succeed();
 	}
 
-	/** How a program's action went waits for it through a save; what a player pressed is no program's news. */
+	/** How each action went, a program's or one a player pressed, waits for its program through a save. */
 	@GameTest
 	public void itsResultsWaitingAreKeptThroughASave(GameTestHelper helper) {
 		DiskStationBlockEntity station = station(helper, true);
 		station.device().accepting(true); // (a running computer has it)
 		station.act("format");
-		helper.assertTrue(!Queued.waiting(station.device()), "a button's action says nothing to programs");
 		Object number = station.device().wipe(new com.payonel.modularcomputers.runtime.Arguments(List.of())).first();
 		DiskStationBlockEntity loaded = reloaded(helper, station);
+		Object pressed = Queued.raw(loaded.device(), "actions");
+		helper.assertTrue(pressed instanceof java.util.Map<?, ?> map && "format".equals(map.get("event")) && Boolean.TRUE.equals(map.get("ok")) && map.get("action") instanceof Long,
+			"a button's action has a number and a result, as a program's, got " + pressed);
 		Object result = Queued.next(loaded.device());
 		helper.assertTrue(result instanceof java.util.Map<?, ?> map && "wipe".equals(map.get("event")) && Boolean.TRUE.equals(map.get("ok")),
 			"its result still waits after a reload, got " + result + " for " + number);

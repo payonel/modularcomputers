@@ -92,7 +92,7 @@ Testing ... (interrupt to exit)
 2 actions event=install action=1 ok=true
 ```
 
-What's pressed in its window isn't there: no program asked for it. `cat /dev/diskstation0` says what's in it now. The disks in it are devices of their own, and `evtest` watches
+A switch pressed in its window is an action as any, with a number and a result there. `cat /dev/diskstation0` says what's in it now. The disks in it are devices of their own, and `evtest` watches
 each: a format or a clone is an event of the [disk](/devices/disk/#with-evtest).
 
 ## Methods

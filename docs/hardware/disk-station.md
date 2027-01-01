@@ -39,7 +39,9 @@ it works on, and press a switch:
 A switch is dead until the disks it needs are in. Clone needs the source disk, which is only
 read, never written. A clone takes the source's format, and is refused when it does not fit: a raw
 disk only goes onto a disk as big. The station says how it went: Done, Missing disk, Missing
-source, No Power, Too big to fit, Read-only disk, or Failed.
+source, No Power, Too big to fit, Read-only disk, or Failed. A switch pressed is an action like a program's,
+so its computer's programs see its [result](/devices/disk-station/#results) too; "Results unread" means that so
+many wait there, read by no program, that the station takes no more.
 
 Each action costs power, from the bus while a running computer supplies it, else from a
 [battery](/hardware/battery/) in the station's battery slot. The station takes a cable on every

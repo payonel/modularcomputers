@@ -165,6 +165,7 @@
 	"gui.modularcomputers.disk_station.outcome.NO_POWER": "No Power",
 	"gui.modularcomputers.disk_station.outcome.NO_FIT": "Too big to fit",
 	"gui.modularcomputers.disk_station.outcome.READ_ONLY": "Read-only disk",
+	"gui.modularcomputers.disk_station.outcome.UNREAD": "Results unread",
 	"gui.modularcomputers.disk_station.outcome.FAILED": "Failed",
 	"gui.modularcomputers.disk_station.charge": "Battery: %s%%",
 	"hint.modularcomputers.disk_station.slot.0": "The disk it works on",
