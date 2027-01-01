@@ -63,6 +63,8 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 
 	/** The disks in its two disk slots, as devices; null when empty (or on a client). */
 	private final Disk[] disks = new Disk[2];
+	/** Its device's saved results ({@link DeviceSave}). */
+	private static final String DEVICE = "device";
 	/** A disk's saved reports of changes, by slot ({@link DeviceSave}): a save isn't a power cut. */
 	private static final String DISK = "disk";
 	/** Each slot's reports as loaded, till its disk is made as the level is set (none on a load: the level isn't set yet). */
@@ -106,6 +108,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 
 	public DiskStationBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlocks.DISK_STATION_ENTITY, pos, state, SLOTS);
+		device.onChange(() -> ChunkMarks.changed(level, worldPosition));
 	}
 
 	private static int slot(String which) {
@@ -266,6 +269,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 	@Override
 	protected void saveAdditional(net.minecraft.world.level.storage.ValueOutput output) {
 		super.saveAdditional(output);
+		DeviceSave.save(output, DEVICE, device); // (its results waiting: a save isn't a power cut)
 		for (int slot = 0; slot < disks.length; slot++) {
 			if (disks[slot] != null) {
 				DeviceSave.save(output, DISK + slot, disks[slot]); // (its reports waiting: a save isn't a power cut)
@@ -276,6 +280,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 	@Override
 	protected void loadAdditional(net.minecraft.world.level.storage.ValueInput input) {
 		super.loadAdditional(input);
+		DeviceSave.load(input, DEVICE, device);
 		for (int slot = 0; slot < disks.length; slot++) {
 			restoring[slot] = DeviceSave.read(input, DISK + slot).orElse(null);
 			if (disks[slot] != null && restoring[slot] != null) {

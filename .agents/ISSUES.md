@@ -22,10 +22,6 @@ None known.
   config file's name, the world's `modularcomputers/disks` folder, the GitHub repo and the Pages URL:
   about 4,300 occurrences in 640 files, and the paths of about 880. No save compatibility is needed
   and nothing is published. Open: whether to rename, and the new mod id.
-- **A disk's close writes inside the call.** An hfs file's writes are committed by the host as `close`
-  is called, on the server thread: milliseconds, but the device's call waits for them. The user's view:
-  a device shouldn't block; its `close` would answer at once and say in a queue when it's flushed, and
-  mcos would wait for that. Open: whether to, and its shape.
 - **The Bluetooth card's recipe.** It's to be expensive, as that's the price of what a link does
   (the user's). Today: a chip, an ender pearl, an emerald, a lapis lazuli, two copper nuggets and
   three gold nuggets, about a tier 2 WLAN card's. Open: its ingredients.

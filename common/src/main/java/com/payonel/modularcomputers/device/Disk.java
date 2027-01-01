@@ -52,8 +52,13 @@ import java.util.stream.Stream;
  * that follows it) fails {@code symbolic_link}, with the link's path and its target, and the OS's VFS
  * goes on from there (as an SMB2 server answers STATUS_STOPPED_ON_SYMLINK): a target can be anywhere in
  * the OS's tree, on another disk too.
+ * <p>
+ * <b>What writes much is an action</b> (the user's: no device's call waits): a file's {@code close}, which
+ * commits it, and {@code setMode}. The call answers a number, and how it went is a result: a close's in
+ * the handle's own {@code actions}, a setMode's in the disk's. The host does the work as it's given, on
+ * the server thread (milliseconds), so it's never busy. Everything else has its answer at once.
  */
-public final class Disk implements Device {
+public final class Disk implements Device, Buffered {
 	public static final String HFS = "hfs";
 	public static final String RAW = "raw";
 	/** What each file or directory costs on top of its bytes, like an inode. */
@@ -94,6 +99,7 @@ public final class Disk implements Device {
 	 */
 	private final InterruptLine line = new InterruptLine();
 	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.STORAGE, line, this::changed, () -> this.accepting)
+		.withActions("how each setMode went: {seq, event = \"setMode\", action (the number its call gave), ok = true}; or ok = false, a fault (why, condition, part, message), and its call")
 		.withEvents("each change to it: {seq, event, path} (hfs: event modify, create, remove, rename (with from) or format), or {seq, event = \"write\", offset, length} (raw)");
 	private boolean accepting;
 	private Runnable changed = () -> {
@@ -616,18 +622,53 @@ public final class Disk implements Device {
 		return Result.ok(mode());
 	}
 
-	@Method(doc = "setMode(mode): formats it as \"hfs\" or \"raw\"; everything on it is lost and open files close")
+	private static final String SET_MODE = "setMode";
+
+	@Method(doc = "setMode(mode): formats it as \"hfs\" or \"raw\"; everything on it is lost and open files close. Returns its number, its result in actions")
 	public Result setMode(Arguments args) {
-		return format(args.checkString(0));
+		String mode = args.checkString(0);
+		Result can = formats(mode) ? canFormat() : Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, mode, "mode"));
+		return can.failed() ? can : queues.atOnce(SET_MODE, List.of(mode), () -> format(mode));
+	}
+
+	private static boolean formats(String mode) {
+		return mode.equals(HFS) || mode.equals(RAW);
+	}
+
+	@Override
+	public java.util.Set<String> actions() {
+		return java.util.Set.of(SET_MODE);
+	}
+
+	/** Every other method of its: each has its answer at once. */
+	@Override
+	public boolean isFree(String method) {
+		return !SET_MODE.equals(method);
+	}
+
+	@Override
+	public java.util.Set<String> free() {
+		return java.util.Set.of(); // ({@link #isFree} says it)
+	}
+
+	/** Never: what's given is done as it's given. */
+	@Override
+	public boolean busy() {
+		return false;
+	}
+
+	@Override
+	public String refusal(String method) {
+		return null;
 	}
 
 	/**
-	 * Formats it (as setMode, for a Disk Station): "hfs", an empty filesystem, or "raw", no
+	 * Formats it (setMode's work, and a Disk Station's): "hfs", an empty filesystem, or "raw", no
 	 * filesystem; everything on it is gone from the host, and its open files close.
 	 */
 	public Result format(String mode) {
-		if (!mode.equals(HFS) && !mode.equals(RAW)) {
-			return Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, mode, "mode"));
+		if (!formats(mode)) {
+			throw new IllegalArgumentException("no such format: " + mode);
 		}
 		return run(() -> {
 			formatted(mode);
@@ -1093,7 +1134,8 @@ public final class Disk implements Device {
 	 * (a limit of the disk). {@code close} commits them atomically: the new file is built beside the
 	 * disk's folder and renamed over the old one, so the file is all old or all new; only when that
 	 * worked does the handle drop its buffer (a failure leaves it, to retry). Power lost before
-	 * {@code close} loses them, as in real life. It's a Lua userdata that Styx keeps when the computer
+	 * {@code close} loses them, as in real life. How a close went is a result, in its {@code actions}, and
+	 * it's gone once that's read (or it stays open, the close having failed). It's a Lua userdata that Styx keeps when the computer
 	 * is saved ({@link #persisted}, {@link #restore}).
 	 */
 	public static final class FileHandle implements Handle {
@@ -1114,6 +1156,8 @@ public final class Disk implements Device {
 		private long windowStart = -1;
 		private byte[] window = new byte[0];
 		private boolean open = true;
+		/** How its last close went, till its program reads it (null: none waits). */
+		private Map<String, Object> result;
 		/** The program's memory its buffered writes are charged to, and how much (their bytes). */
 		private com.payonel.modularcomputers.runtime.MemoryAccount account = com.payonel.modularcomputers.runtime.MemoryAccount.UNLIMITED;
 		private long charged;
@@ -1160,10 +1204,51 @@ public final class Disk implements Device {
 			return writes.isEmpty() && length == base ? 0 : Math.max(0, length - base);
 		}
 
+		/** Open, or closed with its close's result still to be read. */
 		@Override
 		public boolean isOpen() {
-			return open;
+			return open || result != null;
 		}
+
+		@Override
+		public List<com.payonel.modularcomputers.bus.DeviceQueue> queues() {
+			return List.of(actions);
+		}
+
+		/** How its close went, till it's read: there's one at a time. */
+		private final com.payonel.modularcomputers.bus.DeviceQueue actions = new com.payonel.modularcomputers.bus.DeviceQueue() {
+			@Override
+			public String name() {
+				return ACTIONS;
+			}
+
+			@Override
+			public boolean lossless() {
+				return true;
+			}
+
+			@Override
+			public long capacity() {
+				return 1;
+			}
+
+			@Override
+			public long used() {
+				return result == null ? 0 : 1;
+			}
+
+			@Override
+			public String doc() {
+				return "how its close went: {seq, event = \"close\", action (the number its call gave), ok = true}; or ok = false, why (limit: the disk is full; a fault), its why's fields, and call = {args, progress}: nothing written, and it's open still";
+			}
+
+			@Override
+			public Result read(long max) {
+				Map<String, Object> said = result;
+				result = null;
+				return Result.ok((Object) said);
+			}
+		};
 
 		/** The program let go of it without closing it (Lua collected it): as a power cut, its writes are gone. */
 		@Override
@@ -1360,27 +1445,47 @@ public final class Disk implements Device {
 			return Result.ok(position);
 		}
 
-		@Method(doc = "close(): commits what was written, all at once (the file is all old or all new), and closes; on failure it stays open, its writes kept")
+		private static final String CLOSE = "close";
+
+		@Method(doc = "close(): commits what was written, all at once (the file is all old or all new), and closes. Returns its number, its result in actions: {event = \"close\", action, ok = true}, or why not, and it stays open, its writes kept")
 		public Result close(Arguments args) {
-			if (!open) {
-				return Result.ok();
+			if (open && result != null) {
+				return Result.fail(com.payonel.modularcomputers.runtime.Failure.limit(com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS, actions.capacity())); // (one that failed: how it did is read first)
 			}
+			Disk disk;
 			try {
-				Disk disk = disk();
+				disk = disk();
+			} catch (Refused e) {
+				return Result.fail(e.failure); // (closed already, or its disk gone)
+			}
+			long number = disk.queues.next();
+			com.payonel.modularcomputers.runtime.Failure why = committed(disk);
+			result = new LinkedHashMap<>();
+			result.put("seq", disk.queues.next());
+			result.putAll(DeviceQueues.ofAction(why == null ? DeviceQueues.done(CLOSE, null) : DeviceQueues.failed(CLOSE, why, NOTHING_WRITTEN), number, Map.of()));
+			return Result.ok(number);
+		}
+
+		/** A failed close's call: its arguments (none), and how much was written (none: a commit is all or nothing). */
+		private static final Map<String, Object> NOTHING_WRITTEN = java.util.Collections.unmodifiableMap(DeviceQueues.call(List.of(), 0L));
+
+		/** Commits it and closes it: null, or why it couldn't, and it's as it was. */
+		private com.payonel.modularcomputers.runtime.Failure committed(Disk disk) {
+			try {
 				if (writable() && (!writes.isEmpty() || length != base)) {
 					commit(disk); // (its reservation becomes the file's space)
 				} else {
 					disk.reserved -= reservation();
 				}
-				disk.handles.remove(this);
-				open = false;
-				clearWrites();
-				return Result.ok();
 			} catch (Refused e) {
-				return Result.fail(e.failure);
+				return e.failure;
 			} catch (IOException e) {
-				return Result.fail(com.payonel.modularcomputers.runtime.Failure.ioError(PART, e));
+				return com.payonel.modularcomputers.runtime.Failure.ioError(PART, e);
 			}
+			disk.handles.remove(this);
+			open = false;
+			clearWrites();
+			return null;
 		}
 
 		/** Builds the new file beside the disk's folder and renames it over the old one, in one step. */
@@ -1455,11 +1560,50 @@ public final class Disk implements Device {
 					out.writeInt(write.getValue().length);
 					out.write(write.getValue());
 				}
+				keep(out);
 				out.flush();
 				return bytes.toByteArray();
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);
 			}
+		}
+
+		/** Its close's result, if it waits: its fields (words, numbers), but its call, always {@link #NOTHING_WRITTEN}. */
+		private void keep(java.io.DataOutputStream out) throws IOException {
+			out.writeBoolean(result != null);
+			if (result == null) {
+				return;
+			}
+			Map<String, Object> fields = new LinkedHashMap<>(result);
+			fields.remove("call");
+			out.writeInt(fields.size());
+			for (var field : fields.entrySet()) {
+				out.writeUTF(field.getKey());
+				boolean number = field.getValue() instanceof Long;
+				out.writeBoolean(number);
+				if (number) {
+					out.writeLong((Long) field.getValue());
+				} else {
+					out.writeUTF(String.valueOf(field.getValue()));
+				}
+			}
+		}
+
+		private static Map<String, Object> kept(java.io.DataInputStream in) throws IOException {
+			if (!in.readBoolean()) {
+				return null;
+			}
+			Map<String, Object> fields = new LinkedHashMap<>();
+			for (int left = in.readInt(); left > 0; left--) {
+				String field = in.readUTF();
+				fields.put(field, in.readBoolean() ? (Object) in.readLong() : in.readUTF());
+			}
+			boolean ok = Boolean.parseBoolean(String.valueOf(fields.get("ok")));
+			fields.put("ok", ok);
+			if (!ok) {
+				fields.put("call", NOTHING_WRITTEN);
+			}
+			return fields;
 		}
 
 		/** A handle again, from {@link #persisted}: it joins its disk at its next use. */
@@ -1481,6 +1625,7 @@ public final class Disk implements Device {
 					in.readFully(data);
 					handle.writes.put(at, data);
 				}
+				handle.result = kept(in);
 				return handle;
 			} catch (IOException e) {
 				throw new UncheckedIOException(e);

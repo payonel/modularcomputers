@@ -17,7 +17,7 @@ or **raw**, where it is bytes you read and write by offset.
 | In `/dev` | `storage0`, `storage1`... in bus order |
 | Address | A SATA slot path such as `sata:0` |
 | Tiers | 1 (1 MiB), 2 (4 MiB), 3 (16 MiB) |
-| Queues | `events` (what changed on it; lossy) |
+| Queues | `actions` (how each `setMode` went; lossless), `events` (what changed on it; lossy); an open file's own, `actions` (how its `close` went; lossless) |
 | Power | Each tier its own draw (a server setting: see [Settings](/settings/#power-draw)) |
 | Info | `tier`, `capacity`, `mode` |
 
@@ -120,15 +120,15 @@ with `&`, then `echo hello > /note; mv /note /old; rm /old`:
 ```
 $ evtest storage0 &
 Device: storage0, type storage, id:9a02c3e1-...
-Queues: events (lossy)
+Queues: actions (lossless), events (lossy)
 Testing ... (interrupt to exit)
-1 events event=create path=/note
-2 events event=modify path=/note
-3 events event=rename from=/note path=/old
-4 events event=remove path=/old
+47 events event=create path=/note
+49 events event=modify path=/note
+54 events event=rename from=/note path=/old
+57 events event=remove path=/old
 ```
 
-Paths are the disk's own, from its top, not where it's mounted. The fields are the ones in [Events](#events). To keep what
+Its numbers skip, as every file closed on the disk takes some. Paths are the disk's own, from its top, not where it's mounted. The fields are the ones in [Events](#events). To keep what
 it prints, write it to `/tmp`, which is in memory: a file on the disk being watched is a change to that disk too.
 
 ## Methods, both formats
@@ -146,10 +146,10 @@ whole capacity.
 
 The disk's format.
 
-### setMode(mode) → nothing
+### setMode(mode) → number
 
 Formats the disk as `"hfs"` (an empty filesystem) or `"raw"`. Everything on it is lost and open
-files close. Any other mode fails with `bad_argument` (`expected = "mode"`); a read-only disk fails with
+files close. It answers its number, and how it went is its [result](#results), in `actions`. Any other mode fails with `bad_argument` (`expected = "mode"`); a read-only disk fails with
 `{why = "denied", reason = "read_only", value = ""}`.
 
 ## Methods, hfs
@@ -237,7 +237,8 @@ with `denied` (`reason = "read_only"`) on a read-only disk.
 
 A handle never holds a host file open. It reads through a 4096 byte window, and buffers its writes.
 `close` commits them all at once: the file is all old or all new. Power lost, or the disk taken out,
-before `close` loses the writes. A handle left unclosed and forgotten is abandoned the same way.
+before `close` loses the writes. Under mcos, `sys.close` and `io`'s `close` wait until that's done, and say
+why when it wasn't (`EIO`). A handle left unclosed and forgotten is abandoned the same way.
 Writes reserve space as they go and fail with `{why = "limit", of = "disk", max}` when there is none.
 
 ### handle.read(n) → string or nil
@@ -256,14 +257,37 @@ hold it (`max`: the RAM installed).
 Moves to `offset` from `"set"` (the start), `"cur"` (the default) or `"end"`, and gives where it is.
 Fails with `bad_argument`: `expected = "whence"`, or `argument = 2`, `expected = "offset"` before the start.
 
-### handle.close() → nothing
+### handle.close() → number
 
-Commits what was written and closes. On failure the handle stays open with its writes kept.
+Commits what was written and closes. It answers its number, and how it went is its result, in the handle's
+own `actions` queue: `{seq, event = "close", action, ok = true}`, `action` the number. Once that's read, the
+handle is gone. A close that couldn't write has `ok = false`, why (a `fault` with `condition =
+"io_error"`; or `limit`, `of = "disk"`), and its `call`; the handle stays open with its writes kept, and can be
+closed again. At the board:
+
+<!-- lua-fragment -->
+```lua
+local _, number = board.invoke(file, "close")
+board.waitForInterrupt(nil, {file, "actions"})
+local _, done = board.read(file, "actions")  -- done.action == number
+```
+
+## Results
+
+What works on the whole disk, or writes a whole file, is an [action](/concepts/interrupts/): its call
+answers a number at once, and its result says how it went. `setMode`'s is in the disk's `actions` queue,
+`{seq, event = "setMode", action, ok = true}`; one that couldn't has `ok = false`, a fault's fields (`why =
+"fault"`, `condition = "io_error"`, `part`, `message`) and its `call`. What a method can't do at all it refuses at
+the call, with no result. Every other method has its answer at once, and no result.
+
+### sync() → boolean
+
+Whether no action of the disk's is under way. It never waits. How its actions went is in their results.
 
 ## Events
 
 A disk reports every change made on it, whoever made it (this computer, another one, a Disk
-Station), in its one [queue](/concepts/queues/), `events`: `board.read(disk, "events")`. It's lossy: when
+Station), in its `events` [queue](/concepts/queues/): `board.read(disk, "events")`. It's lossy: when
 it's full the oldest goes, and the next one read says how many did, `lost`. Reports are kept
 across a save, and dropped when no program runs.
 

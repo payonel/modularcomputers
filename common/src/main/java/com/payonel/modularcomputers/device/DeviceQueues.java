@@ -256,7 +256,7 @@ public final class DeviceQueues {
 		return numbered;
 	}
 
-	/** Another number of its counter (an internet request's head, in a queue of the request's own). */
+	/** Another number of its counter (for what a handle of its device's says, in a queue of the handle's own). */
 	long next() {
 		return ++seq;
 	}
@@ -359,6 +359,22 @@ public final class DeviceQueues {
 		failed.putAll(fault.fields());
 		failed.put("call", call);
 		put(failed);
+	}
+
+	/**
+	 * An action done as it's given: from its start to its end, {@code work}, the number its call answers
+	 * with its result in {@code actions} already. What's wrong with the call is refused before this, so
+	 * what {@code work} fails with is the machine's: a fault.
+	 */
+	com.payonel.modularcomputers.runtime.Result atOnce(String method, java.util.List<Object> args, java.util.function.Supplier<com.payonel.modularcomputers.runtime.Result> work) {
+		long number = begin();
+		com.payonel.modularcomputers.runtime.Result done = work.get();
+		if (done.failed()) {
+			fault(method, done.failure(), call(given(args), 0L)); // (progress: none of it can be counted on)
+		} else {
+			ended(method, null);
+		}
+		return com.payonel.modularcomputers.runtime.Result.ok(number);
 	}
 
 	/** A fault no program's command met (a field letting go, its power gone), a notice: {@code {event = "notice", why = "fault", condition, part, message}}. */
@@ -484,6 +500,17 @@ public final class DeviceQueues {
 		ended.putAll(failure.fields());
 		ended.put("call", call);
 		return ended;
+	}
+
+	/** An end for a queue of a handle's own: its action's number after its event, and {@code who} it was with, if that's said, after its ok. */
+	static Map<String, Object> ofAction(Map<String, Object> end, long action, Map<String, Object> who) {
+		Map<String, Object> said = new java.util.LinkedHashMap<>();
+		said.put("event", end.remove("event"));
+		said.put("action", action);
+		said.put("ok", end.remove("ok"));
+		said.putAll(who);
+		said.putAll(end);
+		return said;
 	}
 
 	public static Map<String, Object> stoppedEnd(String event, Map<String, Object> call) {

@@ -48,7 +48,8 @@ ignored. A directory can be opened only to read, then `getdents` lists it. A fil
 has no write; only to write, no read: the other call fails with `EBADF`.
 
 ### sys.close(fd) → true
-Closes a descriptor. A file's writes reach the disk when the last descriptor to it closes.
+Closes a descriptor. A file's writes reach the disk when the last descriptor to it closes: that close waits
+until they have, and fails with `EIO` when they can't (the descriptor is closed all the same).
 
 ### sys.read(fd[, n]) → data
 Reads up to `n` bytes (4096 by default; at most 4096 for a disk's file), what's there now, like `read(2)`.

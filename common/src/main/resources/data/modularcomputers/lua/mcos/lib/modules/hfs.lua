@@ -1,5 +1,6 @@
 -- hfs: the filesystem driver for a disk in hfs mode (the disk serves its files itself, as 9P: the
--- driver only passes calls on). Returns a constructor: hfs(address) is the filesystem on that disk.
+-- driver only passes calls on, and waits where the disk doesn't: a file's close is an action of it, its
+-- result in the file's own queue). Returns a constructor: hfs(address) is the filesystem on that disk.
 local k, vfs = ...
 
 local fail = vfs.fail
@@ -49,7 +50,11 @@ end
 local fs = {}
 fs.__index = fs
 
-local function file(handle)
+-- An open file. Its last close waits till the disk has committed what was written (flush: the kernel
+-- calls it first, its descriptor still open), and says why when it couldn't: what was written is gone then,
+-- as the descriptor is. One only read has nothing to wait for.
+local function file(handle, written)
+  local closing = false -- its close is given to the disk
   return {
     type = "file",
     read = function(self, n)
@@ -69,8 +74,31 @@ local function file(handle)
     seek = function(self, whence, offset)
       return call(handle, "seek", whence, offset)
     end,
+    flush = written and function(self)
+      if not closing then
+        local ok, why, failure = k.invoke(handle, "close")
+        if not ok then
+          return failed(why, failure)
+        end
+        closing = true
+      end
+      local ok, result, failure = k.read(handle, "actions")
+      if not ok then
+        return failed(result, failure)
+      elseif result == nil then
+        k.listen(handle, "actions")
+        return k.BLOCK
+      elseif not result.ok then
+        return failed(result.why, result)
+      end
+      return true
+    end,
     close = function(self)
-      return done(call(handle, "close")) -- (commits what was written, at once)
+      if not closing then
+        closing = true
+        return done(call(handle, "close")) -- (only read; or its process was killed, and nobody waits)
+      end
+      return true
     end,
   }
 end
@@ -80,7 +108,7 @@ function fs:open(path, mode)
   if not handle then
     return nil, why, errno
   end
-  return file(handle)
+  return file(handle, mode ~= "r")
 end
 
 function fs:stat(path, nofollow)

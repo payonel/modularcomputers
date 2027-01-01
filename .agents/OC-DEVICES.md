@@ -122,7 +122,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `read(handle, count)`: `FileHandle.read(n)` (at most 4096; nil at the end).
 - `seek(handle, whence, offset)`: `FileHandle.seek([whence[, offset]])` (both optional, whence "cur"; before the start refused).
 - `write(handle, value): boolean`: `FileHandle.write(data)`: buffered, committed at close, atomically; answers nothing; a full disk `limit` (`of = "disk"`, mcos's ENOSPC), full memory `limit` (`of = "memory"`, ENOMEM) (OC writes at once, true).
-- `close(handle)`: `FileHandle.close()` commits; if that fails, the file stays open, its writes kept.
+- `close(handle)`: `FileHandle.close()` commits, and answers its number, how it went in the handle's `actions`; if that fails, the file stays open, its writes kept.
 - Paths and names are UTF-8 text (a name that isn't refused `bad_argument`, `expected = "name"`), host files named in it.
 **Deliberate (AGENTS.md):** hfs disks serve real files as 9P does (no host file held open; writes atomic at close); file times are the world's; links are CIFS XSym files the VFS follows; a disk reports every change (its `events` queue); no host error text reaches a program (`fault`: `io_error`, `internal_error`); its format is on its item, `getMode()`/`setMode("hfs"|"raw")`: one device for OC's filesystem and drive.
 

@@ -110,11 +110,13 @@ local function writefile(path, text)
     return nil, file.why
   end
   board.invoke(file, "write", text)
-  local closed, why = board.invoke(file, "close") -- (a disk keeps what's written at close)
+  local closed, number = board.invoke(file, "close") -- (a disk keeps what's written at close: an action)
   if not closed then
-    return nil, why.why
+    return nil, number.why
   end
-  return true
+  board.waitForInterrupt(nil, {file, "actions"})
+  local _, done = board.read(file, "actions") -- how it went
+  return done.ok or nil, done.why
 end
 
 -- ---- the commands ------------------------------------------------------------------------------

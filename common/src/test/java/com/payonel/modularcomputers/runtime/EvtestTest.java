@@ -217,8 +217,8 @@ class EvtestTest extends McosHarness {
 		untilIdle();
 		type("cp /tmp/out /out; touch /done\r");
 		untilFile(root().resolve("done"), "");
-		assertThat(read(root().resolve("out")).lines().skip(HEADER).toList()).containsExactly("1 events event=create path=/note",
-			"2 events event=modify path=/note", "3 events event=rename from=/note path=/old", "4 events event=remove path=/old");
+		assertThat(read(root().resolve("out")).lines().skip(HEADER).map(line -> line.replaceFirst("^\\d+ ", "")).toList()) // (its numbers: every file closed on it takes some)
+			.containsExactly("events event=create path=/note", "events event=modify path=/note", "events event=rename from=/note path=/old", "events event=remove path=/old");
 	}
 
 	/** Its device leaving the bus ends it, as Linux's does when one's unplugged. */

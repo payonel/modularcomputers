@@ -98,7 +98,7 @@ An event's `event` is the method that caused it, or one of the device's own-news
 
 Every other event is a method's: an action's result (`walk`, `craft`, `move`, `set`...), a disk's
 `remove`, `rename` and `write` changes, the network card's `send` and `broadcast`, the internet
-card's `request` and `connect`, a connection's `close`, the operator card's `command`. The notices are built inside `DeviceQueues`
+card's `request` and `connect`, a request's, a connection's and a disk's open file's `close`, the operator card's `command`. The notices are built inside `DeviceQueues`
 (`notice`); the sensors' events in `CardWorld`, with their card's words. `FieldDictionaryTest`
 reads this table and the Fields below and checks the code against them.
 

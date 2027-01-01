@@ -106,7 +106,8 @@ table of its why and its fields, and `call` shows `failed:` and the table.
 
 A disk on its own knows nothing about paths beyond its own files: `open` gives a *handle*, an
 address of its own, and you call `read`, `write` and `close` on the handle as on a device. A file's
-new contents are kept when it's closed, all at once. `readfile` and `writefile` wrap those calls.
+new contents are kept when it's closed, all at once, and how that went comes in the handle's `actions`
+[queue](/concepts/queues/). `readfile` and `writefile` wrap those calls.
 See [Hard disk](/devices/disk/) for everything a disk does.
 
 ### Running programs

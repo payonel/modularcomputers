@@ -1028,6 +1028,34 @@ class McosTest extends McosHarness {
 		target.retire();
 	}
 
+	/** A file's close waits till its disk has written it, and says why when it couldn't: closed all the same, as close(2)'s EIO. */
+	@Test
+	void aCloseWhoseDiskCantWriteItFails() throws Exception {
+		Path folder = diskFolder("failing-disk");
+		Files.writeString(folder.resolveSibling(folder.getFileName() + ".tmp"), "in the way"); // (the host can't build the new file)
+		Disk failing = new Disk(DiskTier.TIER_1, folder);
+		devices.put("sata:1", failing);
+		boot();
+		file("c.lua", """
+			local sys = require("sys")
+			local fd = assert(sys.open("/mnt/sata/1/f", "w"))
+			assert(sys.write(fd, "data"))
+			local closed, _, errno = sys.close(fd)
+			local _, _, again = sys.close(fd)
+			local left = assert(sys.open("/left", "w"))
+			assert(sys.write(left, "its process ended\\n"))
+			local out = io.open("/out", "w")
+			out:write(tostring(closed), " ", errno, " ", again, "\\n")
+			out:close()
+			""");
+		type("lua /c.lua 2> /err; echo $? > /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("out"))).isEqualTo("nil EIO EBADF\n");
+		assertThat(read(root().resolve("left"))).isEqualTo("its process ended\n");
+		failing.retire();
+	}
+
 	@Test
 	void aDisksFileIsItsBytesByOffsetAndAFilesystemsDiskRefusesIt() {
 		Path folder = diskFolder("raw-disk");

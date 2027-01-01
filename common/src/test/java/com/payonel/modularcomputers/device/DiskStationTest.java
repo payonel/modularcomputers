@@ -2,6 +2,7 @@ package com.payonel.modularcomputers.device;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.payonel.modularcomputers.machine.Reads;
 import com.payonel.modularcomputers.runtime.Arguments;
 import com.payonel.modularcomputers.runtime.Result;
 import java.nio.file.Files;
@@ -57,6 +58,33 @@ class DiskStationTest {
 
 	private final Bay bay = new Bay();
 	private final DiskStation station = new DiskStation(bay);
+
+	/** A program's running on its computer: its results are kept for it. */
+	@org.junit.jupiter.api.BeforeEach
+	void aProgramRuns() {
+		station.accepting(true);
+	}
+
+	/** An action's call answers its number, and how it went is in its actions: done, or the host's fault, and what isn't asked by a program is none's news. */
+	@Test
+	void howAnActionWentIsItsResult() {
+		Disk disk = disk("r");
+		bay.disks.put(DiskStation.TARGET, disk);
+		Object number = station.install(args()).first();
+		assertThat(Reads.raw(station, "actions")).isEqualTo(Map.of("seq", (Long) number + 1, "event", "install", "action", number, "ok", true));
+		bay.copyFails = true;
+		Object failing = station.update(args()).first();
+		station.restore(new java.util.LinkedHashMap<>(station.saved())); // (a save meanwhile: it waits still)
+		assertThat(Reads.raw(station, "actions")).isEqualTo(Map.of("seq", (Long) failing + 1, "event", "update", "action", failing, "ok", false, "why", "fault",
+			"condition", "io_error", "part", "storage", "message", "i/o error", "call", Map.of("args", List.of(), "progress", 0L)));
+		assertThat(station.act("update").error()).as("its GUI's: said there").isEqualTo("fault");
+		bay.copyFails = false;
+		assertThat(station.act("format").failed()).isFalse();
+		bay.disks.remove(DiskStation.TARGET);
+		assertThat(station.format(args()).failed()).as("refused: no action, no result").isTrue();
+		assertThat(Reads.waiting(station)).isFalse();
+		disk.retire();
+	}
 
 	private static Arguments args(Object... values) {
 		return new Arguments(List.of(values));
@@ -118,7 +146,7 @@ class DiskStationTest {
 		target.readOnly(false);
 		assertThat(bay.paid).as("none of them paid for").isZero();
 		bay.copyFails = true;
-		assertThat(station.update(args()).error()).isEqualTo("fault");
+		assertThat(station.update(args()).failed()).as("taken: how it went is its result").isFalse();
 		assertThat(bay.paid).as("failed part way: paid all the same").isEqualTo(cost);
 		bay.copyFails = false;
 		bay.paid = 0;

@@ -344,6 +344,46 @@ class DiskTest {
 		assertThat(disk.getUsed(new com.payonel.modularcomputers.runtime.Arguments(List.of())).first()).as("its reservation too").isEqualTo(used + 512);
 	}
 
+	/**
+	 * A file's close and a setMode are actions: a number at once, how it went in {@code actions} (the
+	 * handle's own, the disk's); the handle's gone once its close's is read, kept through a save till then.
+	 */
+	@Test
+	void aCloseAndASetModeAreActionsWithResults() throws Exception {
+		disk = new Disk(DiskTier.TIER_1, storage());
+		disk.accepting(true);
+		var none = new com.payonel.modularcomputers.runtime.Arguments(List.of());
+		Disk.FileHandle file = (Disk.FileHandle) disk.open(new com.payonel.modularcomputers.runtime.Arguments(List.of("/a", "w"))).first();
+		file.write(new com.payonel.modularcomputers.runtime.Arguments(List.of("kept")));
+		Path scratch = storage().resolveSibling("d1.tmp");
+		Files.writeString(scratch, "in the way"); // (the host can't build the new file)
+		Object failing = file.close(none).first();
+		assertThat(file.close(none).failure().table()).as("how it went is read first").isEqualTo(Map.of("why", "limit", "of", "actions", "max", 1L));
+		@SuppressWarnings("unchecked")
+		Map<String, Object> failed = (Map<String, Object>) Disk.FileHandle.restore(file.persisted()).queues().getFirst().read(1).first();
+		assertThat(failed).as("the same after a load").isEqualTo(file.queues().getFirst().read(1).first());
+		assertThat(failed).containsEntry("event", "close").containsEntry("action", failing).containsEntry("ok", false).containsEntry("why", "fault")
+			.containsEntry("condition", "io_error").containsEntry("call", Map.of("args", List.of(), "progress", 0L));
+		assertThat(file.isOpen()).as("open still, its writes kept").isTrue();
+		Files.delete(scratch);
+		Object number = file.close(none).first();
+		assertThat(Files.readString(storage().resolve("a"))).isEqualTo("kept");
+		assertThat(file.close(none).failure()).as("closed already").isEqualTo(Disk.CLOSED);
+		Disk.FileHandle loaded = Disk.FileHandle.restore(file.persisted());
+		for (Disk.FileHandle one : List.of(file, loaded)) {
+			assertThat(one.isOpen()).as("its result waits").isTrue();
+			@SuppressWarnings("unchecked")
+			Map<String, Object> closed = (Map<String, Object>) one.queues().getFirst().read(1).first();
+			assertThat(closed).containsEntry("event", "close").containsEntry("action", number).containsEntry("ok", true).hasSize(4);
+			assertThat(one.isOpen()).isFalse();
+		}
+		assertThat(disk.setMode(new com.payonel.modularcomputers.runtime.Arguments(List.of("fat"))).error()).as("refused: no action").isEqualTo("bad_argument");
+		Object format = disk.setMode(new com.payonel.modularcomputers.runtime.Arguments(List.of("raw"))).first();
+		assertThat(com.payonel.modularcomputers.machine.Reads.raw(disk, "actions")).isEqualTo(Map.of("seq", (Long) format + 2, "event", "setMode", "action", format, "ok", true)); // (its format's event between)
+		assertThat(com.payonel.modularcomputers.machine.Reads.raw(disk, "actions")).isNull();
+		disk.retire();
+	}
+
 	private static String read(Path path) {
 		try {
 			return Files.readString(path);

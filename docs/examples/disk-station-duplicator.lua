@@ -24,12 +24,25 @@ local function log(line)
   out:close()
 end
 
+-- Gives the station an action and waits for its result: true, or nil and why.
+local function run(action)
+  local number, why = station[action]()
+  if not number then
+    return nil, why -- (refused: no power, or a source that doesn't fit)
+  end
+  local done
+  repeat
+    done = station.read("actions")
+  until done.action == number
+  return done.ok or nil, done.why
+end
+
 local waiting = true -- the target slot was empty at the last look (a disk in at the start is done)
 while true do
   local slots = station.get()
   if slots and slots.target and waiting then
     local action = slots.source and "clone" or "install"
-    local ok, why = station[action]()
+    local ok, why = run(action)
     if ok then
       local disk = assert(station.get()).target
       log(string.format("%s: done, tier %d %s, %d bytes used", action, disk.tier, disk.mode, disk.used))

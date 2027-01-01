@@ -779,7 +779,11 @@ Disks in hfs mode serve files themselves (like 9P): real host files in the world
 can look at them. A handle never holds a host file open: writes buffer and commit atomically at
 close (power lost before close loses them). Its I/O stays on the server thread, as it's fast (a
 15 MiB commit 7 to 21 ms, a Disk Station's 15 MiB clone 5 ms, a format 1 ms; no fsync, the page
-cache takes it), under a tick. A file's time is the world's (game time, 50 ms a tick), never the host's,
+cache takes it), under a tick. **What writes much is an action** (the user's: no device's call waits): a
+file's `close` (its result in the handle's own `actions`, the handle gone once it's read) and `setMode` answer a
+number, and the host does the work as it's given, so its result is there at once, and a program never has to
+know that; mcos's `sys.close` waits for it (`hfs.lua`'s `flush`). What has its answer already (`read`, `stat`,
+`list`, `mkdir`...) gives it: a result would cost every read a second call. A file's time is the world's (game time, 50 ms a tick), never the host's,
 set as it changes and kept in the host file's own modification time (its one home); an image copied
 onto a disk gets the time it was copied. Paths never leave the disk's folder, and are UTF-8 (a name that isn't is refused), the host's files named in their text, so a world saved on one host works moved to any other (the user's, 2026-12-29). Symbolic links are
 CIFS's Minshall+French `XSym` files, never host links (one could point out of the save); the disk
@@ -803,6 +807,8 @@ computer supplies it, else from its battery, checked first, then paid in full be
 is free, a copy that fails part way stays paid. A robot's hand and a crafting card's moves cost nothing refused
 either (`BusPower.paid`). Disks go in and come out by hand, in its GUI; a switch is dead until the disks it needs are in. A
 clone takes the source's format, refused when it doesn't fit (a raw disk only onto a tier as big). Its
+actions are a device's as any (a number, a result in `actions`, done as they're given), but what's pressed in
+its GUI is said there alone: no program asked for it. Its
 recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting a disk alone does).
 
 ### mcos
@@ -884,7 +890,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   (`CREATE /dev/charger0`, udev's way), so a program waits for a device as for a file.
 - **Buffered devices** (the user's design, 2026-10-28; its spec, `.agents/BUFFERED.md`):
   a device that acts over time (`Buffered`: robotics, the crafting card, the field card, the
-  redstone card, the robotic piston; the sound and internet cards stay direct, streams with their
+  redstone card, the robotic piston; a disk and a Disk Station too, whose actions are done as they're given, so
+  they're never busy; the sound and internet cards stay direct, streams with their
   own flow control) runs one command at a time; a command while one runs is refused `busy`
   at the board (the manual's layer 1, which can't wait: a board call freezes the whole program) and by its
   ioctl (`EBUSY`; poll's `OUT` says when it can take one), and the `devices` library (`give`) and a line written

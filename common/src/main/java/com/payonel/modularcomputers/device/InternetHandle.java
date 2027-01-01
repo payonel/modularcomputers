@@ -116,20 +116,9 @@ public abstract class InternetHandle implements Handle {
 		return why != null ? DeviceQueues.failed(method(), why, call) : DeviceQueues.stoppedEnd(method(), call);
 	}
 
-	/** An end with its action's number after its event, and what else there is to say after its ok. */
-	private static Map<String, Object> ofAction(Map<String, Object> end, long action, Map<String, Object> who) {
-		Map<String, Object> said = new LinkedHashMap<>();
-		said.put("event", end.remove("event"));
-		said.put("action", action);
-		said.put("ok", end.remove("ok"));
-		said.putAll(who);
-		said.putAll(end);
-		return said;
-	}
-
 	/** Its entry in its card's log: how it went, with who. */
 	Map<String, Object> entry(Failure why, boolean stopped) {
-		return ofAction(start(why, stopped, measures()), action, who());
+		return DeviceQueues.ofAction(start(why, stopped, measures()), action, who());
 	}
 
 	/** Each tick of its card's: what its threads said goes into its queues. True once nothing more will come. */
@@ -171,7 +160,7 @@ public abstract class InternetHandle implements Handle {
 			return;
 		}
 		begun = true;
-		say(ofAction(start(why, stopped, done), action, Map.of()));
+		say(DeviceQueues.ofAction(start(why, stopped, done), action, Map.of()));
 	}
 
 	/** Puts what came where its program reads it, waiting for room for what doesn't fit: false once nobody will. */
@@ -187,7 +176,7 @@ public abstract class InternetHandle implements Handle {
 	/** Its close's result: done, or why what it had still to send didn't go, {@code progress} what did. */
 	void closed(Failure why, Map<String, Object> progress) {
 		begun(null, true, null); // (closed as it started)
-		say(ofAction(why == null ? DeviceQueues.done(CLOSE, null) : DeviceQueues.failed(CLOSE, why, DeviceQueues.call(List.of(), progress)),
+		say(DeviceQueues.ofAction(why == null ? DeviceQueues.done(CLOSE, null) : DeviceQueues.failed(CLOSE, why, DeviceQueues.call(List.of(), progress)),
 			closeAction, Map.of()));
 		over = true;
 	}

@@ -106,6 +106,22 @@ public class DiskStationGameTest {
 		helper.succeed();
 	}
 
+	/** How a program's action went waits for it through a save; what a player pressed is no program's news. */
+	@GameTest
+	public void itsResultsWaitingAreKeptThroughASave(GameTestHelper helper) {
+		DiskStationBlockEntity station = station(helper, true);
+		station.device().accepting(true); // (a running computer has it)
+		station.act("format");
+		helper.assertTrue(!Queued.waiting(station.device()), "a button's action says nothing to programs");
+		Object number = station.device().wipe(new com.payonel.modularcomputers.runtime.Arguments(List.of())).first();
+		DiskStationBlockEntity loaded = reloaded(helper, station);
+		Object result = Queued.next(loaded.device());
+		helper.assertTrue(result instanceof java.util.Map<?, ?> map && "wipe".equals(map.get("event")) && Boolean.TRUE.equals(map.get("ok")),
+			"its result still waits after a reload, got " + result + " for " + number);
+		loaded.setRemoved(); // (it was never in the world: let its disk go)
+		helper.succeed();
+	}
+
 	/** Its battery pays for what it did, never for what it refused. */
 	@GameTest
 	public void itsBatteryPaysOnlyForWhatsDone(GameTestHelper helper) {

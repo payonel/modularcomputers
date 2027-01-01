@@ -105,6 +105,8 @@ class DeviceInterruptsTest {
 		}),
 		Map.entry(com.payonel.modularcomputers.device.RoboticsDevice.class, device -> ((com.payonel.modularcomputers.device.RoboticsDevice) device).frozen("a field")),
 		Map.entry(com.payonel.modularcomputers.device.ChargingPad.class, device -> ((com.payonel.modularcomputers.device.ChargingPad) device).docked("a robot")),
+		Map.entry(com.payonel.modularcomputers.device.DiskStation.class, device -> ((com.payonel.modularcomputers.device.DiskStation) device)
+			.format(new com.payonel.modularcomputers.runtime.Arguments(List.of()))),
 		Map.entry(Disk.class, device -> ((Disk) device).mkdir(new com.payonel.modularcomputers.runtime.Arguments(List.of("/made")))));
 
 	private static final String BY_ID = "by its id";
@@ -129,6 +131,14 @@ class DeviceInterruptsTest {
 			public int buffer() { return 0; }
 			public int capacity() { return 0; }
 		}))); // (a block's: cabled, in a test at a slot)
+		devices.add(Map.entry(Motherboard.exp(0), () -> {
+			Disk target = new Disk(DiskTier.TIER_1, folder());
+			return new com.payonel.modularcomputers.device.DiskStation(new com.payonel.modularcomputers.device.DiskStation.Bay() {
+				public Disk disk(String which) { return which.equals(com.payonel.modularcomputers.device.DiskStation.TARGET) ? target : null; }
+				public boolean pay(int cost) { return true; }
+				public List<Path> copyImage(String image, Path folder, boolean replace) { return List.of(); }
+			});
+		}));
 		return devices;
 	}
 

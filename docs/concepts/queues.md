@@ -25,7 +25,7 @@ own walk.
 
 | Queue | Lossless | Holds | Found on |
 |---|---|---|---|
-| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/); an [internet card](/devices/internet-card/)'s requests and connections (`request`, `connect`, `close`) |
+| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/), [disks](/devices/disk/) (`setMode`) and their open files (`close`), [Disk Station](/devices/disk-station/); an [internet card](/devices/internet-card/)'s requests and connections (`request`, `connect`, `close`) |
 | `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) and an internet [connection](/devices/internet-card/#a-connection) (how full its buffer is: only the last event is kept); the bus |
 | `data` | no | the bytes typed at a [terminal](/devices/terminal/) | terminals, `"console"` |
 | `data` | yes | the frames that came | network cards |
