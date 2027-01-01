@@ -27,7 +27,7 @@ failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
 
 ## mcos
 
-- **An ioctl never waits** (the user's, 2026-12-31): it's the board's call. A command its device can't take
+- **By ioctl**, a command its device can't take
   yet (busy, held, its results' queue full) is `nil, why, "EBUSY", failure`, `sync` answers `true` or
   `false`, and `read` is `nil` with nothing there. `sys.poll`'s `OUT` is true once the device can take a
   command (idle, and so is the one it was refused for).

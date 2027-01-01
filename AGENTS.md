@@ -834,10 +834,10 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   line a face (`north 7 7`), a line written (`set north 7`) takes effect at once (a sysfs
   attribute's write); a
   device without one (the EEPROM) takes everything written at close, all or nothing.
-- **The board and the ioctls never wait; the wrappers do** (the user's, 2026-12-31): an ioctl behaves as the
-  board's call (nothing to read, nil; a command its device can't take yet, `EBUSY`; `sync`, true or false),
-  and poll is its wait. `sys`'s own calls, `io`, `http` and `devices` wait, for convenience, and who wants not
-  to goes to the ioctl: no non-blocking flag. The manual's examples use the wrappers.
+- **The board never waits; waiting is mcos's, and a file's setting** (the user's, 2027-01-01): only drivers
+  touch the board; bytes go through `sys.read` and `sys.write`, a device's commands through `sys.ioctl`; each
+  waits by default, as on Linux, and never on a file set `O_NONBLOCK`. Libraries (`io`, `http`, `devices`) are
+  convenience over those. What the code has yet to do of it is in `.agents/ISSUES.md`.
 - **Every device has a `/dev` file, and it's the device's API** (the user's call: no kernel device
   library): `/dev` is flat, `console`, `tty`, `null`, `zero` and a node for each
   device by the kernel's name, and its ioctls are the device's methods by name
@@ -1002,7 +1002,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   `sys` stays the kernel's calls): a device opened as a table of its methods (ioctls; `tostring` a
   method's doc, as OpenComputers' proxies), the bus listed, `devices.wait` for one to come,
   `devices.event` for its next item within a time (the poll and the read), `devices.sync` until nothing's
-  pending. Its calls wait, as the ioctls don't. The manual teaches the three layers
+  pending. Its calls wait. The manual teaches the three layers
   side by side (the board, `sys`, `devices`: concepts/device-layers, tutorials/device-layers).
 - **Threads are the kernel's tasks** (user design, 2026-10-25; Linux's, not OpenOS's): a process is
   one or more, each its own coroutine and syscall under way (one blocked leaves the others running),

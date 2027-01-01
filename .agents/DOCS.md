@@ -82,8 +82,8 @@ order: 10                   # place within the section (lower first)
   published there, for download). Show a whole program, not a fragment: the manual teaches that a
   program blocks (a read, `sys.sleep`, `sys.poll`) and never yields.
 - **An example uses the calls that wait** (the user's, 2026-12-31): the `devices` library, `http`, `io` and
-  `sys`, and stays simple. An ioctl never waits, and neither does the board: the pages about them
-  (`mcos/dev`, `mcos/sys-api`, `concepts/queues`, `concepts/device-layers`) say so and show the loop to
+  `sys`, and stays simple. The board never waits, and the pages about it and about calls that don't wait
+  (`mcos/dev`, `mcos/sys-api`, `concepts/queues`, `concepts/device-layers`) show the loop to
   write round `sys.poll` or `board.waitForInterrupt`. Only an example about lower-level programming
   (`layers-sys`, `layers-board`, `os-*`) has such a loop.
 - Every example in `docs/examples/` is run by a test, and `DocsLuaTest` compiles every `lua` block

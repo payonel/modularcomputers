@@ -221,8 +221,7 @@ local next = sys.ioctl(fd, "read")                -- the next item of any queue,
 sys.ioctl(fd, "listen", "events")                 -- only events
 ```
 
-- **`read([queue[, n]])` never waits** (the user's, 2026-12-31: an ioctl is as the board's call): `nil` when
-  there's nothing yet. A byte queue must be named and takes a size.
+- **`read([queue[, n]])`** gives the next item: `nil` when there's nothing yet. A byte queue must be named and takes a size.
 - **`listen([queue, ...])`** says which queues the file has pipes for (evdev's `EVIOCSMASK`); every
   one by default. _(mine)_ With no names, every one again; what a dropped queue's pipe held goes.
 - A program that gives actions on a file it could read, and never reads their results, ends up
