@@ -17,10 +17,12 @@ local sys = require("sys")
 ## Conventions
 
 - **Errors are Lua's convention**, as `io.open`'s are: a call that fails returns `nil`, a message (what
-  `strerror` would say) and the errno's name, as `ENOENT`.
+  `strerror` would say) and the errno, which is a **string**, its Linux name (`"ENOENT"`), never a number.
+  A device file's ioctls have [a table of theirs](/mcos/dev/#an-ioctls-errnos).
   ```lua
   local fd, why, errno = sys.open("/nope")
   -- nil   No such file or directory   ENOENT
+  if errno == "ENOENT" then print("it isn't there") end
   ```
 - **A call may wait.** A read with nothing typed, a write to a full pipe, `accept` with no connection,
   `waitpid` for a child that is still running: the process is blocked until the call can finish, and

@@ -26,10 +26,9 @@ method's arguments, in any open mode, as a Linux device's ioctls are its driver'
 the method's (`true` for a method that answers nothing); a method's failure is `nil`, its why (a
 word: `busy`, `fault`, `denied`...), its errno, and then the failure itself, a table of its
 why and its fields (`{why = "fault", condition = "missing", part = "legs", message = "legs required"}`: each why always
-has the same fields; a `message` is for a person to read, never to parse). The errno is `EIO` when the
-device itself is at fault (its why is `fault`: a part missing, an I/O error), `ENODEV` when it's gone,
-`EBUSY` when it can't take the action yet (below), and `EINVAL` for any other refusal, as Linux's are. A
-line written to the file fails with the same ones, but waits rather than fail with `EBUSY`.
+has the same fields; a `message` is for a person to read, never to parse). The errno says which
+[kind of failure](#an-ioctls-errnos) it is. A line written to the file fails with the same ones, but waits
+rather than fail with `EBUSY`.
 
 ```lua
 local sys = require("sys")
@@ -37,6 +36,40 @@ local card = assert(sys.open("/dev/network0"))
 sys.ioctl(card, "setStrength", 16)       -- a WLAN card's range
 print(sys.ioctl(card, "getStrength"))
 sys.close(card)
+```
+
+### An ioctl's errnos
+
+An errno is a **string**, its Linux name, never a number: compare it with `errno == "EBUSY"`. The board has
+none: there, a refused call answers `false` and the failure's table, whose `why` is the word to compare.
+
+| errno | When | At the board: `false, failure` |
+|---|---|---|
+| `"EBUSY"` | the device can't take the action yet: another runs, a field holds its robot, or its results are unread. `sys.poll`'s `OUT` says when it can | `why` is `"busy"` or `"held"`, with the `id` and `queue` to wait for; or `"limit"`, its `of` `"actions"`: read a result |
+| `"EIO"` | the device itself is at fault: a part missing, an I/O error; or its queue has nothing more to give, and says why | `why` is `"fault"`; a queue's read, its own why |
+| `"ENODEV"` | the device is gone | `why` is `"not_found"`, its `kind` `"device"` |
+| `"EINVAL"` | any other refusal: a bad argument, no such method or queue, something not allowed | `why` is any other: `"bad_argument"`, `"denied"`, `"not_found"`... |
+| `"EPERM"` | `setLabel` on a device with nothing to keep a label on | `why` is `"denied"`, its `reason` `"not_labelable"` |
+| `"EBADF"` | the descriptor isn't open; or `read` or `listen` on a file open only to write | none: descriptors are mcos's |
+| `"EMFILE"` | the answer is a handle, and the program has as many files open as it may | none |
+| `"ENOTTY"` | the file takes no ioctls, or the ioctl's name isn't a string | none |
+
+The same refusal, in mcos and at the board:
+
+<!-- lua-fragment -->
+```lua
+local number, why, errno, failure = sys.ioctl(fd, "walk", 3)
+if errno == "EBUSY" then
+  print(failure.why, failure.id, failure.queue)  -- busy   id:5f0c...   actions
+end
+```
+
+<!-- lua-fragment -->
+```lua
+local ok, answer = board.invoke(robot, "walk", 3)
+if not ok and answer.why == "busy" then
+  print(answer.why, answer.id, answer.queue)     -- busy   id:5f0c...   actions
+end
 ```
 
 Two ioctls are the kernel's own, on the file of every device with [queues](/concepts/queues/):
