@@ -25,6 +25,13 @@ None known.
 - **Internet sockets that listen, and datagrams** (the user's: add `bind` and `listen`, a setting, off by
   default). Open: which ports, who may connect, TLS, what a listening socket costs; `shutdown` with them;
   UDP's shape on the card, its setting and its limits.
+- **mcos's sockets and ioctls, reviewed against Linux's** (the user's, 2027-01-01: sockets work as Linux's
+  sockets, ioctls as Linux's ioctls). A socket has no read, write or accept that doesn't wait: Linux's are
+  `O_NONBLOCK` and `MSG_DONTWAIT`, failing with `EAGAIN` (`EWOULDBLOCK`, the same number). Polling for 0
+  seconds stands in for a read's, not for a write's: `OUT` says there's some room, and `sys.write` waits till
+  all of it is taken. A device file's `read` and `listen` ioctls are mcos's own: on Linux its items are
+  `read(2)`'s, with `O_NONBLOCK`. The manual's `sys.poll` doesn't say that `IN` is always true of a file with a
+  state to read, so that `IN` with `PRI` there never waits.
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
