@@ -18,7 +18,7 @@ goes into its storage.
 | Where | Any expansion slot of a computer or a [Bot Golem](/hardware/bot-golem/) |
 | `/dev` | `crafting0` (`crafting1` the next) |
 | Slots | 1 to 9 its grid (rows left to right, top to bottom), 10 to 25 its storage |
-| Power | Each craft, and each move, costs power (a server setting: see [Settings](/settings/#power-cost)) |
+| Power | Each craft, and each move, costs power, one refused nothing (a server setting: see [Settings](/settings/#power-cost)) |
 | Recipe | Crafting table, chip, chest over three copper nuggets over three gold nuggets |
 
 </div>

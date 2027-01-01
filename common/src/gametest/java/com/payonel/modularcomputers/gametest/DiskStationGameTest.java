@@ -106,6 +106,21 @@ public class DiskStationGameTest {
 		helper.succeed();
 	}
 
+	/** Its battery pays for what it did, never for what it refused. */
+	@GameTest
+	public void itsBatteryPaysOnlyForWhatsDone(GameTestHelper helper) {
+		DiskStationBlockEntity station = station(helper, true);
+		ItemStack battery = station.cards().getItem(DiskStationBlockEntity.BATTERY);
+		int full = com.payonel.modularcomputers.item.BatteryItem.charge(battery).units();
+		station.act("wipe");
+		int after = com.payonel.modularcomputers.item.BatteryItem.charge(battery).units();
+		helper.assertTrue(after < full, "a wipe paid for: " + after + " of " + full);
+		station.act("update"); // (a raw disk has no files to update)
+		station.act("clone"); // (no source)
+		helper.assertValueEqual(com.payonel.modularcomputers.item.BatteryItem.charge(battery).units(), after, "what it refused, free");
+		helper.succeed();
+	}
+
 	@GameTest
 	public void withoutPowerItDoesNothing(GameTestHelper helper) {
 		DiskStationBlockEntity station = station(helper, false);

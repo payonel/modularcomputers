@@ -90,7 +90,7 @@ each: a format or a clone is an event of the [disk](/devices/disk/#with-evtest).
 Every action fails with a fault, `condition = "missing"`, when it can't be done: `part = "destination"`
 (`message = "storage disk target required"`) when the target slot is empty, and `part = "power"` when
 neither the bus nor the battery can pay for it. A line written that isn't an action fails the write
-with `EINVAL`.
+with `EINVAL`. An action is paid for once it's done: one refused, or one that fails part way, costs nothing.
 
 ### format() → nothing
 
@@ -107,8 +107,7 @@ Fails with a fault, `condition = "missing"`, `part = "source"` (`message = "sour
 when the source slot is empty, and with
 `{why = "limit", of = "disk", max = the target's capacity}` when what is on
 the source is larger than the target: an hfs source's used bytes, or a raw source's whole capacity
-(a raw source needs a target as big). The target is unchanged when it is refused, though the
-action's power is spent.
+(a raw source needs a target as big). The target is unchanged when it is refused.
 
 ### install() → nothing
 

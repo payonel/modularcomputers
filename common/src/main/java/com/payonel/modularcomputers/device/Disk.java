@@ -630,11 +630,23 @@ public final class Disk implements Device {
 		});
 	}
 
-	private void formatted(String mode) {
+	/** Whether a {@link #format} would be taken: ok, or why not, nothing changed. */
+	public Result canFormat() {
+		return run(() -> {
+			formattable();
+			return Result.ok();
+		});
+	}
+
+	private void formattable() {
 		if (storage == null) {
 			throw noStorage();
 		}
 		writable();
+	}
+
+	private void formatted(String mode) {
+		formattable();
 		powerOff();
 		try {
 			wipe(storage);
@@ -658,14 +670,46 @@ public final class Disk implements Device {
 	 */
 	public Result copyIn(java.util.function.Function<Path, List<Path>> copier) {
 		return run(() -> {
-			Path folder = root();
-			writable();
+			Path folder = writableRoot();
 			for (Path written : copier.apply(folder)) {
 				report(Files.isDirectory(written) ? "create" : "modify", named(written));
 			}
 			used = -1;
 			return Result.ok();
 		});
+	}
+
+	/** Whether a {@link #copyIn} would be taken: ok, or why not (a raw disk has no files), nothing changed. */
+	public Result canCopyIn() {
+		return run(() -> {
+			writableRoot();
+			return Result.ok();
+		});
+	}
+
+	private Path writableRoot() {
+		Path folder = root();
+		writable();
+		return folder;
+	}
+
+	/** Whether a {@link #cloneFrom} {@code source} would be taken: ok, or why not (it doesn't fit), nothing changed. */
+	public Result canCloneFrom(Disk source) {
+		return run(() -> {
+			cloneable(source);
+			return Result.ok();
+		});
+	}
+
+	private void cloneable(Disk source) {
+		if (storage == null || source.storage == null) {
+			throw noStorage();
+		}
+		writable();
+		long needed = source.mode().equals(RAW) ? source.tier.bytes() : source.used();
+		if (needed > tier.bytes()) {
+			throw new Refused(com.payonel.modularcomputers.runtime.Failure.limit("disk", tier.bytes())); // (it needs more than its tier holds)
+		}
 	}
 
 	/**
@@ -675,15 +719,8 @@ public final class Disk implements Device {
 	 */
 	public Result cloneFrom(Disk source) {
 		return run(() -> {
-			if (storage == null || source.storage == null) {
-				throw noStorage();
-			}
-			writable();
+			cloneable(source);
 			String mode = source.mode();
-			long needed = mode.equals(RAW) ? source.tier.bytes() : source.used();
-			if (needed > tier.bytes()) {
-				throw new Refused(com.payonel.modularcomputers.runtime.Failure.limit("disk", tier.bytes())); // (it needs more than its tier holds)
-			}
 			formatted(mode);
 			try {
 				if (mode.equals(RAW)) {

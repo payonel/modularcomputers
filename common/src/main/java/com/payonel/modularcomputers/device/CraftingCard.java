@@ -326,8 +326,7 @@ public final class CraftingCard extends Card implements Buffered {
 		if (no != null) {
 			return no;
 		}
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
-		return bench.move(slot(args, 0), slot(args, 1), args.count() > 2 ? count(args, 2) : Integer.MAX_VALUE);
+		return power.paid(bench.move(slot(args, 0), slot(args, 1), args.count() > 2 ? count(args, 2) : Integer.MAX_VALUE), com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	@Method(doc = "equip(slot): swaps one of its slots with what the robot holds")
@@ -336,8 +335,7 @@ public final class CraftingCard extends Card implements Buffered {
 		if (no != null) {
 			return no;
 		}
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
-		return bench.equip(slot(args, 0));
+		return power.paid(bench.equip(slot(args, 0)), com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	@Method(doc = "pickup(): picks up the items lying round the robot (within a block and a half) into its storage: how many")
@@ -346,8 +344,7 @@ public final class CraftingCard extends Card implements Buffered {
 		if (no != null) {
 			return no;
 		}
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
-		return bench.pickup();
+		return power.paid(bench.pickup(), com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	/** Where a drop goes when no face is given: below the robot (the user's: as a hopper under it catches). */
@@ -363,8 +360,7 @@ public final class CraftingCard extends Card implements Buffered {
 		}
 		int at = faceGiven(args) ? 1 : 0;
 		String face = at == 1 ? face(args, 0) : DROP_FACE;
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
-		return bench.drop(face, given(args, at) ? slot(args, at) : 0, given(args, at + 1) ? count(args, at + 1) : Integer.MAX_VALUE);
+		return power.paid(bench.drop(face, given(args, at) ? slot(args, at) : 0, given(args, at + 1) ? count(args, at + 1) : Integer.MAX_VALUE), com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	@Method(doc = "store([face][, from[, count[, to]]]): puts items into the container at a face of the robot (in front when none is given): from one of its slots (all, or count), or with none, everything in its storage (not its grid); into the container's slot to, or where they fit: true, 0 when none of it is left; false and how many are, when there's no room; or false and why ({why = \"not_found\", kind = \"container\", value = the face}, or kind = \"slot\", value = to)")
@@ -375,9 +371,8 @@ public final class CraftingCard extends Card implements Buffered {
 		}
 		int at = faceGiven(args) ? 1 : 0;
 		String face = at == 1 ? face(args, 0) : CONTAINER_FACE;
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
-		return bench.store(face, given(args, at) ? slot(args, at) : 0, given(args, at + 1) ? count(args, at + 1) : Integer.MAX_VALUE,
-			given(args, at + 2) ? count(args, at + 2) : 0);
+		return power.paid(bench.store(face, given(args, at) ? slot(args, at) : 0, given(args, at + 1) ? count(args, at + 1) : Integer.MAX_VALUE,
+			given(args, at + 2) ? count(args, at + 2) : 0), com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	@Method(doc = "take([face][, from[, count[, to]]]): takes items from the container at a face of the robot (in front when none is given): from its slot from, or the first it can; all, or count; into its own slot to (its grid's too), or where they fit in its storage: how many came; or false and why ({why = \"not_found\", kind = \"container\", value = the face}, or kind = \"slot\", value = from)")
@@ -388,9 +383,8 @@ public final class CraftingCard extends Card implements Buffered {
 		}
 		int at = faceGiven(args) ? 1 : 0;
 		String face = at == 1 ? face(args, 0) : CONTAINER_FACE;
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
-		return bench.take(face, given(args, at) ? count(args, at) : 0, given(args, at + 1) ? count(args, at + 1) : Integer.MAX_VALUE,
-			given(args, at + 2) ? slot(args, at + 2) : 0);
+		return power.paid(bench.take(face, given(args, at) ? count(args, at) : 0, given(args, at + 1) ? count(args, at + 1) : Integer.MAX_VALUE,
+			given(args, at + 2) ? slot(args, at + 2) : 0), com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	/** Whether its first argument is a face (a name: slots and counts are numbers). */

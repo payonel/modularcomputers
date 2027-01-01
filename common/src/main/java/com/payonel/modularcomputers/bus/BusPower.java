@@ -1,5 +1,6 @@
 package com.payonel.modularcomputers.bus;
 
+import com.payonel.modularcomputers.runtime.Result;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Set;
@@ -74,6 +75,17 @@ public final class BusPower {
 		if (powered()) {
 			owed += cost;
 		}
+	}
+
+	/**
+	 * Work a call did, charged once it's done: a call refused or failed costs nothing (the user's), so
+	 * {@code done} is the work's own answer, never charged for before it. Answers it.
+	 */
+	public Result paid(Result done, int cost) {
+		if (!done.failed()) {
+			charge(cost);
+		}
+		return done;
 	}
 
 	/** Settles up to game time {@code now}: the units it owes, which the caller pays. */

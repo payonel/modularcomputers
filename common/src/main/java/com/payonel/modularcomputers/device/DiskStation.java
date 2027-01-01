@@ -35,8 +35,11 @@ public final class DiskStation implements Device {
 		/** The disk in a slot ({@link #TARGET}, {@link #SOURCE}), or null. */
 		Disk disk(String which);
 
-		/** Pays for an action: the bus's power when it has some, else its battery's; false: neither has enough. */
-		boolean pay(int cost);
+		/** Whether it can pay for an action: the bus has power, or its battery enough. */
+		boolean affords(int cost);
+
+		/** Pays for an action it {@link #affords}, done: the bus's power when it has some, else its battery's. */
+		void pay(int cost);
 
 		/** Copies an image's files into a disk's folder (over what's there, when {@code replace}): what it wrote. */
 		List<Path> copyImage(String image, Path folder, boolean replace);
@@ -63,26 +66,38 @@ public final class DiskStation implements Device {
 		return new Arguments(List.of());
 	}
 
-	/** Runs an action on the target disk, paid for. */
-	private Result onTarget(java.util.function.Function<Disk, Result> action) {
+	/**
+	 * Runs an action on the target disk: refused if {@code check} says it can't be done, or there's no power for
+	 * it, and paid for once it's done, so one refused, or failed part way, costs nothing (the user's).
+	 */
+	private Result onTarget(java.util.function.Function<Disk, Result> check, java.util.function.Function<Disk, Result> action) {
 		Disk target = bay.disk(TARGET);
 		if (target == null) {
 			return Buffered.missing(MISSING_DESTINATION);
 		}
-		if (!bay.pay(com.payonel.modularcomputers.config.ModConfig.costs().diskStationAction())) {
+		Result can = check.apply(target);
+		if (can.failed()) {
+			return can;
+		}
+		int cost = com.payonel.modularcomputers.config.ModConfig.costs().diskStationAction();
+		if (!bay.affords(cost)) {
 			return Buffered.missing(Buffered.MISSING_POWER);
 		}
-		return action.apply(target);
+		Result done = action.apply(target);
+		if (!done.failed()) {
+			bay.pay(cost);
+		}
+		return done;
 	}
 
 	@Method(doc = "format(): a standard filesystem on its disk (hfs), empty: everything on it is gone")
 	public Result format(Arguments args) {
-		return onTarget(disk -> disk.format(Disk.HFS));
+		return onTarget(Disk::canFormat, disk -> disk.format(Disk.HFS));
 	}
 
 	@Method(doc = "wipe(): its disk without a filesystem (raw, read and written by offset): everything on it is gone")
 	public Result wipe(Arguments args) {
-		return onTarget(disk -> disk.format(Disk.RAW));
+		return onTarget(Disk::canFormat, disk -> disk.format(Disk.RAW));
 	}
 
 	@Method(doc = "clone(): its disk becomes a copy of the source disk (its mode and contents); refused when they don't fit")
@@ -91,12 +106,12 @@ public final class DiskStation implements Device {
 		if (source == null) {
 			return Buffered.missing(MISSING_SOURCE);
 		}
-		return onTarget(disk -> disk.cloneFrom(source));
+		return onTarget(disk -> disk.canCloneFrom(source), disk -> disk.cloneFrom(source));
 	}
 
 	@Method(doc = "install(): its disk formatted, then mcos copied onto it (the mod's latest)")
 	public Result install(Arguments args) {
-		return onTarget(disk -> {
+		return onTarget(Disk::canFormat, disk -> {
 			Result formatted = disk.format(Disk.HFS);
 			return formatted.failed() ? formatted : disk.copyIn(folder -> bay.copyImage(IMAGE, folder, false));
 		});
@@ -104,7 +119,7 @@ public final class DiskStation implements Device {
 
 	@Method(doc = "update(): mcos's files on its disk written over with the mod's latest (/etc too); everything else left")
 	public Result update(Arguments args) {
-		return onTarget(disk -> disk.copyIn(folder -> bay.copyImage(IMAGE, folder, true)));
+		return onTarget(Disk::canCopyIn, disk -> disk.copyIn(folder -> bay.copyImage(IMAGE, folder, true)));
 	}
 
 	@Method(doc = "get(): {target = disk, source = disk} (a disk: {tier, mode, used, capacity, label: \"\" for none}, or nothing for an empty slot)")

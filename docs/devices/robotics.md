@@ -25,7 +25,7 @@ its [position](#where-it-is-its-position).
 | Type | `robotics` |
 | Where | Soldered onto a bot golem's last expansion lane (`exp:3`) |
 | `/dev` | `robotics0` |
-| Power | Each block walked, each turn, and each action with its hand costs power (a server setting: see [Settings](/settings/#power-cost)) |
+| Power | Each block walked, each turn, and each action with its hand costs power, one refused nothing (a server setting: see [Settings](/settings/#power-cost)) |
 
 </div>
 

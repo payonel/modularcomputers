@@ -1010,8 +1010,12 @@ class McosTest extends McosHarness {
 			}
 
 			@Override
-			public boolean pay(int cost) {
+			public boolean affords(int cost) {
 				return true;
+			}
+
+			@Override
+			public void pay(int cost) {
 			}
 
 			@Override

@@ -21,6 +21,10 @@ class DiskStationTest {
 	private final class Bay implements DiskStation.Bay {
 		final Map<String, Disk> disks = new HashMap<>();
 		boolean powered = true;
+		/** What it's paid. */
+		int paid;
+		/** Its image's copy fails part way, as a host's disk can. */
+		boolean copyFails;
 
 		@Override
 		public Disk disk(String which) {
@@ -28,8 +32,13 @@ class DiskStationTest {
 		}
 
 		@Override
-		public boolean pay(int cost) {
+		public boolean affords(int cost) {
 			return powered;
+		}
+
+		@Override
+		public void pay(int cost) {
+			paid += cost;
 		}
 
 		@Override
@@ -40,6 +49,9 @@ class DiskStationTest {
 					throw new IllegalStateException("there already");
 				}
 				Files.writeString(file, image + (replace ? " updated" : ""));
+				if (copyFails) {
+					throw new java.io.IOException("no space left on the host");
+				}
 				return List.of(file);
 			} catch (java.io.IOException e) {
 				throw new java.io.UncheckedIOException(e);
@@ -89,6 +101,36 @@ class DiskStationTest {
 		assertThat(unpowered.failure().table()).isEqualTo(java.util.Map.of("why", "fault", "condition", "missing", "part", "power", "message", "power required"));
 		assertThat(world.resolve("p/home")).as("nothing done").exists();
 		disk.retire();
+	}
+
+	/** An action's paid for once it's done: one refused, or failed part way, costs nothing (the user's), and says why before power. */
+	@Test
+	void onlyAnActionDoneIsPaidFor() {
+		int cost = com.payonel.modularcomputers.config.ModConfig.costs().diskStationAction();
+		assertThat(cost).isPositive();
+		Disk target = disk("small");
+		Disk source = new Disk(DiskTier.TIER_3, world.resolve("big"));
+		source.format(Disk.RAW); // (a raw disk's clone needs a target as big)
+		bay.disks.put(DiskStation.TARGET, target);
+		bay.disks.put(DiskStation.SOURCE, source);
+		assertThat(station.clone(args()).failure().table()).isEqualTo(Map.of("why", "limit", "of", "disk", "max", (long) DiskTier.TIER_1.bytes()));
+		bay.powered = false;
+		assertThat(station.clone(args()).error()).as("what can't be done says so, power or none").isEqualTo("limit");
+		bay.powered = true;
+		target.readOnly(true);
+		assertThat(station.format(args()).error()).isEqualTo("denied");
+		target.readOnly(false);
+		bay.copyFails = true;
+		assertThat(station.update(args()).error()).as("failed part way").isEqualTo("fault");
+		assertThat(station.install(args()).error()).isEqualTo("fault");
+		bay.copyFails = false;
+		assertThat(bay.paid).as("none of them paid for").isZero();
+		assertThat(station.wipe(args()).failed()).isFalse();
+		assertThat(bay.paid).as("done, paid once").isEqualTo(cost);
+		assertThat(station.update(args()).error()).as("a raw disk has no files").isEqualTo("denied");
+		assertThat(bay.paid).isEqualTo(cost);
+		target.retire();
+		source.retire();
 	}
 
 	@Test

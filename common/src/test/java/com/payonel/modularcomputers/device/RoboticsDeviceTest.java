@@ -228,6 +228,39 @@ class RoboticsDeviceTest {
 		assertThat(device.power().collect(0)).isEqualTo(250L); // (by the distance, a part of a block too: a running CPU's tick a block, by default)
 	}
 
+	/** Its hand's work is paid for once it's done: refused (no container there), it costs nothing (the user's). */
+	@Test
+	void whatItsHandIsRefusedCostsNothing() {
+		boolean[] chest = new boolean[1];
+		device.moveWith(new Drifting() {
+			@Override
+			public Result use(String face) {
+				return chest[0] ? Result.ok("used") : Buffered.missing("body");
+			}
+
+			@Override
+			public Result store(String face, int count, int to) {
+				return chest[0] ? Result.ok(false, 3) : Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("container", face));
+			}
+
+			@Override
+			public Result take(String face, int slot, int count) {
+				return chest[0] ? Result.ok(0) : Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("container", face));
+			}
+		});
+		device.power().supply(this);
+		device.power().collect(0);
+		device.use(args("front"));
+		device.store(args());
+		device.take(args());
+		assertThat(device.power().collect(0)).isZero();
+		chest[0] = true;
+		device.use(args("front"));
+		device.store(args()); // (a full chest: an answer, not a refusal)
+		device.take(args());
+		assertThat(device.power().collect(0)).isEqualTo(3L * com.payonel.modularcomputers.config.ModConfig.costs().hand());
+	}
+
 	/** A body that can drift, be off its spot, fall, and says what it was asked to plan. */
 	private static class Drifting implements RoboticsDevice.Body {
 		final List<String> asked = new ArrayList<>();

@@ -76,8 +76,13 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 		}
 
 		@Override
-		public boolean pay(int cost) {
-			return DiskStationBlockEntity.this.pay(cost);
+		public boolean affords(int cost) {
+			return DiskStationBlockEntity.this.affords(cost);
+		}
+
+		@Override
+		public void pay(int cost) {
+			DiskStationBlockEntity.this.pay(cost);
 		}
 
 		@Override
@@ -227,24 +232,28 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 		}
 	}
 
-	/** Pays for an action: the bus's power while a running computer supplies it, else its battery's. */
-	private boolean pay(int cost) {
+	/** Whether an action can be paid for: a running computer supplies it, or its battery holds enough. */
+	private boolean affords(int cost) {
 		if (device.power().powered()) {
-			device.power().charge(cost);
 			return true;
 		}
 		ItemStack stack = cards().getItem(BATTERY);
-		if (!(stack.getItem() instanceof BatteryItem battery) || level == null) {
-			return false;
+		return stack.getItem() instanceof BatteryItem battery && level != null
+			&& (battery.tier().infinite() || BatteryItem.charge(stack).rest(battery.tier(), level.getGameTime()).units() >= cost);
+	}
+
+	/** Pays for an action it affords: the bus's power while a running computer supplies it, else its battery's. */
+	private void pay(int cost) {
+		if (device.power().powered()) {
+			device.power().charge(cost);
+			return;
 		}
-		long now = level.getGameTime();
-		var charge = BatteryItem.charge(stack).rest(battery.tier(), now);
-		if (!battery.tier().infinite() && charge.units() < cost) {
-			return false;
+		ItemStack stack = cards().getItem(BATTERY);
+		if (stack.getItem() instanceof BatteryItem battery && level != null) {
+			long now = level.getGameTime();
+			stack.set(ModComponents.CHARGE, BatteryItem.charge(stack).rest(battery.tier(), now).run(battery.tier(), cost, now));
+			setChanged();
 		}
-		stack.set(ModComponents.CHARGE, charge.run(battery.tier(), cost, now));
-		setChanged();
-		return true;
 	}
 
 	private int batteryPercent() {

@@ -676,9 +676,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	@Method(doc = "use(face): uses what it holds on the space at a face, as a player's right click: places a block, opens a door, presses a button, uses a tool or a bucket; what it did (\"placed\", \"used\", \"nothing\": the game did nothing with it), or false and why")
 	public Result use(Arguments args) {
 		String face = face(args, 0);
-		Result result = body.use(face);
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().hand());
-		return result;
+		return power.paid(body.use(face), com.payonel.modularcomputers.config.ModConfig.costs().hand());
 	}
 
 	@Method(doc = "swing(face): swings what it holds at a face, as a player's left click: an action, its number at once, every swing ending in its result (swing, ok and result {kind, name, id, kept, dropped}: what it met, a scan's thing, and how many of what it broke dropped it caught, its storage first, else its off hand, and how many stayed in the world): a creature there is hit, as hard as a player's swing (full strength once the weapon has recovered), its end at once; air (or a fluid) there, nothing to hit, its end at once; else the block there breaks, as a player breaks it (its tool matters: a pickaxe for stone, an axe for wood), a break of the place as a player's is (another block pushed in, it goes on into it; another item in its hand, it starts again; held in a field, it pauses), its end once it's broken; or not and why: lost, air there now, or unbreakable, the game won't let it be broken (bedrock, a protected place), each with its name, id \"\" and where it is, and its call; or false and why")
@@ -721,8 +719,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		String face = at == 1 ? face(args, 0) : CONTAINER_FACE;
 		int count = args.count() > at && args.get(at) != null ? count(args, at) : Integer.MAX_VALUE;
 		int to = args.count() > at + 1 && args.get(at + 1) != null ? count(args, at + 1) : 0;
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().hand());
-		return body.store(face, count, to);
+		return power.paid(body.store(face, count, to), com.payonel.modularcomputers.config.ModConfig.costs().hand());
 	}
 
 	@Method(doc = "take([face][, slot[, count]]): takes items from the container at a face (in front when none is given) into its hand (from a slot, or the first it can; all it can hold, or count): how many came (0: none it could), or false and why")
@@ -731,8 +728,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		String face = at == 1 ? face(args, 0) : CONTAINER_FACE;
 		int slot = args.count() > at && args.get(at) != null ? count(args, at) : 0;
 		int count = args.count() > at + 1 && args.get(at + 1) != null ? count(args, at + 1) : Integer.MAX_VALUE;
-		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().hand());
-		return body.take(face, slot, count);
+		return power.paid(body.take(face, slot, count), com.payonel.modularcomputers.config.ModConfig.costs().hand());
 	}
 
 	/** The face named by argument {@code n}: one of {@link #FACES}. */

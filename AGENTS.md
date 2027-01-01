@@ -766,7 +766,8 @@ disks, and the station itself, are on the bus of the computers wired to it. Ever
 a line written to its `/dev` file and a GUI switch alike: format (hfs), wipe (raw), clone, install
 mcos (formatted, then the mod's latest), update mcos (the mod's files written over, `/etc` too: an
 update is how a player fixes an install). An action is paid from the bus's power while a running
-computer supplies it, else from its battery. Disks go in and come out by hand, in its GUI; a switch is dead until the disks it needs are in. A
+computer supplies it, else from its battery, once it's done: one refused, or failed part way, costs nothing (the user's, 2026-12-31; a
+robot's hand and a crafting card's moves alike: `BusPower.paid`). Disks go in and come out by hand, in its GUI; a switch is dead until the disks it needs are in. A
 clone takes the source's format, refused when it doesn't fit (a raw disk only onto a tier as big). Its
 recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting a disk alone does).
 

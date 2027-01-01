@@ -16,6 +16,8 @@ class CraftingCardTest {
 	private Result crafts = Result.ok(Map.of("name", "minecraft:stick", "count", 4L));
 	/** The robot that works it (none: a bench with robotics but no robot's moves to wait for). */
 	private RoboticsDevice robot;
+	/** Whether a container's in front of it. */
+	private boolean chest = true;
 
 	CraftingCardTest() {
 		card.benchIn(new CraftingCard.Bench() {
@@ -61,12 +63,12 @@ class CraftingCardTest {
 
 			@Override
 			public Result store(String face, int slot, int count, int to) {
-				return Result.ok(true, 0);
+				return chest ? Result.ok(true, 0) : Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("container", face));
 			}
 
 			@Override
 			public Result take(String face, int slot, int count, int to) {
-				return Result.ok(0);
+				return chest ? Result.ok(0) : Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("container", face));
 			}
 		});
 		card.accepting(true);
@@ -81,6 +83,22 @@ class CraftingCardTest {
 		for (int tick = 0; tick < CraftingCard.CRAFT_TICKS * 4 && card.busy(); tick++) {
 			card.tick();
 		}
+	}
+
+	/** A move's paid for once it's done: refused (no container there, no such slot), it costs nothing (the user's). */
+	@Test
+	void aMoveRefusedCostsNothing() {
+		card.power().supply(this);
+		card.power().collect(0);
+		chest = false;
+		card.store(args());
+		card.take(args());
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> card.equip(args(99L))).isInstanceOf(Arguments.ArgumentError.class);
+		assertThat(card.power().collect(0)).isZero();
+		chest = true;
+		card.store(args());
+		card.take(args());
+		assertThat(card.power().collect(0)).isEqualTo(2L * com.payonel.modularcomputers.config.ModConfig.costs().craftingMove());
 	}
 
 	/** A fault its robot's robotics answers mid-count ends the craft in its shape, its call the crafts done. */

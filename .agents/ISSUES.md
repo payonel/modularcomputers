@@ -14,9 +14,6 @@ None known.
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the photomask (its work), the screen (what it shows; its
   keys come as data), a case's battery (its charge). Each needs events of its own.
-- **A Disk Station's action refused after it's paid.** `DiskStation.onTarget` pays before the action is
-  checked, so a clone refused as too large, or an update refused on a raw disk, spends its power for
-  nothing. Recommended: check first, then pay.
 - **An idle energy field's `get` leaves fields out.** It answers `{state = "idle"}` alone, against
   "every field always there" (AGENTS.md): `name`, `forward`, `right` and `up` are missing. Open: their
   none (`name = ""` and 0s, as `drift`'s, though 0s read as a place).
@@ -45,6 +42,10 @@ None known.
   (`NetworkCard`: `wiredSend`), undercutting WLAN's cost a block. None of it is in
   `docs/devices/bluetooth-card.md`. Open: a range limit or a cost, and whether links show
   differently in the bus order.
+- **A network card's refused frame costs as a sent one.** `NetworkCard.checked` charges before the other card
+  answers, so an `unreachable` or a full card's refusal is paid for. A Disk Station, a robot's hand and a
+  crafting card charge nothing for what they refuse; but a real card's signal went out either way. Open:
+  whether it stays so.
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
