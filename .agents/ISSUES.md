@@ -24,11 +24,9 @@ None known.
   and nothing is published. Open: whether to rename, and the new mod id.
 - **The internet card: raw TCP, and rate limits.** OC's `connect` (raw TCP to the internet), if
   wanted; rate limits a card or a player, if servers need them.
-- **Bluetooth's reach and cost.** A link reaches any distance within a dimension (`Bluetooth`'s
-  registry is a level's), for no power, and wired frames cross it at the wired send cost
-  (`NetworkCard`: `wiredSend`), undercutting WLAN's cost a block. None of it is in
-  `docs/devices/bluetooth-card.md`. Open: a range limit or a cost, and whether links show
-  differently in the bus order.
+- **The Bluetooth card's recipe.** It's to be expensive, as that's the price of what a link does
+  (the user's). Today: a chip, an ender pearl, an emerald, a lapis lazuli, two copper nuggets and
+  three gold nuggets, about a tier 2 WLAN card's. Open: its ingredients.
 - **An EEPROM's size.** No limit (`Eeprom`, the user's, 2026-10-12), chosen while the whole OS lived
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one

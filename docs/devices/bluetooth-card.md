@@ -25,6 +25,10 @@ A link names a **board**, not a card: the id of a computer, a hub or a screen, a
 **board** is the one its own computer is: what another card links to, to reach it. The link lives on
 the card's item, read and written there. The board need not be present when you link to it.
 
+A link works as a cable between the two blocks does, at any distance in the same dimension, and uses
+no power. Both blocks need a Bluetooth card in them, and both must be loaded. What a cable carries
+crosses it: devices join the bus, and wired [network cards](/devices/network-card/) hear each other.
+
 See [Bus](/concepts/bus/) for how linked blocks join a computer's bus.
 
 ## In mcos

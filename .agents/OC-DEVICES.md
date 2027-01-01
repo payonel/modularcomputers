@@ -274,7 +274,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **API:**
 - `send(data...)`, `maxPacketSize()` (NetworkCard's MTU is a constant 8192, no method), `getChannel()` (nearest: Bluetooth `getLink()`/`getBoard()`, boards not a channel), `getWakeMessage()`/`setWakeMessage(...)` (NetworkCard's work over a link): **missing**.
 - modcomp only (Bluetooth): `getLink()` (nil for none), `setLink(id)` (nil unlinks; the board needn't be there), `getBoard()` (its own board's id, what another card links to).
-**Deliberate (AGENTS.md):** none (Bluetooth is a way onto a bus; nothing about tunnels). Bluetooth's reach and cost are an open decision in ISSUES.md.
+**Deliberate (AGENTS.md):** none (Bluetooth is a way onto a bus; nothing about tunnels). A link's price is its card's recipe (an open item in ISSUES.md).
 
 ### internet (InternetCard.scala)
 **modcomp:** InternetCard (device/InternetCard.java; internet/HttpExchange.java, InternetPolicy.java); mcos's `/dev/internet0`, lib/http.lua, `wget`, `curl`

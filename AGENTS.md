@@ -243,7 +243,9 @@ blank, and its files leave the world save when the player takes it.
   player-ordered list by id (so late-loading chunks keep their place).
 - **Devices connect by cable, port to port, or by Bluetooth:** a block right against a computer
   (neither's front between them) is on its bus without a cable, as a drive in a dock is (the user's
-  call). Screens and hubs carry the connection on; other devices end it.
+  call). Screens and hubs carry the connection on; other devices end it. A Bluetooth link is a cable
+  with no length: any distance in a dimension, no power, network cards' frames crossing it as a cable
+  (the user's: its price is its recipe's).
 - **A device behind another is on the bus only while its host is** (a Disk Station's disks behind
   the station, as a dock's drives): `Cabled.host` names the host, and `BusOrder` keeps the device
   off, shown offline, whenever its host is disconnected, missing or another board's, and off when
