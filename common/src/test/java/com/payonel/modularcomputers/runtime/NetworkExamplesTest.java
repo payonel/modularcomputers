@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 /**
  * The manual's programs for the network cards, WLAN cards and the internet card
@@ -263,6 +264,7 @@ class NetworkExamplesTest extends McosHarness {
 	}
 
 	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
 	void aProgramBlockedReadingTheCardsLogLeavesItsNewsForAnotherThatPolls() throws Exception {
 		withWeb(url -> {
 			type("cat /dev/internet0 > /tmp/log &\r"); // (blocked, read after read: it must not take curl's news)
@@ -274,6 +276,7 @@ class NetworkExamplesTest extends McosHarness {
 	}
 
 	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
 	void readsSmallerThanAPieceGiveTheBodyWholeAndInOrderEvenWithItsQueueFull() throws Exception {
 		withWeb(url -> {
 			file("r.lua", """
@@ -337,6 +340,7 @@ class NetworkExamplesTest extends McosHarness {
 	}
 
 	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
 	void theFetchProgramDownloadsAUrlIntoAFile() throws Exception {
 		withWeb(url -> {
 			file("fetch.lua", example("internet-fetch"));
@@ -350,6 +354,7 @@ class NetworkExamplesTest extends McosHarness {
 	}
 
 	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
 	void theMirrorProgramDownloadsSeveralFilesAtOnce() throws Exception {
 		withWeb(url -> {
 			file("mirror.lua", example("internet-mirror"));
@@ -363,6 +368,7 @@ class NetworkExamplesTest extends McosHarness {
 	}
 
 	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
 	void thePostProgramSendsAFileFollowsARedirectAndWritesTheAnswer() throws Exception {
 		withWeb(url -> {
 			file("post.lua", example("internet-post"));
@@ -375,6 +381,7 @@ class NetworkExamplesTest extends McosHarness {
 	}
 
 	@Test
+	@ResourceLock(McosTest.INTERNET_POLICY)
 	void theLogProgramKeepsEveryRequestTheCardMakes() throws Exception {
 		withWeb(url -> {
 			file("log.lua", example("internet-log"));

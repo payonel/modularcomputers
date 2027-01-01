@@ -137,7 +137,7 @@ An alias is replaced as the line is read: when a command's first word (after any
 : One after the other. A new line does the same; after <strong>\|</strong>, <strong>&&</strong> or <strong>\|\|</strong> a new line just goes on to the next line.
 
 <em>list</em> <strong>&</strong>
-: Runs in the background, without waiting for it, ignoring SIGINT (^C). A list of more than one pipeline (<strong>a && b &</strong>) runs as a whole in a child shell. At a terminal each process id started is printed as <strong>\[</strong><em>pid</em><strong>\]</strong>, and before the next prompt each one that has ended is reported as <strong>\[</strong><em>pid</em><strong>\] Done</strong><em>,</em> <strong>\[</strong><em>pid</em><strong>\] Exit</strong> <em>status</em> or the signal that ended it. <strong>$!</strong> is the last one's id.
+: Runs in the background, without waiting for it, ignoring SIGINT (^C). Its standard input is <strong>/dev/null</strong> unless it's redirected, so it never takes what's typed at the shell. A list of more than one pipeline (<strong>a && b &</strong>) runs as a whole in a child shell. At a terminal each process id started is printed as <strong>\[</strong><em>pid</em><strong>\]</strong>, and before the next prompt each one that has ended is reported as <strong>\[</strong><em>pid</em><strong>\] Done</strong><em>,</em> <strong>\[</strong><em>pid</em><strong>\] Exit</strong> <em>status</em> or the signal that ended it. <strong>$!</strong> is the last one's id.
 
 A builtin in a pipeline or in the background runs in a child shell, so it can't change this one (a <strong>cd</strong> there has no effect here).
 

@@ -2165,6 +2165,33 @@ class McosTest extends McosHarness {
 		assertThat(all).containsEntry("data", datagram(7, 9, "all")).containsEntry("broadcast", true);
 	}
 
+	/** The harness's own: idle is after what a test gave the server to do, never before it's begun. */
+	@Test
+	void idleIsAfterWhatTheServerWasGivenToDo() {
+		boot();
+		boolean[] done = new boolean[1];
+		server.add(() -> done[0] = true);
+		untilIdle();
+		assertThat(done[0]).isTrue();
+	}
+
+	/** A background job reads /dev/null (POSIX's, without job control), a list's too, but what it's redirected from. */
+	@Test
+	void aBackgroundJobNeverTakesWhatsTypedAtTheShell() {
+		file("in", "mine\n");
+		boot();
+		type("cat > /alone &\r");
+		type("cat > /listed && touch /listedended &\r");
+		type("cat < /in > /redirected &\r");
+		untilIdle(); // (each waiting for input now, if it had the terminal's)
+		type("echo typed > /typed; wait; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("typed"))).isEqualTo("typed\n");
+		assertThat(read(root().resolve("alone"))).isEmpty();
+		assertThat(root().resolve("listedended")).as("ended, its input at its end").exists();
+		assertThat(read(root().resolve("redirected"))).isEqualTo("mine\n");
+	}
+
 	@Test
 	void ncListensAndSendsAndASocketsIoctlSetsTheWakeMessage() {
 		Object world = new Object();
@@ -2176,7 +2203,7 @@ class McosTest extends McosHarness {
 		peer.accepting(true);
 		file("w.lua", """
 			local sys = require("sys")
-			assert(sys.ioctl(assert(sys.open("/dev/network0")), "setWake", "secret"))
+			sys.ioctl(assert(sys.open("/dev/network0")), "setWake", "secret") -- (it answers the one before: none)
 			""");
 		boot();
 		type("lua /w.lua; touch /set\r");

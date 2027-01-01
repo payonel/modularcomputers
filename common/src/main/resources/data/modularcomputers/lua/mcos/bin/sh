@@ -7,7 +7,8 @@
 --              new lines at its end dropped); unquoted results split into fields on IFS; then globs
 --              (* ? [...]) on what isn't quoted, a word matching nothing kept as it is
 --   commands   NAME=value (the shell's, or that command's environment only), ! pipeline, |, &&, ||,
---              ;, & (in the background, ignoring ^C, as without job control), new lines
+--              ;, & (in the background, ignoring ^C and reading /dev/null unless its stdin is
+--              redirected, as without job control), new lines
 --   redirects  < > >> n< n> n>> n>&m n<&m n>&-
 --   builtins   cd [-|dir], pwd, exit [n], export [NAME[=value]...], unset NAME..., . file, source
 --              file, alias [name[=value]...], unalias name..., read [NAME...], set, type name...,
@@ -828,6 +829,12 @@ local function runbuiltin(cmd, argv)
   return result
 end
 
+-- What a background job reads: nothing (POSIX's, without job control), so it never takes the keys typed
+-- at the shell. A descriptor the caller closes (nil: none could be opened, and the shell's is left).
+local function nothing()
+  return (sys.open("/dev/null", "r"))
+end
+
 -- A job started in the background: its pid is $!, and said at a prompt.
 local function started(pid)
   lastbg = pid
@@ -877,6 +884,9 @@ local function runpipeline(pipeline, background)
   io.stdout:flush()
   for index, cmd in ipairs(commands) do
     local fds = {}
+    if background and index == 1 then
+      input = nothing() -- (its own redirection of stdin, done after, goes over it)
+    end
     if input then
       fds[0] = input
     end
@@ -960,8 +970,12 @@ local runscript
 -- it; its pid is $!.
 local function background(text)
   io.stdout:flush()
+  local input = nothing()
   local pid, why = sys.spawn("/bin/sh", {"-c", text, name0, table.unpack(positional, 1, positional.n)},
-    {env = environment(), ignore = {"SIGINT"}})
+    {fds = {[0] = input}, env = environment(), ignore = {"SIGINT"}})
+  if input then
+    sys.close(input)
+  end
   if not pid then
     say("/bin/sh: " .. tostring(why))
     status = 1

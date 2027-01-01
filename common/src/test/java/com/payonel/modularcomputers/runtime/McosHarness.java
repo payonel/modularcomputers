@@ -149,10 +149,10 @@ abstract class McosHarness {
 		return text.toString();
 	}
 
-	/** Until mcos has read every key and idles, waiting for more (still running). */
+	/** Until the server has done what it was given, and mcos has read every key and idles, waiting for more (still running). */
 	void untilIdle() {
 		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
-		settle(() -> machine.runner().isEmpty() || (!screen.hasKeys() && runner.state() == Runner.State.WAITING));
+		settle(() -> machine.runner().isEmpty() || (server.isEmpty() && !screen.hasKeys() && runner.state() == Runner.State.WAITING));
 		assertThat(machine.runner()).as(() -> "still running; the screen:\n" + screen()).isPresent();
 	}
 

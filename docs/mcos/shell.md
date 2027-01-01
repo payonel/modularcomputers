@@ -36,7 +36,8 @@ and globs (`*`, `?`, `[...]`). Commands are joined with `|`, `&&`, `||`, `;`, a 
 The builtins are `cd`, `pwd`, `exit`, `export`, `unset`, `set`, `.`, `source`, `alias`, `unalias`,
 `read`, `type`, `command`, `wait`, `true`, `false` and `:`.
 
-A command ended with `&` runs in the background, and `$!` is its process id. `wait` with ids waits for
+A command ended with `&` runs in the background, and `$!` is its process id. It reads nothing from the
+terminal (its stdin is `/dev/null` unless you redirect it), so the keys you type stay the shell's. `wait` with ids waits for
 those to end, and its status is the last one's; `wait` alone waits for all of them:
 
 ```
