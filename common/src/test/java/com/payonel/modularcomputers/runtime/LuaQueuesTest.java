@@ -482,7 +482,7 @@ class LuaQueuesTest {
 		while not select(2, board.invoke(dev, "sync")) do event() end
 		""";
 
-	/** Seen failing: once a write was refused, the wait for the end of what's queued ended each tick from half on. */
+	/** Waiting for the end of what's queued, a program is woken once an event (half, the end), never each tick from half on. */
 	@Test
 	void aProgramPlayingMoreThanASoundCardHoldsIsWokenAnEventAtATime() {
 		var card = new com.payonel.modularcomputers.device.SoundCard();
@@ -503,7 +503,7 @@ class LuaQueuesTest {
 		assertThat(played[0]).isEqualTo(12000);
 	}
 
-	/** Seen failing: the card saved nothing, so a program waiting for room when the world was saved waited for ever. */
+	/** A program waiting for room as the world is saved gets it after the load: the card's queued sound and its event are saved. */
 	@Test
 	void aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad() {
 		var card = new com.payonel.modularcomputers.device.SoundCard();

@@ -877,7 +877,7 @@ public class GolemFlightGameTest {
 	/**
 	 * A flight meets what's in its way as a walk does (the user's, 2026-11-15): a standing golem,
 	 * which can't be pushed, stops it, blocked by the golem's type, met on its front, and it hovers
-	 * there. (Blocked by no one block, "": seen failing.)
+	 * there.
 	 */
 	@GameTest(maxTicks = 200)
 	public void aStandingGolemInAFlightsWayBlocksItByItsType(GameTestHelper helper) {
@@ -900,7 +900,7 @@ public class GolemFlightGameTest {
 	/**
 	 * A pig in a flight's way blocks it (the user's: a flying bot can't shove, it needs legs), named
 	 * by its type, on the face that met it; it hovers there, short of the pig, which stays where it
-	 * was. (It shoved the pig aside and flew on: seen failing.)
+	 * was.
 	 */
 	@GameTest(maxTicks = 200)
 	public void aPigInAFlightsWayBlocksIt(GameTestHelper helper) {
@@ -926,8 +926,7 @@ public class GolemFlightGameTest {
 
 	/**
 	 * Hovering, it pushes nothing (the user's: a flying bot can't shove, period): a pig pressed against
-	 * it is given no push by the game's crowding, from its side or the pig's. (The game's crowding
-	 * pushed the pig away: seen failing.)
+	 * it is given no push by the game's crowding, from its side or the pig's.
 	 */
 	@GameTest(maxTicks = 200)
 	public void hoveringItGivesACreatureAgainstItNoPush(GameTestHelper helper) {
@@ -955,8 +954,7 @@ public class GolemFlightGameTest {
 
 	/**
 	 * A landing without its legs onto a creature is blocked by it (a flying bot can't shove): down,
-	 * by its type, and it goes on hovering, the pig where it was. (It shoved the pig aside and landed:
-	 * seen failing.)
+	 * by its type, and it goes on hovering, the pig where it was.
 	 */
 	@GameTest(maxTicks = 200)
 	public void aLandingWithForceOntoAPigIsBlockedByIt(GameTestHelper helper) {
@@ -994,7 +992,7 @@ public class GolemFlightGameTest {
 	 * A landing comes down as a drone does (the user's): at its flight's speed till it's within
 	 * {@link BotGolem#LANDING_SLOWING} of its legs, then slowly for those last blocks, onto them. So
 	 * from high above it lands in about a flight's ticks for the fast part and the slow last blocks',
-	 * far sooner than its slow pace all the way allows. (It came down slowly all the way: seen failing.)
+	 * far sooner than its slow pace all the way allows.
 	 */
 	@GameTest(maxTicks = 2400)
 	public void aLandingComesDownFastThenSlowsForItsLastBlocks(GameTestHelper helper) {

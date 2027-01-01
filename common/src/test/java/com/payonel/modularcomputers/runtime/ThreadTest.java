@@ -53,8 +53,8 @@ class ThreadTest extends McosHarness {
 
 	/**
 	 * The user's case: a thread started while its main thread waits (a shell's prompt, here a read)
-	 * runs, says it's running, and finishes. A thread's own fields read through to its process's when
-	 * unset, once, so it took its main thread's "blocked" and never ran (seen failing).
+	 * runs, says it's running, and finishes. A thread's own fields answer nil when unset, never its
+	 * process's: its main thread's "blocked" isn't its own.
 	 */
 	@Test
 	void aThreadStartedWhileItsMainThreadWaitsRunsAndFinishes() {
@@ -167,7 +167,7 @@ class ThreadTest extends McosHarness {
 	 * around another writer's data, so it waits for room for all of it; and a pipe polls writable
 	 * only with PIPE_BUF bytes free (a write it promises won't block). The pipe is filled to less room
 	 * than a second thread's write; once that thread is blocked in it, nothing of its write may be in
-	 * the pipe. The old pipe took what fit and waited with the rest (seen failing).
+	 * the pipe.
 	 */
 	@Test
 	void aWriteUpToPipeBufIsNeverSplit() {
@@ -196,7 +196,7 @@ class ThreadTest extends McosHarness {
 	/**
 	 * A pty's terminal end polls writable only while a write to it wouldn't wait: with its master
 	 * holding all it holds unread, a write waits, so it isn't writable (Linux's n_tty_poll: write
-	 * room). It said writable whenever it wasn't hung up (seen failing).
+	 * room).
 	 */
 	@Test
 	void aPtysTerminalEndIsntWritableWhileItsMasterIsFull() {

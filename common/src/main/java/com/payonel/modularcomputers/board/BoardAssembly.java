@@ -508,8 +508,8 @@ public final class BoardAssembly {
 		if (host.level() instanceof ServerLevel server) {
 			// A Lua CPU's calls are carried out on the server thread, as soon as it can: always queued for it.
 			// (The server's own execute runs a task right there, on the CPU's thread, once the server is
-			// stopping: the task then touched the world off its thread and waited on a chunk the stopping
-			// server was saving, while the save waited for this computer: neither ever went on.)
+			// stopping: the task would touch the world off its thread and wait on a chunk the stopping
+			// server is saving, while the save waits for this computer: neither would ever go on.)
 			var minecraft = server.getServer();
 			machine.setServer(task -> minecraft.schedule(minecraft.wrapRunnable(task)));
 			// Loaded before it had a level: its disks find their data now.

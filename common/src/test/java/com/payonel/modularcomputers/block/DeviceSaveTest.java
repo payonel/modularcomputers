@@ -67,7 +67,7 @@ class DeviceSaveTest {
 		assertThat(Reads.any(after)).isNull();
 	}
 
-	/** What a sound card has queued, its format and its event outlast a save (none did: a program waiting for room waited for ever, seen failing). */
+	/** What a sound card has queued, its format and its event outlast a save, so a program waiting for room gets its event after a load. */
 	@Test
 	void whatASoundCardPlaysOutlastsASave() {
 		var card = new com.payonel.modularcomputers.device.SoundCard();

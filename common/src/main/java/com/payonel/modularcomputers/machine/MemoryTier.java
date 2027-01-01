@@ -2,7 +2,7 @@ package com.payonel.modularcomputers.machine;
 
 /**
  * What a RAM tier brings (user design, 2026-10-11): more space, doubling a tier. Tier 1 holds mcos
- * to its shell (user, 2026-10-20: 1 MiB, the others scaled as before; it needs about 492 KiB).
+ * to its shell (user, 2026-10-20: 1 MiB; it needs about 492 KiB).
  */
 public enum MemoryTier {
 	TIER_1(1 << 20, 0),

@@ -12,7 +12,7 @@ refusal as `false, {why, ...}` (one shape a why, `runtime/Failure`: `bad_argumen
 `not_found`, `denied`, `limit`, `network`, `fault`, `busy`, `held`, `drifted`...), where OC gave
 `nil, "text"` or threw. Those three hold everywhere and aren't repeated as differences. A
 buffered device's (robotics, the crafting, field and redstone cards, the robotic piston) commands
-answer `true` at once and end in an event named after the method, `{event, ok, why, result}`;
+over time answer a number at once and end in a result named after the method, in `actions`;
 `blocked`, `stopped`, `drifted` and `lost` ends carry `call = {args, progress}`.
 
 ## Summary
@@ -283,16 +283,16 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `http_response`: in OC's `request` doc, never pushed on this branch (no `"http_response"` in its code); the interrupt plays that role.
 **API:**
 - `isHttpEnabled()`: **missing** (`request` fails `denied`, `reason = "disabled"`).
-- `request(url[, postData[, headers[, method]]]): handle`: `request(url[, method[, headers[, body]]])`: another order, an integer handle (not an object) passed to the card's methods; soft failures (`denied`: off, an address or header refused, credentials in the URL; `limit`: `open_requests` past 4 a card, `server_requests` past 64, both `internet.*` settings, a `body` past its size; OC errors "too many open connections"); GET, or POST with a body.
+- `request(url[, postData[, headers[, method]]]): handle`: `request(url[, method[, headers[, body]]])`: another order, the answer a handle, an id with two queues (`head`, `body`) and `close`; soft failures (`denied`: off, an address or header refused, credentials in the URL; `limit`: `open_requests` past a card's count, `server_requests` past the server's, both `internet.*` settings, a `body` past its size; OC errors "too many open connections"); GET, or POST with a body.
 - `isTcpEnabled()`, `connect(address[, port])`: **missing** (no raw TCP; an open decision in ISSUES.md).
-- handle `finishConnect()`: **missing** (`response` false, or failing with why, covers it).
-- handle `response(): code, message, headers`: `response(handle)` → one table `{status, message, headers}`: headers lower-case names to one string (OC's lists); not yet `false` (OC nil); fails with why when the request did (`network`, its `reason` from a closed list: `unknown_host`, `timed_out`, `connection_refused`, `tls`, `connection_lost`...; `denied`).
-- handle `read([n])`: `read(handle[, n])`, answers swapped against OC's: nothing yet `false` (OC `""`), the end `""` (OC nil); all the card holds, up to `n`; both fail with why; modcomp gives the body at any status (OC errors on an error status).
-- handle `close()`: `close(handle)`.
+- handle `finishConnect()`: **missing** (the `head` queue's interrupt, or its read failing with why, covers it).
+- handle `response(): code, message, headers`: `board.read(handle, "head")` → one table `{seq, status, message, headers}`: headers lower-case names to one string (OC's lists); nil for not yet, as OC; fails with why when the request did (`network`, its `reason` from a closed list: `unknown_host`, `timed_out`, `connection_refused`, `tls`, `connection_lost`...; `denied`).
+- handle `read([n])`: `board.read(handle, "body"[, n])`, answers swapped against OC's: nothing yet nil (OC `""`), the end `""` (OC nil); all the card holds, up to `n`; both fail with why; modcomp gives the body at any status (OC errors on an error status).
+- handle `close()`: the handle's `close`.
 - TCP handle `finishConnect`, `read`, `write`, `close`, `id`: **missing**.
 - modcomp only: its `events` queue, the access log (`/dev/internet0`'s lines, Apache-like, read only).
 - Behavior: OC follows redirects (HttpURLConnection's default) and uses the server's proxy, modcomp neither; OC may refuse every header by config, modcomp only the framing ones; OC's "only the owning computer" is modcomp's one-bus rule (BusHolds).
-**Deliberate (AGENTS.md):** it speaks HTTP itself (TLS is beyond a program's Lua); used as any device (no `sys.http`, no handle objects, `read`'s `false` for not yet); kept to the public internet (private, loopback, link-local, CGNAT, multicast, reserved refused in IPv4 and IPv6; every resolved address judged, the socket to the one judged; redirects the program's, each hop judged; framing headers, line breaks, credentials refused; no proxies, cookies or server details); admins' `internet.*` settings; its events wait with a handshake (a full card pauses the download).
+**Deliberate (AGENTS.md):** it speaks HTTP itself (TLS is beyond a program's Lua); used as any device (no `sys.http`); kept to the public internet (private, loopback, link-local, CGNAT, multicast, reserved refused in IPv4 and IPv6; every resolved address judged, the socket to the one judged; redirects the program's, each hop judged; framing headers, line breaks, credentials refused; no proxies, cookies or server details); admins' `internet.*` settings; its `body` queue is lossless (a full one pauses the download).
 
 ### relay (common/tileentity/Relay.scala; the access point and switch are folded into it on this branch)
 **modcomp:** none as a device: cables, the expansion hub (block/ExpansionHubBlockEntity.java) and screens carry wired frames (Cabling's walk, `NetworkCard.reach`), Bluetooth links too; none programmable.
@@ -339,7 +339,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `redstone_changed(...)`: as the card's. OC's block wakes every computer it reaches (`wakeNeighborsOnly = false`); modcomp has no wake.
 **API:**
 - The vanilla card's methods (or the bundled set with a bundled mod): see above.
-**Deliberate (AGENTS.md / PLAN.md):** PLAN.md: a redstone terminal block was built and dropped (2026-10-21); the user went back to the card.
+**Deliberate (AGENTS.md / PLAN.md):** redstone is a card's, not a terminal block's (the user's).
 
 ### motion_sensor (MotionSensor.scala)
 **modcomp:** MotionSensorCard (device/MotionSensorCard.java; scanning in block/CardWorld.java `entities`). OC's is a block, modcomp's a card, in a case, a hub or a golem.
@@ -470,7 +470,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **API:**
 - `leash(side): boolean`: FieldCard `capture(target)` (an id from `scan`, `"self"`, or a point `forward[, right[, up]]`): holds one creature or item in place (it can't act), not led on a leash; answers its name, or `false, why` (`bad_state`, `expected = "free"`: another field holds it).
 - `unleash()`: FieldCard `release()` (one target; a command, after a move under way).
-- modcomp only: `scan([range])` (things within 16 blocks, `{kind = "entity", name, id, at}`), `move(forward[, right[, up]])` (a command), `stop()`, `get()` → `{state, name, forward, right, up}`, `sync()`. A robot it holds is in stasis (its robotics frozen, its origin carried).
+- modcomp only: `scan([range])` (things within 16 blocks, `{kind = "entity", name, id, at}`), `move(forward[, right[, up]])` (a command), `stop()`, `get()` → `{state, name, id, at = {forward, right, up}}`, `sync()`. A robot it holds is in stasis (its robotics frozen, its origin carried).
 **Deliberate (AGENTS.md / PLAN.md):** a different design (the user's, 2026-10-24): suspend and move, 16 blocks, positions in the computer's frame.
 
 ### navigation (UpgradeNavigation.scala)

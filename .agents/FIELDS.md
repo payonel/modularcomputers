@@ -206,20 +206,12 @@ reads this table and the Fields below and checks the code against them.
 Not answers, so not here: the keys a device uses to save itself (`saved`), and the save format's own
 (`k`, `v`).
 
-## Ruled (2026-11-10)
+## Notes on particular words
 
-What the first inventory found, and the user's rulings:
-
-- `maxDamage`: field names are camelCase (rule 10); it stays.
-- Fields left out when there was none are always there now: the charging pad's `docked` (`""`),
-  robotics' `drift` (all 0), the EEPROM's `next` and `current` (`-1`: entries count from 0), an
-  item's `damage`, `maxDamage` (0) and `label` (`""`), a scanned block's `container` (0) and `fluid`
-  (`""`).
-- `state` and `type` keep their two meanings each (an intuitive word twice over a new one).
-- The charging pad says what's docked, whatever it is (`docked`, its board id; its events' `id`);
-  rule 11.
-- `size` and `bytes`: rule 12.
-- The disk's change reports: one stream in inotify's terms (`create`, `modify`, `remove`, `rename`,
-  `format`, `write`); `remove`, `rename` and `write` come only from their methods (a raw clone is a
-  `format`, not a `write`).
-- A swing: rule 13; its result `{kind, name, id, kept, dropped}`, counts both ways.
+- `state` and `type` have two meanings each: an intuitive word twice beats a new one.
+- A charging pad's `docked` is whatever is on it, by its board id (rule 11).
+- A disk's events are inotify's words (`create`, `modify`, `remove`, `rename`, `format`, `write`);
+  `remove`, `rename` and `write` come only from their methods (a raw clone is a `format`).
+- "None" in a field that's always there: a charging pad's `docked` and an item's `label` are `""`,
+  robotics' `drift` all 0, the EEPROM's `next` and `current` `-1` (entries count from 0), an item's `damage`
+  and `maxDamage` 0, a scanned block's `container` 0 and `fluid` `""`.

@@ -18,10 +18,10 @@ are comments.
 - Edit the file, then run `/modularcomputers reload` (an operator's command) to read it again
   without a restart, or restart the game.
 - A setting missing from the file, or with a value it can't use, takes its default, and the game
-  logs a warning saying which. A line whose key isn't a setting is ignored, with a warning too (a
-  setting renamed: its old name isn't read). `/modularcomputers reload` shows its warnings, in red,
+  logs a warning saying which. A line whose key isn't a setting is ignored, with a warning
+  too. `/modularcomputers reload` shows its warnings, in red,
   to whoever ran it, after its success message.
-- A file from an older version gets the settings it's missing added at the end, at their defaults,
+- A file written by another version of the mod gets the settings it's missing added at the end, at their defaults,
   so new settings show up to edit. What you set is kept.
 - A server sends the settings players see (how long batteries last, for charge bars and tooltips,
   and what CPUs and disks draw, for theirs) to each player who joins it, and again at a reload, so a

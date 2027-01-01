@@ -1,13 +1,11 @@
-# Device queues: the design and its build
+# Device queues
 
-The design, worked out with the user (2026-12-30). Everything a device gives a program waits in a
+The design, the user's (2026-12-30). Everything a device gives a program waits in a
 **named queue** of that device, and each queue is **lossless** or lossy, never a mix. One call reads
-any of them, one call waits for any of them, and one call says what they are and how full. It
-replaces a mixed queue a device, read through a method each device named its own way (`pull`,
-`receive`, `changes`, `read`, `response`).
+any of them, one call waits for any of them, and one call says what they are and how full.
 
 What the user decided is stated plainly. **What I filled in is marked _(mine)_**, so it can be
-found and changed. The tasks are at the end.
+found and changed.
 
 ## Words
 
@@ -67,8 +65,7 @@ board.queues(robot)
 - `used` is only what's still in the device: how close it is to refusing or losing. `prefetched` is
   what the firmware has already moved into the computer's memory, where nothing can drop it.
 - `capacity` is a setting (`device.ring_depth`), so programs read it and never assume it.
-- A byte queue counts bytes, the others items _(mine; a `unit` field was turned down for now, and is
-  in PLAN.md)_. An id that isn't there answers nil, as `board.type` does _(mine)_.
+- A byte queue counts bytes, the others items _(mine)_. An id that isn't there answers nil, as `board.type` does _(mine)_.
 - Moving items from a device to the computer's memory is the firmware's, by itself: as a wait is
   answered, for the queues the program has read, as much as the RAM tier gives room for (none with
   only tier 1).
@@ -80,9 +77,8 @@ board.queues(robot)
   `read(2)`.
 - A queue the id hasn't got is `not_found {kind = "queue", value}`; a queue left out is a wrong
   argument, which raises as any wrong argument does _(mine: the two shapes the board already has)_.
-- It replaces `pull`, `receive`, `changes`, a terminal's `read`, and the internet card's `read` and
-  `response`. **One door:** none of them stays.
-- A raw disk's `read(offset, n)` and an open file's `read(n)` are methods, not queues, and stay.
+- **One door:** no device method reads a queue. A raw disk's `read(offset, n)` and an open file's
+  `read(n)` are methods, and read no queue.
 
 ### `board.waitForInterrupt(seconds, ...)`
 
@@ -104,10 +100,8 @@ end
 - **Level-triggered**, as the board's interrupts are: a queue is ready while it has something unread.
   Which to read first is the program's choice.
 - _(mine)_ `{id}` with no queue names, and a queue the device hasn't got, raise as wrong arguments.
-- **Every interrupt is a queue's** (the user's, 2026-12-31): the sound card had one of its own, for room
-  after a refused write and for having played out alike, and a program couldn't tell which (a write also
-  cancelled another's wait for the end). Its `events` now says how full its buffer is, lossy and one
-  deep: as it goes from above half to half or below, and as it runs out. _(mine)_ `reset` and a new
+- **Every interrupt is a queue's** (the user's, 2026-12-31). A sound card's `events` says how full
+  its buffer is, lossy and one deep: as it goes from above half to half or below, and as it runs out. _(mine)_ `reset` and a new
   format, which empty it, say so too; the card saves its format, what's queued and its event, so a
   program waiting on it goes on after a load.
 - _(mine)_ The same id named twice is one entry, its queues together.
@@ -115,7 +109,7 @@ end
 ### `seq` and `action`
 
 - Each device has **one counter for everything on it**. An action's start takes a number, which its
-  call answers (`true, seq`, where it answered `true, true`), and so does every item in every queue
+  call answers (`true, seq`), and so does every item in every queue
   of its (a byte queue has no items).
 - A result also has `action`, the number its call answered:
 
@@ -141,11 +135,11 @@ local _, action = board.invoke(robot, "walk", 3)               -- 42
 - A full lossless queue: `{why = "limit", of = <the queue>, max = <its capacity>}`: `actions` for the
   next action, `data` for a frame's sender. _(mine)_ A frame too long for a card is `of = "frame"`, so a
   kernel that tries again when a card is full doesn't try that one for ever.
-- `sync` stays as it is: `true, true` once the device is idle, else `true, false`.
+- `sync` answers `true, true` once the device is idle, else `true, false`.
 
 ### Handles
 
-- The internet card's `request` answers a **handle**, as a disk's `open` does, not a number. A
+- The internet card's `request` answers a **handle**, as a disk's `open` does. A
   handle works wherever an id does.
 
 ```lua
@@ -169,7 +163,7 @@ board.invoke(page, "close")
 ### The rest
 
 - **`board.ring(id, queue, size)`** takes the queue too. _(mine)_ A queue the device hasn't got raises.
-- _(mine)_ A terminal's `data` holds 1024 bytes; its queue used to count keys (256).
+- _(mine)_ A terminal's `data` holds 1024 bytes.
 - _(mine)_ A wait's source names at most 16 queues (a bound on what a program makes the host look at).
 - _(mine)_ A request's `body` stays ready once at its end (`""`), and after a failure, so no wait for it
   can sleep for ever.
@@ -185,7 +179,7 @@ board.invoke(page, "close")
   most 256 bytes; a result's `call.args` keep the first 1 KiB, a log's URL or command the first 2 KiB;
   a call's arguments past the computer's RAM are refused, `limit {of = "arguments", max = <its bytes>}`.
 - **`"bus"` over a load** _(mine)_: what the computer last knew is saved with it, and devices that
-  came or went meanwhile are told as `joined` and `left`. `board.list()` no longer clears anything.
+  came or went meanwhile are told as `joined` and `left`. `board.list()` clears nothing.
 - Several threads or programs giving actions to one device: allowed, their order never promised.
 
 ## mcos
@@ -219,7 +213,7 @@ local fd = sys.open("/dev/robotics0")
 local action = sys.ioctl(fd, "walk", 3)           -- its number
 local done = sys.ioctl(fd, "read", "actions")     -- waits for the next result, shoves or not
 local next = sys.ioctl(fd, "read")                -- the next item of any queue, in seq order
-sys.ioctl(fd, "listen", "events")                 -- only events from now on
+sys.ioctl(fd, "listen", "events")                 -- only events
 ```
 
 - **`read([queue[, n]])` waits** until there's an item. A byte queue must be named and takes a size.
@@ -232,16 +226,15 @@ sys.ioctl(fd, "listen", "events")                 -- only events from now on
   disk's.
 - _(mine)_ `read` or `listen` on a file open only to write is `EBADF`, as `read(2)`. A queue the
   device hasn't got is `EINVAL`, a byte queue not named too.
-- _(mine)_ **`sys.poll`: `PRI` while a queue the file listens to has something.** Before `listen`
-  I had proposed `PRI` for the lossy ones only; with it a program picks for itself, and can also wait
-  for a result with a time limit. Text files keep `IN` as it is.
+- _(mine)_ **`sys.poll`: `PRI` while a queue the file listens to has something.** A program
+  picks them with `listen`, so it can wait for a result with a time limit too. Text files have `IN`.
 - _(mine)_ Order across queues is by `seq` among what has come: a queue held back by another reader's
   full pipe isn't waited for.
 
 ### Handles are files
 
 - **An answer that's a handle belongs to the program that called, and becomes a new fd of it** (as
-  KVM's `KVM_CREATE_VM`): no code for the internet card, and the drivers' `opens` table goes.
+  KVM's `KVM_CREATE_VM`), with no code for the internet card.
 - `sys.close(page)`, or the program's end, closes it. Its queues are its file's alone. _(mine)_ It
   has `read`, its own methods as ioctls, and `sys.poll`; `sys.read` and `sys.write` on it are
   `EINVAL`, as on a KVM fd. Its queues are read straight from the handle, with no pipe between, as it
@@ -250,7 +243,7 @@ sys.ioctl(fd, "listen", "events")                 -- only events from now on
 ### The rest
 
 - _(mine)_ A device with a state keeps it as its text: `cat /dev/robotics0` shows what the robot is
-  doing and where, as before, and its results and notices are read with the ioctls. `cat /dev/internet0` shows the
+  doing and where, and its results and notices are read with the ioctls. `cat /dev/internet0` shows the
   card's log, a line a finished request of any program, never a download. `/dev/network0` shows the
   traffic.
 - _(mine)_ `cat` from the start again (a seek to 0) drops a file's lossy items, never its lossless ones.
@@ -260,12 +253,12 @@ sys.ioctl(fd, "listen", "events")                 -- only events from now on
 - _(mine)_ `sys.devices()` lists no queues: `/sys` does.
 - _(mine)_ A read that fails for its device's reason is `EIO` with the failure beside it, a call that
   asks for what can't be (`bad_state`, an unknown queue) `EINVAL`.
-- `dmesg` shows nothing a device gives (the user's, 2026-12-31, as Linux's; it showed every item): `evtest` does.
+- `dmesg` shows nothing a device gives (the user's, 2026-12-31, as Linux's): `evtest` does.
 - **`evtest [device]`** (the user's, 2026-12-31) prints what any device's queues give, a line an item, in `seq`
   order; at `/dev/tty`, each key going down, repeating and up (the user's: the kitty keyboard protocol's flags 27, pushed while
   it runs). _(mine)_ `-a` prints the bytes a program gets by default, as `showkey -a`. Linux's is for input devices only. _(mine)_ It ends when nobody reads its output
   (as `tail -f`), and lists the devices when none is named (as Linux's does). _(mine)_ `/dev/dsp` opens only to read, so
-  that a sound card can be watched: it gives its events and leaves its format and sound alone (it was `EACCES`).
+  that a sound card can be watched: it gives its events and leaves its format and sound alone.
 - _(mine)_ **A device gone and back:** a file on it polls `HUP` while it's gone, and its calls fail; what
   waited on it (an action held up by a full queue, a read) ends. Back, the same open file goes on: what
   it hadn't read yet comes first, though the device's `seq` began again.
@@ -275,31 +268,8 @@ sys.ioctl(fd, "listen", "events")                 -- only events from now on
 - _(mine)_ An ioctl given a function, a thread or a userdata is `EINVAL`: no device takes one.
 - Sockets keep their own bounded buffers: the kernel's network module is the one reader of a card's
   `data`.
-- An action on a busy device still waits its turn, as before.
+- An action on a busy device waits its turn.
 - _(mine)_ `/sys/class/<kind>/<device>/queues/<queue>/` has `lossless`, `capacity`, `used` and `doc`,
   a file each (as Linux's `/sys/class/net/eth0/queues/`).
 - _(mine)_ `lib/devices.lua`: a device's `read` and `listen` are called as its methods are;
-  `devices.event(dev, seconds)` stays, the next item with a time limit.
-
-## Checked against the discussion
-
-Approved, 2026-12-30, after reading the last part of the discussion again. Ideas that were set aside,
-so they aren't built by mistake: a result slot, `board.result`, `sync(seq)`, results only for the
-file that asked, a buffer shared by all readers, first reader wins, mcos dropping the oldest result,
-events and results in one queue with separate limits, `max` or `size` for `capacity`, waiting on a
-method's name.
-
-## The build
-
-- [x] **1. The queue classes** (Java): a lossless and a lossy one, a device's set of them with its one
-  counter, `seq` and `action`, their saving. Every device moved onto them.
-- [x] **2. The board**: `queues`, `read`, `waitForInterrupt`, `ring`, refusals naming their queue,
-  `"bus"`'s events, handles as ids. The Java program runner too.
-- [x] **3. The firmware**: an inbox and rings a queue, `prefetched`, waits by queue, a plain sleep.
-- [x] **4. The internet card's requests** as handles, dead after a load.
-- [x] **5. mcos's kernel**: waits by queue, hot-plug from the bus's events, `devfs` pipes, `read`,
-  `listen`, handles as files, `net`, `inotify`, `tty`, `sysfs`.
-- [x] **6. mcos's libraries, drivers, programs and examples.**
-- [x] **7. Tests**: every existing one moved over, and new ones for each rule above.
-- [x] **8. The pages**: the manual, man pages, AGENTS.md, FIELDS.md, BUFFERED.md, ISSUES.md, PLAN.md.
-- [x] **9. A review for gaps**, with a test for each found; then every test, a commit, a push.
+  `devices.event(dev, seconds)` gives the next item with a time limit.

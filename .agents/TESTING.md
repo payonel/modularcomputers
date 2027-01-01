@@ -30,7 +30,7 @@ Run `./gradlew testAll` before committing.
 **Two loaders, one set of server tests.** The server game tests are loader-neutral: each loader's
 test mod registers the same `GameTests` (Fabric: `FabricGameTests`; NeoForge: `NeoForgeGameTests`),
 so every server test runs on both. The client tests run on Fabric only: NeoForge has no client test
-harness (user's call, 2026-10-20; the one unofficial port found was too young to depend on). NeoForge
+harness (the user's call: the one unofficial port is too young to depend on). NeoForge
 is a second build target, not a second test target (the user's, 2026-12-28): its server game tests
 come for free with the shared `GameTests`, and nothing more is added to test it (no release-jar
 run, no client), as Fabric's harness tests better; the two needn't be tested alike.

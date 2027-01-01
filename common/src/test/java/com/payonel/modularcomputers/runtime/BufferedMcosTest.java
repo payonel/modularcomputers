@@ -23,7 +23,7 @@ class BufferedMcosTest extends McosHarness {
 	/**
 	 * A command refused busy whose running one ends before the kernel looks (its end taken into the
 	 * files as the thread blocks) is asked again at once: else it waits for an end already come, for
-	 * ever (a loaded host's race: the square example hung on it).
+	 * ever (a loaded host's race).
 	 */
 	@org.junit.jupiter.params.ParameterizedTest
 	@org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 3})

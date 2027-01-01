@@ -4,8 +4,8 @@ import com.payonel.modularcomputers.block.CaseBlockEntity;
 import com.payonel.modularcomputers.machine.Program;
 
 /**
- * Programs the tests flash onto a computer's EEPROM, so they never depend on the mod's own
- * stand-in firmware, which changes as it's used to try out other things.
+ * Programs the tests flash onto a computer's EEPROM, so they depend on nothing of
+ * the mod's own EEPROM programs.
  */
 public final class TestPrograms {
 	public static final String GREETING = "hello world";

@@ -28,15 +28,15 @@ import java.util.stream.Collectors;
 /**
  * The mod's settings, in {@code config/modularcomputers.properties} in the game folder: Java's
  * properties, a line a setting ({@code key: value}), grouped under comments. It's written with the
- * defaults the first time the game starts, and a setting a file is missing (it's from an older
+ * defaults the first time the game starts, and a setting a file is missing (written by another
  * version) is added to it at its default. {@code /modularcomputers reload} rereads it without
  * restarting; a server sends its settings that clients show to the players who join it
  * ({@code SettingsPayload}).
  * <p>
  * Every setting's default is {@link Defaults}', and its key is its path there (the user's,
  * 2026-11-18): {@code Defaults.Power.Cost.Robot.WALK} is {@code power.cost.robot.walk}. A value missing or not
- * understood takes its default, with a warning; a key that's no setting is warned of too (a
- * setting renamed: no old names are read).
+ * understood takes its default, with a warning; a key that's no setting is warned of too
+ * and ignored.
  */
 public final class ModConfig {
 	public static final String FILE_NAME = ModularComputers.MOD_ID + ".properties";
@@ -558,7 +558,7 @@ public final class ModConfig {
 				.filter(entry -> !entry.isEmpty()).toList();
 		}
 
-		/** Warns of every key that's no setting (one renamed, or misspelled): it's ignored. */
+		/** Warns of every key that's no setting (misspelled, say): it's ignored. */
 		void unknown() {
 			Set<String> known = settings().stream().map(Setting::key).collect(Collectors.toSet());
 			Arrays.stream(DeviceType.values()).map(ModConfig::ringDepthKey).forEach(known::add);
@@ -583,7 +583,7 @@ public final class ModConfig {
 			+ "# A line a setting, key: value; one missing or not understood takes its default.\n" + missing(new Properties());
 	}
 
-	/** The settings a file is missing (it's from an older version), at their defaults, explained under their groups. */
+	/** The settings a file is missing (written by another version), at their defaults, explained under their groups. */
 	static String missing(Properties properties) {
 		StringBuilder text = new StringBuilder();
 		for (Group group : GROUPS) {

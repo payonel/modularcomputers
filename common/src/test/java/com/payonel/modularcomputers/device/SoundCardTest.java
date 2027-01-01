@@ -179,7 +179,7 @@ class SoundCardTest {
 		assertThat(card.playing()).isFalse();
 	}
 
-	/** Seen failing: a write that fit made the card forget who waited for it to play out. */
+	/** Running out is said whatever was called since: a write that fits doesn't end another's wait for the end. */
 	@Test
 	void aWriteAfterASyncDoesntKeepItFromSayingItRanOut() {
 		SoundCard card = running();

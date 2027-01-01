@@ -92,8 +92,8 @@ class McosTest extends McosHarness {
 	}
 
 	/**
-	 * Reading the clock costs no ticks: board.uptime was a call to the server thread, a tick a read,
-	 * so forty reads took two seconds (seen failing); it's the firmware's clock, answered at once.
+	 * Reading the clock costs no ticks: board.uptime is the firmware's clock, answered at once, never a
+	 * call to the server thread (a tick a read).
 	 */
 	@Test
 	void readingTheClockCostsNoTicks() {
@@ -382,8 +382,8 @@ class McosTest extends McosHarness {
 
 	/**
 	 * A label is text: the program's UTF-8 decoded on its item (shown in its details), given back as
-	 * the same bytes, and at most 32 characters, however many bytes each takes. It was kept as the
-	 * program's bytes, so 32 meant bytes (8 emoji) and its item showed them garbled.
+	 * the same bytes, and at most 32 characters, however many bytes each takes (an
+	 * emoji is one of the 32, not four).
 	 */
 	@Test
 	void aLabelIsTextOnItsHomeAndItsLimitIsInCharacters() {

@@ -38,8 +38,8 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   `CablePorts.Holder`, but no block entity is one yet).
 - **Bundled redstone, later** (user, 2026-10-20): a face reading one of the 16 colors of a bundled
   input (Ender IO's conduit on NeoForge, or a bundled cable of ours), maybe as a tier 2 redstone
-  card. No Fabric mod carries bundled signals on 26.x (RSWires stopped at 1.18.2). (A redstone
-  terminal block was built and dropped, 2026-10-21: the user went back to the card.)
+  card. No Fabric mod carries bundled signals on 26.x (RSWires stopped at 1.18.2). Not wanted (the
+  user's): a redstone terminal block; redstone is a card's.
 - **Motion sensor, tier 2 maybe** (user, 2026-10-21): finer motion (fluids, drops) and filters (by
   mob); tier 1 has no settings.
 - **The Sound Card, phase 2 (user, 2026-10-24): MIDI-style notes,** an instrument, a note, its loudness, on and off:
@@ -87,7 +87,7 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
 - **A queue's `unit`** (turned down for now, the user's, 2026-12-30): `board.queues` saying whether a
   queue's `capacity` and `used` count items or bytes. Today a byte queue (a terminal's `data`, a
   request's `body`) counts bytes, and its `doc` says it.
-- **Buffered devices, ideas kept from the tags-and-queues design** (its spec: `.agents/BUFFERED.md`):
+- **Buffered devices** (their design: `.agents/BUFFERED.md`), ideas only:
   a deep command queue with pipelining, if a real need shows up; a fail-fast mode for careful
   scripts (a CNC's alarm), off by default (the user: a robot that sticks on the first failure looks
   broken to a new player).
@@ -129,7 +129,7 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
 
 ## The Lua CPU and the server
 
-- **mcos's memory** (measured 2026-10-20; tier 1 is 1 MiB now, the user's call): it reaches its prompt
+- **mcos's memory** (tier 1 is 1 MiB, the user's call): it reaches its prompt
   in 492 KiB, and holds ~472 KiB there after full collections, mostly compiled code (~341 KB: sh 86,
   the kernel 70, its modules 88, io+ld 46, readline 27, fs 24). Levers left: stripping debug info
   (below); LungoLua's compiled size (about 1.4 times the C++ build's: ask the lua thread); the
@@ -138,7 +138,7 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   lexer finding $( )'s end: ~10 KB, from studying OpenOS's); sh and readline needing only a few of
   fs.lua's functions. Measure with a throwaway probe that varies one stick's size freely (4 KiB
   steps), not by tier, and a temporary trace of each chunk the firmware compiles (its size, memory
-  after) when the order matters (removed once measured: see git, 0be0dc8).
+  after) when the order matters.
 - **Stripping debug info from system code** (user, 2026-10-20): debug info is about 30% of compiled
   code (bytecode measured). Lua has no switch for it at compile time; only `string.dump(f, true)`
   strips, and loading that back takes bytecode mode, which the sandbox refuses (crafted bytecode

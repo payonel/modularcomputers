@@ -91,6 +91,10 @@ computers really work.
 - **Data has one home:** code reads and writes data where it lives (an item's component, a disk's
   folder) through a small source, never a copy synced back. Point out the pattern when seen. Slots
   kept on an item are an `ItemContents` (a crafting card's, a held golem's parts and hands).
+- **Documents, comments and the user's pages say what is, never what changed** (the user's, 2026-12-31): no
+  "no longer", "used to", "since version", no mistake's story, no "seen failing". A reader has no before to
+  compare; what changed goes in the commit message. An opening says what the page is, in a line or two, and
+  a detail goes at the device, method or rule it's about.
 - **Named constants**, each with a comment, for every tunable; no magic numbers.
 - **Every setting's default lives in one place** (`config/Defaults`, the user's, 2026-11-18): nested
   classes a group, a commented constant a setting, its key in `config/modularcomputers.properties`
@@ -110,8 +114,8 @@ computers really work.
   another board, over capacity, unloaded, off), and makes the change a rule the code enforces for
   all of them, not a one-off for the case reported. Say which cases were found.
 - **A mistake leaves a lesson and a test** (the user's rule): a bug fixed gets a test that fails
-  without the fix (run it against the old code once to see it fail), and what made the mistake easy
-  goes in this file, as a rule or a pitfall, so the next change doesn't make it again.
+  without the fix (run it without the fix once to see it fail), and what made the mistake easy
+  goes in this file, as a rule or a pitfall in the present tense, so the next change doesn't make it.
 - **Open items live in `.agents/ISSUES.md`, and nowhere else:** a bug, a gap, a decision waiting
   for the user or something to check or measure is added there when found, never noted in another
   doc or a code comment (those say what is); the commit that resolves one removes it.
@@ -156,7 +160,7 @@ what the game can't do:
   event before a save.
 - **Server game tests** are the mod's own `@GameTest`, registered by each loader's test mod, so all
   run on both. **Client tests run on Fabric only**: NeoForge has no client test harness (the one
-  port of Fabric's found was unlicensed and abandoned). NeoForge is a second build, not a second test target (the user's,
+  port of Fabric's is unlicensed and abandoned). NeoForge is a second build, not a second test target (the user's,
   2026-12-28): it gets the shared server tests and nothing more (no release-jar run, no client);
   the two loaders needn't be tested alike.
 
@@ -166,7 +170,7 @@ Every device that takes a face takes it through `Face` (the user's rule for ever
 to come): the world's names (`north`, `south`, `east`, `west`, `up`, `down`: Minecraft's own) or
 names relative to the block's front (`front`, `back`, `left`, `right`, left and right the block's
 own, as if it faced out of its front: the user's, 2026-10-29, as OpenComputers' sides, so a block and
-a robot facing the same way agree; a viewer's left came first, and was given up for it), so a
+a robot facing the same way agree), so a
 program written for a block works however it's turned, and configurations compose. Every block that holds devices has a front, with its own
 look, facing the player who placed it (a case's, a hub's card bays), and tells its devices where it
 is (`Card.frontFrom`); a robotic piston's front is opposite its cable port. A device with no block
@@ -233,8 +237,8 @@ blank, and its files leave the world save when the player takes it.
 - **A program's name for a device is looked up, never compared:** a wait keeps each source as the
   program gave it (`WaitSource`: a slot path, an id, `"bus"`, `"console"`, a handle) and asks the bus
   what that names now and what it has ready; its answer is keyed by the same name. Nothing is raised
-  at an address and matched against names. Why: comparing names as strings in many places once let
-  no slotted card wake a computer waiting on its id.
+  at an address and matched against names. Why: one device has many names, so
+  comparing them as strings misses a slotted card that a program waits on by its id.
 - **Bus order** is UEFI-like: the case's connectors fixed, external devices in a saved,
   player-ordered list by id (so late-loading chunks keep their place).
 - **Devices connect by cable, port to port, or by Bluetooth:** a block right against a computer
@@ -248,8 +252,8 @@ blank, and its files leave the world save when the player takes it.
   item with all it holds (Ctrl and pick block, the creative inventory), and a copy is the same part:
   placing an item that carries ids moves it into the world (used up in creative too), a copy of one
   in the world can't be placed, and a copied part in another computer waits off its bus until the
-  one in the world goes. Never a new id for a copy (the user's: OpenComputers did, and lost which
-  was which).
+  one in the world goes. Never a new id for a copy (the user's: with one, as OpenComputers gives, nobody can tell which
+  is which).
 - **A device is on one bus at a time** (`BusHolds`): whichever board has it first holds it; holds
   are worked out afresh as boards load, never saved (long cables and unloaded chunks would desync
   them). **A device remembers whose bus it was on last** (`LastBus`, its board's id, saved with the
@@ -301,8 +305,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   which only leave a request and freeze; the firmware does all its work on its own coroutine. So
   nothing of the firmware's runs where a program's debug hooks and finalizers do, and the sandbox
   has `debug.sethook` and `gethook` as they are, with no wrapper, no marks and nothing special in
-  LungoLua. (A mark on firmware functions, a letter in `load`'s mode, and telling sides by budget
-  came first, and were set aside: each cost every function call, or an order hosts get wrong.)
+  LungoLua. (Marking firmware functions, or telling the sides by budget, would cost every function call
+  or an order hosts get wrong.)
   Keep it: no firmware function on a program's coroutine that holds state or uses the reserve, and
   nothing in a served call that could run a program's metamethod (it would run with no budget).
   **A new slice begins only at a safe point** (the host asked for a call, a wait or a slice); any
@@ -321,9 +325,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   device: `board.read(id, queue[, n])` (never waits), `board.queues(id)` (`lossless`, `capacity`,
   `used`, `prefetched`, `doc`) and `board.waitForInterrupt(seconds, id | {id, queue...}, ...)`,
   answering `woke[id]`, the queues with something in them (`.missing`: it isn't there). No device
-  method reads a queue (one door). A mixed queue a device came first, read by a method each device
-  named its own way (`pull`, `receive`, `changes`), a flood of the world's news and a program's
-  results in one place.
+  method reads a queue (one door), and the world's news never shares a queue with a program's
+  results, as a flood of it would bury them.
 - **`seq` is one counter a device,** on every item of every queue of it; an action's call answers its
   number, and its result says it (`action`), so a program knows its own result, and the order things
   happened across queues. Zero at a boot; a load goes on.
@@ -344,8 +347,7 @@ device data), and user code, as a real CPU runs firmware under an OS.
   inbox is empty and the line is raised. The fill is bounded by the tick's server time
   (`SERVER_NANOS_PER_TICK`): a tick out of time takes nothing, the device keeps its data (the
   handshake), and the program's next read pays a call. That's fairness, not a fault, so no count of
-  calls is exact on a loaded host (a test asserting "exactly one call" failed on CI now and then,
-  and was dropped). Keep these: no read past the end that costs a call, no fill past the budget.
+  calls is exact on a loaded host (no test asserts one). Keep these: no read past the end that costs a call, no fill past the budget.
 - **Flow control is a handshake, never a silent drop:** a device keeps its data until there's room, and
   a queue's `lossless` says what a full one does. **A result is never lost** (the user's,
   2026-11-11: NVMe's completion queue, io_uring's NODROP): one action runs at a time, so room as it
@@ -467,8 +469,8 @@ ends the same however it was shoved. **Positional commands are positional, alway
 `drifted` with its `drift` (`DeviceQueues.drifted`). **What no program asked for is one event, in its `events`** (the user's, 2026-10-29),
 `{event = "notice", ...}`: a shove (`why = "shove"`, `drift`), a fall (`why = "fall"`, `drift`,
 `below`: the user's, 2026-11-04, one notice as it begins and as it lands, in pairs, a caught fall's
-end its flight's; `landed` gone), and a field's hold (`why = "held"`, `id` the field's own as it
-takes hold, `""` once it's let go and down: the user's, 2026-11-04, `frozen` and `thawed` gone),
+end its flight's), and a field's hold (`why = "held"`, `id` the field's own as it
+takes hold, `""` once it's let go and down: the user's, 2026-11-04),
 and a pathfinding walk's way blocked by what it didn't expect (`why = "blocked"`, `name`, `face`,
 `position` where it stood: the user's, 2026-11-14, `DeviceQueues.blockedOnItsWay`); its `actions` hold
 results only, each named after its method. `position` is where the last left it
@@ -476,7 +478,7 @@ results only, each named after its method. `position` is where the last left it
 at once, where it is (no centering), answering where; the next command goes on from exactly there,
 on its legs as in the air, its heading the nearest right angle (the user's: a stop squares nothing,
 and the move after it must still end squared), the origin stays. The docs say "where its last
-command left it", never "plan" (the user's: the word hid what it means). **Every walk goes direct**
+command left it", never "plan" (the user's: the word hides what it means). **Every walk goes direct**
 (the user's, 2026-11-14): a straight line across from where its last command left it to its target
 (`walk(3, 4)` on the diagonal), never turning (it strafes and backs up), stepped by `GolemStride`:
 its body, as wide as it is, goes into every block it crosses (a supercover, `GolemGround.sweep`: no
@@ -547,7 +549,7 @@ what it broke it `kept` and `dropped`.
   2026-11-18: a flying bot needs legs to shove; only a walk does, `GolemShove`): a flight's or a
   landing's way meeting any thing, a pig too, ends it `blocked` by the thing's type, hovering; a fall on its legs is a `fall` notice as it begins, and a tier
   2's flights are taken mid-fall (it catches itself, its legs dropped); `stop()` then `fly()`
-  catches it where it is (the user's, 2026-11-03: no `stop(true)`, no hover; a `stop()` lets a fall
+  catches it where it is (the user's, 2026-11-03: a `stop()` lets a fall
   go on, as it isn't something the robot does, but takes where it is). Or carried in **a field**, its own too, legs and all (10 blocks a second): stasis, as for
   any creature (the user's, 2026-10-27): its robotics freezes (a command over time given then is taken and waits in stasis till it's let go, the user's, 2026-11-04; one at once is refused `held`, mcos waiting; held from the moment a field takes hold, `Body.held`;
   a swing under way pauses, its break going on once let go, the user's, as a move's does; no tools, no looking: `scan` is positional, so it keeps its turn as every
@@ -634,7 +636,7 @@ server. A command that ran answers `true` and what the game gave of it, nothing 
 2026-11-10: the card dispatched it, the rest is the command's, as an HTTP response is a server's):
 `{successes, result, message, key}`, a command block's success count, its last run's value, what it
 said, its last message's translation key. It has no `get` (the user's, 2026-12-30:
-redundant, it repeated `command`'s answer; it has no state of its own, as the internet card). Its
+it has no state of its own, as the internet card, and `command` answers for itself). Its
 `events` are its log, a `command` event a command run; in mcos, `/dev/operator0`'s line written runs one
 (`command time set day`, the method's call),
 and a read is its log from the file's open (a device with queues and no `get` reads as its items,
@@ -746,14 +748,14 @@ and the signal went out; a frame too long never does); any tier hears any other.
   9, 1000, 1002, 1003 and SGR's 1006, the decoder's modes (saved with it); the screen view sends
   what the mouse does over the glass, by cell (`TerminalMousePayload`), and the terminal reports it
   as asked, or with none tracking, the wheel scrolls back.
-- **The server's decoder is the only one:** only changed rows go to players (the user rejected a
-  client-side decoder: a client-only bug could show what the server never decoded).
+- **The server's decoder is the only one:** only changed rows go to players (the user's: with a
+  client-side decoder, a client-only bug could show what the server never decoded).
 
 ### Disks
 
 Disks in hfs mode serve files themselves (like 9P): real host files in the world save, so players
 can look at them. A handle never holds a host file open: writes buffer and commit atomically at
-close (power lost before close loses them). Its I/O stays on the server thread, measured (2026-12-28: a
+close (power lost before close loses them). Its I/O stays on the server thread, as it's fast (a
 15 MiB commit 7 to 21 ms, a Disk Station's 15 MiB clone 5 ms, a format 1 ms; no fsync, the page
 cache takes it), under a tick. A file's time is the world's (game time, 50 ms a tick), never the host's,
 set as it changes and kept in the host file's own modification time (its one home); an image copied
@@ -853,7 +855,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   waits for an end, never for a time. No `/sys/devices` tree:
   the bus is flat (`sysfs.lua`). `/dev`'s names coming and going are inotify notices
   (`CREATE /dev/charger0`, udev's way), so a program waits for a device as for a file.
-- **Buffered devices** (the user's design, 2026-10-28; its spec and build, `.agents/BUFFERED.md`):
+- **Buffered devices** (the user's design, 2026-10-28; its spec, `.agents/BUFFERED.md`):
   a device that acts over time (`Buffered`: robotics, the crafting card, the field card, the
   redstone card, the robotic piston; the sound and internet cards stay direct, streams with their
   own flow control) runs one command at a time; a command while one runs is refused `busy`
@@ -916,8 +918,6 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   block), and with pathfinding no way back onto its line (`name = ""`, its face toward where it was
   going; a flight's no way there, at once, before it takes off). A move already done (an arm out
   extended, in retracted) is no failure: `true`, its end `ok` (the user's: a lit lamp lit again).
-  A tags-and-queues design came first
-  and was set aside as too error-prone.
   - **A refusal always names whose news ends the wait** (the user's: one shape):
     `false, {why = "busy", id = "<id>", queue = "actions"}`, its own id, or another's when it's busy for that one's sake
     (`Buffered.blocker`: a crafting card waiting for its robot's moves), and the queue its news comes
@@ -958,8 +958,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   A file open only to write is no reader (`echo walk 3 > /dev/robotics0` never fills anything), and a
   program that gives actions and never reads their results waits on itself, unless it listens only to
   `events`. A file reads **from its open on** (the user's, 2026-11-10: evdev's way, a
-  sitting `cat` shows what happens; never a backlog). Set aside: results only for the file that
-  asked, one buffer for all, the first reader taking it, a result slot.
+  sitting `cat` shows what happens; never a backlog). Not wanted (the
+  user's): results only for the file that asked, one buffer for all readers, a result slot.
 - **`lib/devices.lua` is user space's convenience over `/dev`, `/sys` and inotify** (the user's;
   `sys` stays the kernel's calls): a device opened as a table of its methods (ioctls; `tostring` a
   method's doc, as OpenComputers' proxies), the bus listed, `devices.wait` for one to come,
@@ -989,11 +989,11 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 - **A syscall doesn't end its task's turn**, as on Linux (it goes on once answered: a pipe's writer
   fills it before its reader runs). A turn ends when the task blocks or ends, a signal comes for it, the
   timer or input stops it, it called a device (the firmware began a new slice then, so its own is over;
-  without this a thread giving a robot commands kept another from running for ticks:
+  without this a thread giving a robot commands would keep another from running for ticks:
   `aThreadWalksARobot...`), or the timer went off while the kernel ran: **`board.expired()`** (the
   user's, 2026-12-29) says whether a slice ran out since it was last asked, a read clearing it, as
   Linux's tick in the kernel leaves `need_resched` for the syscall's end. Without it a loop whose steps
-  divide the slice evenly had the timer fire in the kernel every time, and no other process ran again
+  divide the slice evenly would have the timer fire in the kernel every time, and no other process run
   (`aLoopOfSyscallsOfAnyLengthLeavesTheOthersTheirTurns`). It's answered by the host's function, no
   freeze, as it's asked at every syscall. No `board.timer` (the user's): the slice is the firmware's.
 - **A program's own code can lock mcos up, and that's the program's bug** (the user's, 2026-12-29): mcos
@@ -1017,8 +1017,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   tick).
 - **The kernel's log** (`k.log`, `sys.klog`; `dmesg`, in OpenOS's colors and columns, `-w`): devices
   joining and leaving, mounts, crashes, `printk`, and nothing a device gives (the user's, 2026-12-31, as Linux's:
-  the queues are too busy for a log, and OpenOS's showed every signal; `evtest` shows what a device gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
-- **`evtest [device]`** (the user's, 2026-12-31, for what people used OpenOS's `dmesg` for) prints what any device's
+  the queues are too busy for a log; `evtest` shows what a device gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
+- **`evtest [device]`** (the user's, 2026-12-31) prints what any device's
   queues give, a line an item in `seq` order: Linux's, which is for input devices, made for every device. Keys are
   watched at `/dev/tty`, each going down, repeating and up (the user's: it pushes the kitty keyboard protocol's
   flags while it runs, `ESC[>27u`, which the terminal has for it; `-a`, showkey's, leaves the keyboard as it is): each goes to whoever reads first, and the console reads every terminal's, so a terminal's own
@@ -1110,7 +1110,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   tag, its language entries, and its art from a script.
 - **Work for the server thread is always queued** (`MinecraftServer.schedule`), never handed to
   `execute`: once the server is stopping, `execute` runs the task on the calling thread (a CPU's),
-  which then touches the world off its thread (a stopping server deadlocked on it).
+  which then touches the world off its thread (a stopping server deadlocks on it).
 - **A test opens a menu or sends as the mod does** (`ModMenus.open`, `ModNetwork.send`,
   `GameTests.serverPlayer`): the loaders need their part.
 - **A change to an mcos program** (`lua/mcos/bin/<name>`) updates its man page
@@ -1127,7 +1127,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 
 ## Pitfalls
 
-Lessons from mistakes, each with its test:
+What's easy to get wrong here, and why, each with the test that catches it:
 - **Check a game API in the plain game's jar** (Loom's `minecraft-common-deobf`), not NeoForge's
   patched one: common code is built against the plain game (`onAddedToLevel` is NeoForge's).
 - **A mob's speed is squared:** `Mob.setSpeed` makes it the forward push too, so a mob moves as a
@@ -1135,26 +1135,23 @@ Lessons from mistakes, each with its test:
 - **A host that shows a changed power state sends its board's state:** the board doesn't then (a
   case's block update carries its block entity); a golem's entity data doesn't.
   (`BotGolemClientGameTest`)
-- **A poll takes nothing:** a device file's `events` must not use up what a read would
-  give; what it had to take is the file's to give next. (`pollingADeviceFileTakesNothingAReadWouldGive`)
+- **A poll takes nothing:** what a poll has to take to answer is the file's to give the next read.
+  (`pollingADeviceFileTakesNothingAReadWouldGive`)
 - **An ioctl passes exactly the arguments given:** `table.pack(arg, ...)` adds a nil, and a
   method can tell nil from left out.
 - **News is pending until the program looks:** interrupts are level-triggered, so news a device
-  raises once and doesn't hold pending is lost if nothing was waiting at that moment (an internet
-  card's log entry after its request's end). A read that blocks has looked at nothing.
-  (`theLogProgramKeepsEvery...`, `aProgramBlockedReading...`)
-- **A call answers for its own news only:** (before its queues) the internet card cleared its log entry's news at any
-  call on it, so curl reading its own body, between an entry and the kernel's look, left the entry
-  in the card with nothing pending, and the log reader never woke (CI failed now and then). A
-  device's news stays pending till what it's about is taken. (`aLogEntryStaysPendingTillItsTaken...`)
+  raises once and doesn't hold pending is lost if nothing waits at that moment. A read that blocks has
+  looked at nothing. (`theLogProgramKeepsEvery...`, `aProgramBlockedReading...`)
+- **A call answers for its own news only:** a device's news stays pending till what it's about is taken;
+  another call on the device never clears it, or its reader never wakes.
+  (`aLogEntryStaysPendingTillItsTaken...`)
 - **"None" isn't "done":** a method that answers nothing gives `true` through an ioctl, so one whose
   answer means none says nil (`Result.ok((Object) null)`). (`aMethodWhoseAnswerIsNoneSaysNil`)
-- **A write up to PIPE_BUF is atomic** (POSIX's, as Linux keeps it): a pipe that took what fit and
-  waited with the rest split a short write around another writer's, so two writers' lines could mix.
-  A write of at most PIPE_BUF bytes waits until all of it fits; a larger one may be split. And a
-  file polls `OUT` only when a write wouldn't wait (a pipe with PIPE_BUF free, a pty whose master
-  isn't full): a buffer's poll and its write agree. (`aWriteUpToPipeBufIsNeverSplit`,
-  `aPtysTerminalEndIsntWritableWhileItsMasterIsFull`)
+- **A write up to PIPE_BUF is atomic** (POSIX's, as Linux keeps it): a pipe that takes what fits and
+  waits with the rest mixes two writers' lines. A write of at most PIPE_BUF bytes waits until all of it
+  fits; a larger one may be split. And a file polls `OUT` only when a write wouldn't wait (a pipe with
+  PIPE_BUF free, a pty whose master isn't full): a buffer's poll and its write agree.
+  (`aWriteUpToPipeBufIsNeverSplit`, `aPtysTerminalEndIsntWritableWhileItsMasterIsFull`)
 - **Never drain and refill a bounded queue another thread fills:** keep what's left of an item
   beside the queue. (`readsSmallerThanAPiece...`)
 - **Edit by matching text, never by line numbers:** an earlier edit moves the lines.
@@ -1167,126 +1164,109 @@ Lessons from mistakes, each with its test:
 - **An ignored signal stays ignored across spawn** (as across exec): a caller ignoring ^C while it
   waits (`os.execute`, as `system(3)`) gives its child SIGINT back (`sys.spawn`'s `default`), or the
   command can't be stopped. (`controlCDuringOsExecute...`)
-- **A device file reads from its open, so a test's event comes after it:** an event made before
-  the program opens its file is gone, and a game test whose sensor saw its pig as the card went in
-  passed only while `head` happened to open first. A test makes its event once the program waits,
-  or keeps the stimulus going till it's read (a pig stepping back and forth, in reach).
+- **A device file reads from its open, so a test's event comes after it:** an event made before the
+  program opens its file is never read. A test makes its event once the program waits, or keeps the
+  stimulus going till it's read (a pig stepping back and forth, in reach).
   (`mcosReadsAMotionSensorPutInWhileItRunsAsAMobMoves`)
-- **A test's mob stays where the test puts it:** a mob with its AI wanders (through a slow boot, as
-  far as the test's barrier walls), and a teleport has no collisions: that pig, stepped a block from
-  wherever it had got to, was put into a barrier and suffocated, so nothing moved again and its
-  sensor's reader waited for ever (CI, now and then). A mob a test places or steps has no AI
-  (`setNoAi`), and steps between places of the test's own, never from where it wandered.
+- **A test's mob stays where the test puts it:** a mob with its AI wanders, and a teleport has no
+  collisions, so stepping a wandered mob can put it in a wall, where it suffocates. A mob a test places or
+  steps has no AI (`setNoAi`), and steps between places of the test's own.
   (`mcosReadsAMotionSensorPutInWhileItRunsAsAMobMoves`, `aScanSeesTheSixSpacesRoundItAtOnceInItsOwnFrame`)
 - **A test types only once the program waits for it:** keys typed during an earlier read are that
   read's (a program says it's ready with a file). (`rawReadsWaitAsVminAndVtimeSay`)
-- **A buffer fills on demand, not only on its cadence:** a pad whose battery filled its buffer once
-  a second charged nothing for up to a second. (`aBatteryPutInChargesAtOnce`)
+- **A buffer fills on demand, not only on its cadence:** a pad whose battery fills its buffer only once
+  a second charges nothing for up to a second. (`aBatteryPutInChargesAtOnce`)
 - **A menu's contents come after its screen opens:** a layout made in `init` from what the menu
   holds (a crafting card in a slot) sees an empty menu; lay out again when what it depends on
   changes. (`BotGolemClientGameTest`: the crafting panel in the bus panel's place)
 - **A loader's event may come on the network's thread** (Fabric's disconnect does): work for the
   render thread (textures, sounds) goes to the client's thread (`Minecraft.execute`). Timing-bound,
-  so no test catches it reliably: the client test's log showed it.
-
+  so no test catches it reliably: look for it in the client test's log.
 - **An item's data component is immutable and compares by value** (records, strings,
-  `ItemContainerContents`), never an `ItemStack`: NeoForge refuses one when it's set, so a golem
-  picked up holding something crashed there (Fabric doesn't check). Items on an item go in an
-  `ItemContainerContents` (`ModComponents.HANDS`). (`aPlayersHitPicksItUpWithItsParts`, on NeoForge)
-- **A table that reads through to another must not read through what's its own:** a thread's
-  task fields, unset, read its process's (`__index = p`), so a thread started while its main thread
-  waited took that wait as its own and never ran (and could have taken its pending syscall). Own
-  fields answer nil when unset. (`aThreadStartedWhileItsMainThreadWaitsRunsAndFinishes`)
-- **The clock is the firmware's, not a board call:** `board.uptime` was a call to the server thread
-  (a tick each), so a loop reading the time ran a tick a read and its timeouts came late; it's the
-  firmware's `clock` now, answered at once. A read of something the firmware has never goes to
-  the server. (`McosTest.readingTheClockCostsNoTicks`)
-- **A call answered without the server isn't a safe point:** `board.uptime` gave its caller a new
-  slice and never let the host save, so `while true do board.uptime() end` ran for ever with no safe
-  point: the world's save, which waits with no timeout, hung the server, and a kernel's timer never
-  stopped such a process. (`aSaveComesWhileAProgramOnlyMakesCallsTheServerNeverSees`)
+  `ItemContainerContents`), never an `ItemStack`: NeoForge refuses one when it's set, and Fabric doesn't
+  check. Items on an item go in an `ItemContainerContents` (`ModComponents.HANDS`).
+  (`aPlayersHitPicksItUpWithItsParts`, on NeoForge)
+- **A table that reads through to another must not read through what's its own:** a thread's task
+  fields, unset, would read its process's (`__index = p`), so its main thread's wait, or its pending
+  syscall, would look like its own. Own fields answer nil when unset.
+  (`aThreadStartedWhileItsMainThreadWaitsRunsAndFinishes`)
+- **A read of something the firmware has never goes to the server:** a call to the server thread costs a
+  tick, so a loop reading the time through one runs a tick a read, and its timeouts come late. The clock
+  (`board.uptime`) is the firmware's. (`McosTest.readingTheClockCostsNoTicks`)
+- **A call answered without the server isn't a safe point:** if one gave its caller a new slice, `while
+  true do board.uptime() end` would run for ever with no safe point, the world's save (which waits with
+  no timeout) would hang the server, and a kernel's timer would never stop such a process.
+  (`aSaveComesWhileAProgramOnlyMakesCallsTheServerNeverSees`)
 - **A trend needs readings apart:** one look at a file reads it several times (a stat, an open), so a
-  store's last reading was always a moment ago and never showed it charging. Compare against one at
-  least a second old. (`sysShowsThePowerSupplies`)
+  store's last reading is always a moment ago. Compare against one at least a second old.
+  (`sysShowsThePowerSupplies`)
 - **Compare a view's tabs by lane, not identity:** `SideTabs` makes its tabs afresh at each call,
-  so `tab == open` is never true (the open tab's mark never showed). (`BotGolemClientGameTest`: the
-  crafting tab ringed)
+  so `tab == open` is never true. (`BotGolemClientGameTest`: the crafting tab ringed)
 - **A power press can end in an abort at once** (no EEPROM, a program returning in its first turn):
   the light shows what the press came to, from the board (`BoardAssembly.pressPower`, for every
   holder), never "on" for an `ON` press. (`cpuWithoutEepromAbortsAndItsLightBlinks`,
   `aProgramReturningAsItStartsShowsItsAbortAtThePress`)
-- **A file's readiness counts the events it holds:** a poll that took its device's events into its
-  own copy, before the kernel saw the device's line rise, waited for ever: its readiness came only
-  from the kernel's news, and the line was already down. (`theTallyCountsWhatBothSensorsSee...`,
-  two threads on two sensors)
-- **`a and b or c` gives c when b is false:** a redstone file's poll readiness was
-  `hasnews and changed or nil`, so "not changed" became nil, "no PRI of its own", and the
-  device's news (held until it's read) made the poll ready for ever: the door example spun
-  its computer. Write the branch out when b can be false. (`theDoorOpensOnAPress...`)
-- **A test's server ticks at the computer's pace:** a loop ticking every millisecond ran a starved
-  computer's clock ahead of its code on a loaded host (timeouts expired, deadlines passed early),
-  which hid the spinning door. (`TestServer.awaitHost`) Every computer's: a second computer ticked
-  without it answered rsh's probe after its window, now and then, on a loaded host ("unknown host";
-  timing-bound, `rshFindsAnotherComputerByAPrefixEveryTime`).
+- **A file's readiness counts the events it holds:** a poll that takes its device's events into its own
+  copy lowers the device's line, so readiness that comes only from the kernel's news never comes.
+  (`theTallyCountsWhatBothSensorsSee...`, two threads on two sensors)
+- **`a and b or c` gives c when b is false:** write the branch out when b can be false, as a poll's
+  readiness can: nil ("no answer of its own") in place of false makes it ready for ever.
+  (`theDoorOpensOnAPress...`)
+- **A test's server ticks at the computer's pace** (`TestServer.awaitHost`), every computer's in the
+  test: a loop ticking by itself runs a starved computer's clock ahead of its code on a loaded host, so
+  timeouts expire early, and bugs hide. (`rshFindsAnotherComputerByAPrefixEveryTime`)
 - **What a device holds open for a file closes with the file:** an internet request is a connection
-  nothing else ends, so a process that died mid-download kept one of the card's 4 for good, and
-  four of those locked the card. A handle a device answers is a descriptor of the caller's, closed as
-  any of a process's is. (`requestsAProcessLeavesOpenCloseWithItsFile`)
+  nothing else ends, so one a process leaves open would hold its card's place for good. A handle a
+  device answers is a descriptor of the caller's, closed as any of a process's is.
+  (`requestsAProcessLeavesOpenCloseWithItsFile`)
 - **A wait for ever wraps round:** a deadline is now plus its length, and `Long.MAX_VALUE` ticks
-  added to now is in the past, so a Java program's park (`Program.park`) answered at once and spun.
-  Saturate a deadline at the end of time. (`RuntimeTest.callsAreImmediate...`)
-- **A field with nothing to say is put with its none, never left out:** the Disk Station's `get`
-  and the board's `info` put `label` only when there was one (`if (label != null) put`), against
-  "every field always there", so a reader met a key that was sometimes missing. Put `""`.
-  (`aDiskWithNoLabelHasAnEmptyOne`, `eachDeviceSaysWhatItIs`)
-- **What a program can't use isn't offered, and is refused before the call, never after:** a
-  disk's `open` through an ioctl ran (its file made, its handle left open in the disk) and only its
-  answer was refused, a bare string. A method only the kernel can use is in the kernel's
-  `KERNEL_METHODS`: not in `/sys`, its ioctl a method the device hasn't.
-  (`aDisksOpenIsntOfferedThroughItsFileOrSys`)
-- **Taken is what a card did with a frame:** a powered-off card listening for its wake message
-  answered "taken" to every frame and acted only on its wake, so a sender heard success for a frame
-  that went nowhere, and a TCP connection to it waited for ever. A frame is taken only when it's
-  delivered or acted on; anything else is refused, with why.
+  added to now is in the past. Saturate a deadline at the end of time.
+  (`RuntimeTest.callsAreImmediate...`)
+- **A field with nothing to say is put with its none, never left out** (`if (label != null) put` leaves
+  a key that's sometimes missing): put `""`. (`aDiskWithNoLabelHasAnEmptyOne`,
+  `eachDeviceSaysWhatItIs`)
+- **What a program can't use isn't offered, and is refused before the call, never after:** refusing only
+  the answer leaves the call's work done (a disk's `open`: its file made, its handle open). A method only
+  the kernel can use is in the kernel's `KERNEL_METHODS`: not in `/sys`, its ioctl a method the device
+  hasn't. (`aDisksOpenIsntOfferedThroughItsFileOrSys`)
+- **Taken is what a card did with a frame:** a frame is taken only when it's delivered or acted on;
+  anything else is refused, with why. A powered-off card listening for its wake message refuses every
+  other frame, or a TCP connection to it waits for ever.
   (`aFrameHoldingTheWakeMessageTurnsItsComputerOnWhileItsOff`,
   `connectingToAnOffCardListeningForWakeReturnsHostUnreachable`)
 - **A program's strings are bytes; text is UTF-8 in them:** a device's arguments reach the host a
-  char a byte (ISO-8859-1), and so go its answers. A label kept as given was the program's UTF-8
-  bytes, so its limit of 32 counted bytes (8 emoji) and its item showed it garbled; an operator
-  card's `say é` said `Ã©`. Text the host keeps or gives as text goes through `ProgramText`:
-  `text` as it comes in (not UTF-8: refused), `bytes` as it goes out: an hfs disk's paths too, so
-  its host files are named in their text. (`aLabelIsTextOnItsHomeAndItsLimitIsInCharacters`,
-  `aCommandAndWhatTheGameSaidAreTheProgramsUtf8`, `aPathIsUtf8AndItsHostFilesAreNamedInItsText`)
-- **What ends a process never runs its code:** `kill -9` closed a coroutine that had yielded, so its
-  pending `__close` ran on the kernel's coroutine, and one that looped hung mcos; so did the kernel
-  saying a thread's error through its `__tostring`. An ended task's coroutine is dropped where it
-  stopped, never closed, and its error is said without its metamethods (`errortext`).
-  (`aProcessKilledWhileItHadYieldedRunsNoneOfItsCode`, `aThreadsEndRunsNoneOfItsCodeInTheKernel`)
+  char a byte (ISO-8859-1), and so go its answers, so text kept as given is garbled, its length in bytes.
+  Text the host keeps or gives as text goes through `ProgramText`: `text` as it comes in (not UTF-8:
+  refused), `bytes` as it goes out: an hfs disk's paths too, so its host files are named in their text.
+  (`aLabelIsTextOnItsHomeAndItsLimitIsInCharacters`, `aCommandAndWhatTheGameSaidAreTheProgramsUtf8`,
+  `aPathIsUtf8AndItsHostFilesAreNamedInItsText`)
+- **What ends a process never runs its code:** closing a coroutine that yielded runs its pending
+  `__close` on the kernel's coroutine, and saying an error through its `__tostring` runs that there too; one
+  that loops hangs mcos. An ended task's coroutine is dropped where it stopped, never closed, and its error
+  is said without its metamethods (`errortext`). (`aProcessKilledWhileItHadYieldedRunsNoneOfItsCode`,
+  `aThreadsEndRunsNoneOfItsCodeInTheKernel`)
 - **A request given up is taken back:** a program's debug hook can raise an error between a syscall's
-  request and its trap, and the request, left on the task, was made at the process's next stop (a write
-  nobody asked for any more). What leaves a request and stops takes it back however it's left: `sys`'s
-  wrappers close their task (`local me <close> = running`).
-  (`aHooksErrorLeavesNoCallToBeMadeLaterAndItsOwnCallsAreItsOwn`)
+  request and its trap, and a request left on the task is made at the process's next stop. What leaves a
+  request and stops takes it back however it's left: `sys`'s wrappers close their task
+  (`local me <close> = running`). (`aHooksErrorLeavesNoCallToBeMadeLaterAndItsOwnCallsAreItsOwn`)
 - **Data that comes by two ways keeps its order only where they meet:** after a load, a wait's answer
-  brought keys typed since, and they went into the program's ring ahead of those the save held (`cdab`),
-  as the answer was put away before the push was taken. The older way is emptied first. CI showed it as a
-  test failing now and then: a rare failure is a real order of events till it's shown not to be, and the
-  test then makes that order on purpose. (`whatsTypedRightAfterALoadComesAfterWhatTheSaveHeld`)
-- **A thing made two ways is closed two ways:** an accepted socket had a `close` of its own, a copy of a
-  connected one's, so a fix to one missed the other. One function closes a connection (`net.lua`'s
-  `shut`). (`whatNobodyWillReadIsAnsweredReset`)
-- **A relay never waits on one side only:** `rsh` wrote a command's input while the command, not reading
-  yet, waited for its output to be taken, so each end waited for the other for ever; and a command that
-  never read its input hung `rsh` at its end. A relay writes only where there's room (`rshd` polls
-  `OUT`), or gives each way a thread (`rsh`, as BSD's forked), and reads to the end before it closes.
-  (`rshOfACommandThatWritesMuchBeforeItReadsGivesAllOfIt`, `rshOfACommandThatLeavesItsInputUnread...`)
-- **"There's no such thing" is a fact to look up, as any:** the manual was told a terminal says nothing of a key's
-  release, from what a VT100 does and a summary's word, while `TerminalKeyboard` had had it for months. Before a
-  page, or an answer, says what the mod can't do, grep for it. (`everyKeyUpAndDownIsSaidAndTheKeyboardGivenBack`)
-- **A thing in two blocks breaks as one:** a robotic piston's arm, mined, left its piston whole and its program
-  believing it out; the piston, broken, left its arm standing. What vanilla does for its own two-block things (a
-  piston's head: `affectNeighborsAfterRemoval`, `canSurvive`) ours do, and the block's own moves say they're a
-  piston's (`UPDATE_MOVE_BY_PISTON`), so only a break breaks. (`anArmBrokenBreaksItsPiston`, `aPistonBrokenTakesItsArms`)
+  brings keys typed since, and the program's ring holds those the save kept: the older way is emptied
+  first. A rare failure is a real order of events till it's shown not to be, and its test makes that order
+  on purpose. (`whatsTypedRightAfterALoadComesAfterWhatTheSaveHeld`)
+- **A thing made two ways is closed two ways:** an accepted socket and a connected one have one function
+  that closes a connection (`net.lua`'s `shut`), so a fix to it reaches both.
+  (`whatNobodyWillReadIsAnsweredReset`)
+- **A relay never waits on one side only:** writing a command's input while the command waits for its
+  output to be taken, each end waits for the other for ever. A relay writes only where there's room
+  (`rshd` polls `OUT`), or gives each way a thread (`rsh`, as BSD's forked), and reads to the end before it
+  closes. (`rshOfACommandThatWritesMuchBeforeItReadsGivesAllOfIt`,
+  `rshOfACommandThatLeavesItsInputUnread...`)
+- **"There's no such thing" is a fact to look up, as any:** before a page, or an answer, says what the
+  mod can't do, grep for it. (`everyKeyUpAndDownIsSaidAndTheKeyboardGivenBack`)
+- **A thing in two blocks breaks as one:** a robotic piston and its arm do what vanilla's own two-block
+  things do (a piston's head: `affectNeighborsAfterRemoval`, `canSurvive`), and the block's own moves say
+  they're a piston's (`UPDATE_MOVE_BY_PISTON`), so only a break breaks. (`anArmBrokenBreaksItsPiston`,
+  `aPistonBrokenTakesItsArms`)
 - An hfs file shows its writes only at close: watch a file a program keeps open on `/tmp` (tmpfs).
 - Typing more than a terminal's `data` holds at once in a test (`Terminal.INPUT_CAPACITY`, 1024 bytes) drops the rest: split lines.
 - Lua 5.5 for-loop variables are constants (a compile error when the script loads: `LuaScriptsTest`
@@ -1299,76 +1279,57 @@ Lessons from mistakes, each with its test:
 - A class in the mixin package can't be loaded as an ordinary class (Mixin reserves the package):
   helpers the mixins call live elsewhere (`entity/GolemFear`), and each mixin is its own file.
 - **What's taken while blocking may be what the wait is for:** a command refused busy takes the
-  device's results into its files before it blocks, and those can hold the running command's
-  (it came between the refusal and the look): a wait for it then never wakes, as nothing is
-  left to raise the interrupt (the square example hung on a loaded host). A command whose blocking
+  device's results into its files before it blocks, and those can hold the running command's (it came
+  between the refusal and the look), leaving nothing to raise the interrupt. A command whose blocking
   took anything asks again before it blocks. (`aCommandWhoseWaitEndedAsItWasRefusedRunsAtOnce`)
-- **Two devices sharing one busy state need one wake:** a robot's crafting card was refused busy
-  while the robot walked, and mcos listened on the card, whose line never rose when the walk ended.
-  A device busy for another's sake names it, and the waiter hears that one.
+- **Two devices sharing one busy state need one wake:** a device busy for another's sake (a crafting
+  card, while its robot walks) names it, and the waiter hears that one; its own line never rises.
   (`BufferedWaitsMcosTest`: the robot and its card)
-- **A wait's reason is reserved:** mcos blocks on `busy` and `held` from any device, so a field
-  capture failing `held` (the target in another field) waited for ever. Only refusals say them.
-  (`whatAnotherFieldHoldsCantBeCapturedAndSaysSo`)
-- **The game saves what an entity's movement set:** a golem saved mid-step (its walk turning its
-  gravity off) loaded floating, never on the ground, so it never thawed and never walked again; and
-  a field's hold left its gravity off too. What a move sets is put back at a load and a freeze.
-  (`savedMidWalkItLoadsWithGravity`, `heldMidWalkAndLetGoItThawsAndItsWalkEnds`)
+- **A wait's reason is reserved:** mcos blocks on `busy` and `held` from any device, so only refusals
+  that a device's news ends say them. (`whatAnotherFieldHoldsCantBeCapturedAndSaysSo`)
+- **The game saves what an entity's movement set:** a golem saved mid-step has its gravity off (its
+  walk's doing, or a field's), and would load floating, never on the ground. What a move sets is put back
+  at a load and a freeze. (`savedMidWalkItLoadsWithGravity`, `heldMidWalkAndLetGoItThawsAndItsWalkEnds`)
 - **An entity's first look at the world comes at its first tick:** a golem just placed isn't on the
-  ground yet, so "not on the ground" made it falling (busy) to a program's first call; a fall needs
-  it to be going down. (`itTakesFromAChestAndPutsBack`)
-- **A close that must send can't block after its descriptor's gone:** a last line to a busy device
-  was lost, its close's retry finding no descriptor (EBADF). A file's `flush` runs first, waiting
-  with the descriptor still open. (`aClosesLastLineWaitsForABusyRobotAndGoes`) And every way a
-  file is closed goes through it: a process's exit released its descriptors straight to the file's
-  close, which dropped the line a busy device refused. An ending process sends its files' last
-  lines first, as Linux's exit flushes them, and is a zombie once they've gone (SIGKILL drops
-  them). (`aLastLineAProcessLeavesForABusyRobotGoesAsItEnds`)
+  ground yet, so a fall needs it to be going down. (`itTakesFromAChestAndPutsBack`)
+- **A close that must send can't block after its descriptor's gone:** a file's `flush` runs first,
+  waiting with the descriptor still open, and every way a file is closed goes through it. An ending
+  process sends its files' last lines first, as Linux's exit flushes them, and is a zombie once they've
+  gone (SIGKILL drops them). (`aClosesLastLineWaitsForABusyRobotAndGoes`,
+  `aLastLineAProcessLeavesForABusyRobotGoesAsItEnds`)
 - **A golem resting on its own legs is on the ground:** `fly()` takes off where it stands, its torso
-  on its legs (solid), so `onGround()` stayed true and a hovering golem took no shove. Whether it
-  stands asks `standing()` (on the ground, thrusters off). (`shovedInTheAirItSaysSoAndStaysWhereItWasPut`)
+  on its legs (solid), so `onGround()` stays true while it hovers. Whether it stands asks `standing()`
+  (on the ground, thrusters off). (`shovedInTheAirItSaysSoAndStaysWhereItWasPut`)
 - **A walk keeps it off the game's ground:** its steps move it with gravity off, so the game's
-  `onGround` goes false, and for a tick after a walk it looked to be falling (a fall said, no drop)
-  and pushable (of two golems walking into each other, the one stopped first was shoved aside by the
-  other). A walk's end puts it on the ground (`endWalk`); `standing()` counts a walk as standing.
+  `onGround` goes false, and right after a walk it would look to be falling, and pushable. A walk's end
+  puts it on the ground (`endWalk`); `standing()` counts a walk as standing.
   (`twoGolemsWalkingIntoEachOtherAreBothBlocked`, `aPigInItsWayIsShovedAsideAndItWalksOn`)
-- **What no program asked for moves nothing a program's commands go from:** only a command's end or
-  a stop moves where its next command goes from. A fall now leaves that point where it was, so the
-  robot landed off its spot, and the shove watch took that as a shove: a fall's end marks its drift
-  said (its landing's notice says it). A fall's landing is said only for a fall whose start was
-  said (one golem set down settles before its program runs: a start dropped, its landing looked
-  like a new fall). (`aFallIsSaidAsItBeginsAndAsItLandsAndWhileItFallsItsBusy`) And a drifted command reads its drift before it begins (a command
-  running has none). (`aFallLeavesWhereItsLastCommandLeftItTillAStop`)
-- **A robot body's `stop` is its board's reset too:** power-on stops it (`accepting(false)`), while a
-  golem just placed is still settling, so a stop that kept a fall's speed let it sink into the
-  floor, the game pushed it out sideways, and its first command met a shove. What a program's
-  stop means goes in the device's `stop`, never the body's. (`stopWithForceStopsAFallWhereItIs`;
-  the hands tests' first commands)
-- **An API shape nobody asked for is a spec departure:** a `set(action)` dispatcher was put on
-  robotics so its driver had one method to write to, then copied to the field, crafting, Bluetooth,
-  operator and Disk Station cards: a second door into every command, and results named after an
-  action table, not the method called. (The operator card's `get` was one: its last answer again.) A `/dev` file's text is its driver's to map onto the methods;
-  a device's API grows only by what's asked for. (`OneDoorTest`)
-- **An answer at once can become an event:** a command taken while its robot was held is given
-  again once let go, and its refusal then was put in its end as a free-form why (`no legs`), and
-  one that ended as it was given (a turn off its spot, drifted) got a second end. A refusal that
-  can be given again has its result's shape (a `fault`, `DeviceQueues.refused`), and no why is
-  built but by its own method (`DeviceQueues.add` refuses one, `ended` is a success's).
-  (`whatItNeedsMissingIsAFault...`, `aTurnTakenWhileHeld...EndsDriftedOnce`)
-- **A host's error text is the host's:** a disk's missing file was named by Java's
-  `NoSuchFileException`, the server's own path into the world save, and a device's exception went
-  to the program as its text. A failure names what the program knows (its path on the disk), and
-  what the host threw is a fault that says only its condition, the exception logged.
-  (`aFileTheHostFindsMissingIsNamedByItsPathOnTheDisk`, `aFaultNeverSaysTheHostsError`)
-- **A shape changed is every reader's change:** the kernel's label call matched the board's
-  refusal by its text (`can't have`), and once failures became tables it matched nothing: a device
-  with no home for a label said EINVAL, not EPERM, and the label test only read the exit status.
-  When a value's shape changes, grep every reader of it, Lua's too; a test reads the errno itself.
+- **What no program asked for moves nothing a program's commands go from:** only a command's end or a
+  stop does. So a robot lands from a fall off its spot: the fall's end marks its drift said, or the shove
+  watch takes it for a shove; its landing is said only for a fall whose start was said; and a drifted
+  command reads its drift before it begins (a command running has none).
+  (`aFallIsSaidAsItBeginsAndAsItLandsAndWhileItFallsItsBusy`, `aFallLeavesWhereItsLastCommandLeftItTillAStop`)
+- **A robot body's `stop` is its board's reset too:** power-on stops it (`accepting(false)`) while a golem
+  just placed is still settling. What a program's stop means goes in the device's `stop`, never the
+  body's. (`stopWithForceStopsAFallWhereItIs`; the hands tests' first commands)
+- **An API shape nobody asked for is a spec departure:** a `set(action)` dispatcher is a second door into
+  every command, and its results are named after an action table, not the method called; a `get` that gives a
+  call's last answer again is another. A `/dev` file's text is its driver's to map onto the methods; a
+  device's API grows only by what's asked for. (`OneDoorTest`)
+- **An answer at once can become an event:** a command taken while its robot is held is given again once
+  let go, and its refusal then is its end. A refusal that can be given again has its result's shape (a
+  `fault`, `DeviceQueues.refused`), and no why is built but by its own method (`DeviceQueues.add` refuses
+  one, `ended` is a success's). (`whatItNeedsMissingIsAFault...`, `aTurnTakenWhileHeld...EndsDriftedOnce`)
+- **A host's error text is the host's:** Java's names the server's own paths. A failure names what the
+  program knows (its path on the disk), and what the host threw is a fault that says only its condition,
+  the exception logged. (`aFileTheHostFindsMissingIsNamedByItsPathOnTheDisk`,
+  `aFaultNeverSaysTheHostsError`)
+- **A shape changed is every reader's change:** when a value's shape changes, grep every reader of it,
+  Lua's too. A test reads the errno itself: an exit status hides a wrong one.
   (`aLabelsErrnoComesFromItsFailuresShape`)
-- **A wait is the board's to say:** only the board knows the id whose news ends a wait, so a
-  device's own guard that gave its refusal word (a crafting card given a craft while one ran, a
-  robot's body saying held) made a `busy` or `held` with no id, one mcos would wait on for ever. A
-  device past the board's check that meets a wait is the host's bug: an `internal_error`.
+- **A wait is the board's to say:** only the board knows the id whose news ends a wait, so a `busy` or
+  `held` a device builds itself has none, and mcos waits on it for ever. A device past the board's check
+  that meets a wait is the host's bug: an `internal_error`.
   (`aCraftGivenPastTheBoardWhileOneRunsIsAnInternalError`, `aWaitItsBodySaysIsAnInternalError...`)
 - **A search's view of the world goes into the server's cache:** the game's pathfinding context
   caches what each place is (`PathTypeCache`, the server's, every mob's), so a search that sees a
@@ -1377,25 +1338,19 @@ Lessons from mistakes, each with its test:
   flight's context judges an unloaded chunk's places open without caching them.
   (`aSearchIntoAChunkNotLoadedLeavesTheServersCacheOfPlacesAlone`; the stress test's chunk-bounded
   searches run last for it)
-- **A floor under something solid isn't a floor:** a golem's floor scan took the highest surface
-  its body fit on within its drop, so under a wall it found the space below the wall's floor, and
-  pathfinding (its elevation free) routed "down" through solid stone. A drop is the first floor
-  straight under its feet, its body fitting where it is. (`aWayRoundFartherThanTheRangeIsBlocked`,
-  `aWalkWithNoWayNearerEndsBlockedOnTheLastMiddleItReached`: seen failing, a maze's air under them)
-- **To pass one entity, exempt that entity, never collisions:** a landing's last 3 blocks moved by
-  `setPos` (no collision), only so the torso could settle through its own solid legs, and so passed
-  through any roof or slab there too, against "never through blocks". The torso's `canCollideWith`
-  now skips just the legs it lands on, and it moves with the world's collisions all the way.
-  (`aLandingIsBlockedByABlockInItsLastBlocksAsAnywhere`, seen failing on the old landing)
-- **A carry moves what's the frame's, never what's the world's:** a field's carry moved a
-  pathfinding walk's whole stride, the way its search found round a wall too, so let go a block
-  back, the way's turn cut through the wall (which hadn't moved), and the walk said `blocked` by
-  what its way should have expected. The line and the target are its frame's (carried); a found way
-  is dropped and searched again. (`heldMidWayRoundAWallAndLetGoItsWalkGoesOnToItsEnd`)
-- **What a hold remembers outlasts a save:** a golem held in a field kept where the field took it
-  (`frozenAt`) only in memory, so loaded mid-hold it was taken afresh where it lay, the carry before
-  the save never reached its origin, and once let go it read as drifted by it. A state a later
-  event computes from is saved with what holds it. (`heldCarriedAndSavedItsOriginIsCarriedOnceLetGo`)
+- **A floor under something solid isn't a floor:** the highest surface its body fits on within its drop may
+  be under a wall's floor, a way down through solid stone. A drop is the first floor straight under its
+  feet, its body fitting where it is. (`aWayRoundFartherThanTheRangeIsBlocked`,
+  `aWalkWithNoWayNearerEndsBlockedOnTheLastMiddleItReached`)
+- **To pass one entity, exempt that entity, never collisions:** a landing settles through its own solid
+  legs because the torso's `canCollideWith` skips just them; `setPos`, which has no collisions, would take it
+  through a roof or a slab too. (`aLandingIsBlockedByABlockInItsLastBlocksAsAnywhere`)
+- **A carry moves what's the frame's, never what's the world's:** a walk's line and target are its
+  frame's, so a field's carry moves them; a way its search found round a wall is the world's (the wall
+  hasn't moved), so it's dropped and searched again. (`heldMidWayRoundAWallAndLetGoItsWalkGoesOnToItsEnd`)
+- **What a hold remembers outlasts a save:** a state a later event computes from (where a field took a
+  golem, `frozenAt`) is saved with what holds it, or a golem loaded mid-hold loses the carry before the
+  save. (`heldCarriedAndSavedItsOriginIsCarriedOnceLetGo`)
 - **A block's state isn't the block:** leaves change state as their log goes, crops as they grow;
   what's tied to a block (a golem's breaking) compares the block, not its state.
   (`aBlockWhoseStateChangesWhileItsBrokenStillBreaks`)
@@ -1405,102 +1360,89 @@ Lessons from mistakes, each with its test:
 - Mouse buttons are SDL-numbered (left 1, right 3): use the constants. SDL sends typed characters
   only while text input is on: a screen that takes typing turns it on.
 - `.gitignore` patterns without a leading `/` match at any depth: anchor root-only rules.
-- **Fabric's client tests use common code too:** `:common`'s compile doesn't build them, so a
-  signature changed in common (a field's listener, its `hold`) broke only the full run, twice. After
+- **Fabric's client tests use common code too:** `:common`'s compile doesn't build them. After
   changing a common method's signature, compile `:fabric:compileGametestJava` before `testAll`.
 - **A gate reads the gated command's own exit:** `./gradlew testAll ...; echo "exit $?"` run in the
-  background reports the echo's status, always 0, so two commits went in on a failing `testAll` (a
-  listener's signature changed under a Fabric client test). Run it with nothing after it, and read
-  its own status.
-- **A game test's `maxTicks` is a deadline it isn't about:** one booting mcos off a disk (a board
-  call a read, a tier 1's the slowest) took over 400 ticks on a loaded host now and then; such a
-  test gets thousands (the tree job's 3000), as it waits for the state it needs anyway.
-  (`aNewEepromBootsMcosFromATier1Disk`)
-- **A file a test reads is the test task's input:** the dictionary test read `.agents/FIELDS.md`,
-  undeclared, so a change to it alone left the tests up to date, never run, and broken words passed.
-  Declare it (`inputs.file`, as `docs/` is). (`FieldDictionaryTest`, seen passing a broken dictionary)
+  background reports the echo's status, always 0. Run it with nothing after it, and read its own status.
+- **A game test's `maxTicks` is a deadline it isn't about:** one booting mcos off a disk (a board call a
+  read, a tier 1's the slowest) takes hundreds of ticks on a loaded host; such a test gets thousands (the
+  tree job's 3000), as it waits for the state it needs anyway. (`aNewEepromBootsMcosFromATier1Disk`)
+- **A file a test reads is the test task's input:** undeclared, a change to it alone leaves the tests up
+  to date, never run. Declare it (`inputs.file`, as `docs/` and `.agents/FIELDS.md` are).
+  (`FieldDictionaryTest`)
 - `GameTestHelper.assertValueEqual` throws on a null value (it calls `value.equals`), crashing the
   test server instead of failing the test: compare with `Objects.equals` in an `assertTrue`.
-- **`x or "-"` hides a false:** `/sys` shows an attribute with nothing to say as `-`, and a lossy
-  queue's `lossless` read `-`, not `false`. Ask `x == nil` when false is an answer.
-  (`sysShowsADevicesQueues`)
+- **`x or "-"` hides a false:** ask `x == nil` when false is an answer (a lossy queue's `lossless` in
+  `/sys`). (`sysShowsADevicesQueues`)
 - **What a program polls for and never takes makes every poll ready:** a file's `PRI` is every queue it
   listens to. Reading a state file from its start drops its events (what's lossy), never its results, so
   a program that sets a card and only reads its state again must listen to `events` alone, or its own
   sets' results wake it for ever. (`theDoorOpensOnAPressAndClosesWhenNothingChanges`)
-- **One word for two limits is a trap:** a frame too long said `limit {of = "data"}`, as a full card
-  does, so a kernel trying again when the card is full would have tried for ever. Each limit has its
-  own `of`. (`aFrameTooLongIsRefusedAndFramesWaitInOrderWhileAProgramRuns`)
-- **A fixed sleep isn't another thread's progress:** tests slept 0.2 s for a thread to be waiting in its call,
-  and on a loaded host it had not got there: the stop meant to end its wait came first, a legal order with
-  another answer. A test waits for the state it needs (`thread:status()`, `sys.threads()`: `suspended`).
+- **One word for two limits is a trap:** a frame too long and a full card are two limits, and only the
+  second is worth another try, so each has its own `of` (`frame`, `data`).
+  (`aFrameTooLongIsRefusedAndFramesWaitInOrderWhileAProgramRuns`)
+- **A fixed sleep isn't another thread's progress:** on a loaded host the thread may not have got there. A
+  test waits for the state it needs (`thread:status()`, `sys.threads()`: `suspended`).
   (`aRobotsStopEndsTheThreadsWaitingOnItsCardForItsMoves`)
 - **A full queue isn't full for good:** the firmware takes a few items ahead as any wait ends, which frees
   room in the device, so an action given to a device just filled may go. A test that needs one held up
-  has its program give actions till none goes (`GIVE`'s `stuck`): counting ticks with the device full wasn't
-  enough, as on a starved host they pass while the computer runs nothing. (`aProgramThatNeverReadsItsOwnResultsWaitsOnItself...`, failing on CI)
-- **A wait that's already true waits for nothing:** the harness's `untilIdle`, called right after a test gave the
-  server something to do, found the computer idle still and returned before it was done, so what the test did next
-  raced it (`nc`'s datagram and the `cp` of what it heard, failing once in many loaded runs). A wait for the end of
-  something counts what hasn't begun. (`idleIsAfterWhatTheServerWasGivenToDo`)
-- **Without job control, a background command reads `/dev/null`** (POSIX's): mcos's sh left it the terminal, so a
-  `nc -ul 7 &` took the rest of the next line typed after its first letter. It looked like a test failing now
-  and then, its command never run: a half-typed line on the screen is somebody else reading the keys.
+  has its program give actions till none goes (`GIVE`'s `stuck`); ticks with the device full don't say it,
+  as on a starved host they pass while the computer runs nothing.
+  (`aProgramThatNeverReadsItsOwnResultsWaitsOnItself...`)
+- **A wait that's already true waits for nothing:** a computer given something to do is idle still till it
+  begins, so a wait for the end of something counts what hasn't begun (the harness's `untilIdle`).
+  (`idleIsAfterWhatTheServerWasGivenToDo`)
+- **Without job control, a background command reads `/dev/null`** (POSIX's), or it takes what's typed at
+  the shell. A half-typed line on the screen is somebody else reading the keys.
   (`aBackgroundJobNeverTakesWhatsTypedAtTheShell`)
-- **A test that changes what every test shares takes its lock:** tests run side by side, and one class changed the
-  internet cards' policy without `McosTest.INTERNET_POLICY`, putting the default back under another's request
-  (curl's 7 for 18). Every test that reaches `InternetCard.policyFrom` has the `@ResourceLock`.
-- **A burst isn't one moment to a reader:** a test filling a queue past its room expected an exact count
-  lost, but the first item wakes the kernel, which may take one mid-burst. Assert what holds however it
-  falls: what's read and what's `lost` add up to what was made. Nor do two items put in one after the other end
-  a wait together: the first ends it at once. A test wanting both has its program wait for a key typed after them.
-  (`aLateReaderIsToldAllItLostAndAnotherLosesNothing`,
+- **A test that changes what every test shares takes its lock:** every test that reaches
+  `InternetCard.policyFrom` has the `@ResourceLock` (`McosTest.INTERNET_POLICY`), and sets its internet up
+  through `TestInternet`.
+- **A burst isn't one moment to a reader:** the first item wakes the kernel, which may take one mid-burst.
+  Assert what holds however it falls: what's read and what's `lost` add up to what was made. Nor do two
+  items put in one after the other end a wait together: a test wanting both has its program wait for a key
+  typed after them. (`aLateReaderIsToldAllItLostAndAnotherLosesNothing`,
   `anIdGivenTwiceIsOneEntryWithBothItsQueues`)
-- **Unloading isn't stopping:** one call told devices both "your program's gone" and "your program's
-  saved", so a cabled device still loaded lost its results as its computer's chunk unloaded, and a
-  computer loaded before its cables were walked told its program they'd all left. Two different things
-  are two calls. (`aCabledPistonsResultWaitsForItsUnloadedComputer`,
+- **Unloading isn't stopping:** "your program's gone" and "your program's saved" are two calls
+  (`accepting(false)`, `suspend`): a cabled device still loaded keeps its results for a computer whose
+  chunk unloads, and a computer loaded before its cables are walked isn't told they all left.
+  (`aCabledPistonsResultWaitsForItsUnloadedComputer`,
   `aLoadedComputersProgramIsntToldItsCabledDevicesLeft`)
 - **A device that left begins again:** its counter, what the kernel had taken of it and whoever waits on it
   are all about the device as it was. Each is put right as the bus says `left` (`k.left`), or a file open
   on it skips the returned device's items as old ones, and what waited on its full queue waits for ever.
   (`aFileReadsOnWhenItsDeviceIsBackWhatItHadFirst`, `anActionHeldUpByAFullQueueEndsAsItsDeviceGoes...`)
-- **Listen only to what was just found empty:** a poll listened to a device's queues that it hadn't been
-  asked about, or whose items it never takes; they had something in them, so the idle wait ended at once,
-  for ever. (`aPollThatDoesntAskForARequestsNewsRests`,
+- **Listen only to what was just found empty:** a queue listened to with something in it, one the poll
+  wasn't asked about or whose items it never takes, ends the idle wait at once, for ever.
+  (`aPollThatDoesntAskForARequestsNewsRests`,
   `aPollOfAFileOpenOnlyToWriteWaitsWithoutSpinning...`)
 - **Every board call the server answers ends a task's turn,** not only a device's method: the firmware
-  begins a new slice at each, so a loop of `ioctl read`s or `sys.devices` kept the others from running.
-  A new board call sets `called`. (`aLoopThatOnlyAsksTheBoardLeavesTheOthersTheirTurns`)
-- **What the kernel does only when idle never happens beside a busy program:** hot-plug was looked at in
-  the idle wait, so while any program computed no device came or went. Work the kernel owes is done each
-  pass. (`aDevicePutInIsSeenWhileAProgramNeverWaits`)
+  begins a new slice at each, so a loop of them would keep the others from running. A new board call sets
+  `called`. (`aLoopThatOnlyAsksTheBoardLeavesTheOthersTheirTurns`)
+- **What the kernel does only when idle never happens beside a busy program:** work the kernel owes
+  (hot-plug) is done each pass. (`aDevicePutInIsSeenWhileAProgramNeverWaits`)
 - **What a program makes up, the server holds:** ids, queue names, a call's arguments kept in its result, a
-  URL in a log were as long as a program liked, in the server's memory and its save, not the program's
-  RAM. Anything of a program's kept past its call has a bound, and what it's given ahead counts against
-  its memory before it arrives. (`namesAreBoundedAndMadeUpOnesArentKept`,
+  URL in a log are in the server's memory and its save, not the program's RAM. Anything of a program's kept
+  past its call has a bound, and what it's given ahead counts against its memory before it arrives.
+  (`namesAreBoundedAndMadeUpOnesArentKept`,
   `whatADeviceCantTakeIsTheProgramsErrorAndTooMuchIsRefused`, `aFloodToAProgramWhoseMemoryIsFull...`)
-- **Two steps of one change are one to a save:** the internet card marked a request logged and then put its
-  entry, on two threads' time, so a save between them had neither. What a save reads together changes
-  under one lock. (`anInternetCardsLogOutlastsASave`, failing now and then)
-- **Off the ground isn't falling:** a golem just set down isn't on the ground till the game moves it, and once
-  notices waited for a program to hear them, it said a fall that never was. A fall has nothing right
-  under it. (the golem game tests' first commands: `BotGolem.falling`)
-- **One interrupt for two reasons is nobody's:** the sound card's stood for room after a refused write and for
-  having played out, told apart by flags the last call set, so a write ended another's wait for the end, and
-  a sync after a refused write woke each tick. Say the state in an event, whoever waits for what; flags about
-  who's waiting go wrong as soon as there are two. (`aWriteAfterASyncDoesntKeepItFromSayingItRanOut`,
-  `aWriteAndASyncWaitAtRest`)
-- **A device that a program waits on saves what ends the wait:** the sound card saved nothing, so a program
-  waiting for room as the world was saved waited for ever after a load. (`aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad`)
-  And what a card saves isn't the players': a hub sent them all its cards held. (`whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers`)
-- **What's kept is kept for somebody:** a device held its queues for its unloaded computer's program, but not
-  whose, so another computer on its cable read the first one's results. Anything kept past its owner says
-  who that is, and who finds it compares. (`aDeviceKeepsWhatItHoldsForItsOwnComputerAndStartsOverOnAnothers`,
+- **Two steps of one change are one to a save:** what a save reads together changes under one lock (an
+  internet request marked logged, and its entry in the log). (`anInternetCardsLogOutlastsASave`)
+- **Off the ground isn't falling:** a golem just set down isn't on the ground till the game moves it. A
+  fall has nothing right under it. (the golem game tests' first commands: `BotGolem.falling`)
+- **One interrupt for two reasons is nobody's:** a sound card's room after a refused write and its having
+  played out are states said in an event, whoever waits for which; flags about who's waiting go wrong as
+  soon as there are two. (`aWriteAfterASyncDoesntKeepItFromSayingItRanOut`, `aWriteAndASyncWaitAtRest`)
+- **A device that a program waits on saves what ends the wait,** or the program waits for ever after a
+  load. (`aProgramWaitingForASoundCardsRoomPlaysOnAfterALoad`) And what a card saves isn't the players': it's
+  never sent to them. (`whatAHubsSoundCardHoldsIsSavedAndNotSentToPlayers`)
+- **What's kept is kept for somebody:** anything kept past its owner says who that is, and who finds it
+  compares (a device's queues, kept for its own computer's program: `LastBus`).
+  (`aDeviceKeepsWhatItHoldsForItsOwnComputerAndStartsOverOnAnothers`,
   `aPistonTakenByAnotherComputerStartsOver`)
-- **A reset forgets what's under way, not only what's waiting:** a piston reset mid-push cleared its queue, and
-  the push's end then went into the next program's. (`aMoveUnderWayAsItsProgramEndsIsNoResultOfTheNexts`)
-- **"The battery" is every bay:** a pad charged the first bay's only, once a golem had two. A slot constant is
-  a range's start: loop over its bays. (`aGolemsBatteriesChargeInSeriesFromTheFirstBay`)
+- **A reset forgets what's under way, not only what's waiting:** a piston's move under way would end in the
+  next program's queue. (`aMoveUnderWayAsItsProgramEndsIsNoResultOfTheNexts`)
+- **"The battery" is every bay:** a slot constant is a range's start: loop over its bays.
+  (`aGolemsBatteriesChargeInSeriesFromTheFirstBay`)
 - An empty dedicated server stops ticking after a minute unless `pause-when-empty-seconds=-1`
   (`scripts/devserver.sh` sets it).

@@ -563,8 +563,7 @@ public class GolemPathfindingGameTest {
 	/**
 	 * A wall across its line, within its range (Bug2's way, the user's): it walks the line till the
 	 * wall, goes round it, comes back onto the line past it (a block from it at most), and goes on to
-	 * its target, ending exactly on its middle, facing as it was. (Its old way, the shortest, left the
-	 * line from the start: seen failing.)
+	 * its target, ending exactly on its middle, facing as it was.
 	 */
 	@GameTest(maxTicks = 600)
 	public void aWallAcrossItsLineIsGoneRoundAndItComesBackOntoTheLine(GameTestHelper helper) {
@@ -808,9 +807,7 @@ public class GolemPathfindingGameTest {
 
 	/**
 	 * A search reaching into a chunk not loaded sees nothing there, and leaves the server's cache of
-	 * places (every mob's) alone: once the chunk loads, its ground is ground to everyone. (Cached as
-	 * the nothing the search saw, it stayed nothing, a hole in the world for every mob's way: seen
-	 * failing, and the stress test's ways cut off at chunks had done the same.)
+	 * places (every mob's) alone: once the chunk loads, its ground is ground to everyone.
 	 */
 	@GameTest
 	public void aSearchIntoAChunkNotLoadedLeavesTheServersCacheOfPlacesAlone(GameTestHelper helper) {
@@ -843,8 +840,7 @@ public class GolemPathfindingGameTest {
 	 * across the field) stops it as a block would (the user's, 2026-11-15): it says so, a notice, by
 	 * the thing's type, met on one of its faces, where it stood then, and searches again from there
 	 * (its search sees no things: the same way), stopped by it again while it stays; once it's gone,
-	 * the walk goes on through the gap and ends exactly there. (No notice, the thing walked through:
-	 * seen failing.)
+	 * the walk goes on through the gap and ends exactly there.
 	 */
 	@GameTest(maxTicks = 1200)
 	public void aThingItCantPushOnItsWaySaysSoAndItSearchesAgain(GameTestHelper helper) {

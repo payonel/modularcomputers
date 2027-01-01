@@ -745,8 +745,7 @@ public class GolemWalkGameTest {
 	 * A pig on its line is shoved aside as it comes (the user's, 2026-11-15: what the game lets be
 	 * pushed, it pushes out of its way, by the game's collisions), and it walks on, ending on its
 	 * target's middle; the pig is out of its way, in no block, and the shove is nothing it says (no
-	 * drift: it's on its spot). (It walked through the pig: seen failing; and its walk's end was
-	 * followed by a fall said, with no drop, as gravity came back: seen failing.)
+	 * drift: it's on its spot).
 	 */
 	@GameTest(maxTicks = 200)
 	public void aPigInItsWayIsShovedAsideAndItWalksOn(GameTestHelper helper) {
@@ -774,7 +773,7 @@ public class GolemWalkGameTest {
 	/**
 	 * What can't be pushed stops it as a block does (the user's, 2026-11-15): a standing golem (nothing
 	 * shoves one) ends its walk blocked, by the golem's type, met on its front, on the last block's
-	 * middle it reached. (Blocked by "minecraft:air", the block where the golem stood: seen failing.)
+	 * middle it reached.
 	 */
 	@GameTest(maxTicks = 200)
 	public void aStandingGolemInItsWayBlocksItByItsType(GameTestHelper helper) {
@@ -799,7 +798,7 @@ public class GolemWalkGameTest {
 
 	/**
 	 * An armor stand, which the game won't push, stops it as a block does: blocked by its type, on its
-	 * front. (It walked through it: seen failing.)
+	 * front.
 	 */
 	@GameTest(maxTicks = 200)
 	public void anArmorStandInItsWayBlocksIt(GameTestHelper helper) {
@@ -811,8 +810,7 @@ public class GolemWalkGameTest {
 	/**
 	 * A shove never puts what it pushes into a block (the game's collisions): a pig in a corridor
 	 * can't go aside, so it's pushed ahead, and against the corridor's end it has no room to go, and
-	 * stops the walk as a block does, by the pig, met on its front; the pig never in a block. (It
-	 * walked through the pig: seen failing.)
+	 * stops the walk as a block does, by the pig, met on its front; the pig never in a block.
 	 */
 	@GameTest(maxTicks = 200)
 	public void aShoveNeverPutsWhatItPushesIntoABlock(GameTestHelper helper) {
@@ -841,9 +839,7 @@ public class GolemWalkGameTest {
 
 	/**
 	 * Two golems walking into each other each hold their ground (walking, nothing shoves one): each is
-	 * blocked by the other, by its type, on its front, and stays so. (The first blocked was off the
-	 * game's ground for a tick after its walk, so pushable, and the other shoved it aside and walked
-	 * on: seen failing.)
+	 * blocked by the other, by its type, on its front, and stays so.
 	 */
 	@GameTest(maxTicks = 200)
 	public void twoGolemsWalkingIntoEachOtherAreBothBlocked(GameTestHelper helper) {

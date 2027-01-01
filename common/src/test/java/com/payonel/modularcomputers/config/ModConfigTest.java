@@ -380,7 +380,7 @@ class ModConfigTest {
 
 	/**
 	 * The bot golem's costs are with every other action's (the user's, 2026-11-18): power.cost.robot,
-	 * and their old keys are no settings (renamed: never read).
+	 * and nowhere else (robot.cost is no setting).
 	 */
 	@Test
 	void theRobotsCostsAreUnderPowerCostRobot() {

@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A sound card (user design, 2026-10-24: phase 1, its DAC): programs write samples to its buffer
+ * A sound card (user design, 2026-10-24: a DAC): programs write samples to its buffer
  * and it plays them at its format's rate, as a real card's DAC plays what DMA hands it. It decodes
  * IMA ADPCM itself (a Sound Blaster did). Its buffer holds {@link #BUFFER_SECONDS}; a write takes
  * what fits and says how much (a handshake: nothing dropped). It says how full its buffer is as it plays

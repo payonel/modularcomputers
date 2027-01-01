@@ -44,8 +44,7 @@ operating system works, because the parts are small enough to read.
   redirections, pipelines); line editing is a library, `/lib/readline.lua`.
 - **Interfaces are Linux-shaped.** Devices speak tables; mcos turns them into text, as Linux does.
   A [redstone card](/devices/redstone-card/)'s file is a line a face, not Lua syntax.
-- **No lazy loading, no old compatibility.** A program loads the libraries it asks for, and nothing
-  is kept for the sake of an older way.
+- **No lazy loading.** A program loads the libraries it asks for, when it asks for them.
 
 ## What it needs
 

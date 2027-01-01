@@ -156,8 +156,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	/**
-	 * The bug this design began with: a program that only writes to a device's file never read its
-	 * results, so its writes failed after some 545 (the manual's blink example, after 4 minutes). A file
+	 * A program that only writes to a device's file goes on for ever (the manual's blink example): a file
 	 * open only to write has no pipes, and with no readers a lossless queue's items are dropped.
 	 */
 	@Test
@@ -996,8 +995,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	/**
-	 * A sync waits without spinning, though a write was refused before it (seen failing: the old card's
-	 * interrupt was up from half on).
+	 * A sync waits without spinning, though a write was refused before it: the card's event
+	 * comes as its buffer falls to half, and isn't raised again from there on.
 	 */
 	@Test
 	void aWriteAndASyncWaitAtRest() {
