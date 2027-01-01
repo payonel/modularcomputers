@@ -12,9 +12,8 @@ None known.
 ## Gaps
 
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
-  device reports every change to its state"): the robotic piston (its arms), the photomask (its
-  work), the screen (what it shows; its keys come as data), a case's battery (its charge). Each
-  needs events of its own.
+  device reports every change to its state"): the photomask (its work), the screen (what it shows; its
+  keys come as data), a case's battery (its charge). Each needs events of its own.
 - **A Disk Station's action refused after it's paid.** `DiskStation.onTarget` pays before the action is
   checked, so a clone refused as too large, or an update refused on a raw disk, spends its power for
   nothing. Recommended: check first, then pay.

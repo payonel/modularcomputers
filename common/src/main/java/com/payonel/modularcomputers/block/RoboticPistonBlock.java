@@ -107,7 +107,7 @@ public final class RoboticPistonBlock extends DirectionalBlock implements Entity
 		if (!(state.getBlock() instanceof RoboticPistonBlock piston) || !level.getBlockState(armPos).is(ModBlocks.ROBOTIC_PISTON_ARM)) {
 			return;
 		}
-		level.setBlock(armPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
+		level.setBlock(armPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_MOVE_BY_PISTON); // (taken back, not broken: it's the arm's to know)
 		if (piston.sticky) {
 			PistonStructureResolver resolver = new PistonStructureResolver(level, pos, side, false);
 			BlockState pulled = level.getBlockState(armPos.relative(side));

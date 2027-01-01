@@ -81,7 +81,7 @@ public final class RoboticPistonBlockEntity extends CardHolderBlockEntity {
 		}
 		armsOut.entrySet().removeIf(arm -> {
 			if (arm.getValue() == HELD) {
-				return !armOut(arm.getKey()); // an extended arm stays, unless it's gone (broken)
+				return !armOut(arm.getKey()); // an extended arm stays, unless it's gone (broken, its piston goes too: RoboticPistonArmBlock; a command can take it alone)
 			}
 			if (now < arm.getValue()) {
 				return false;

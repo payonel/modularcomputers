@@ -273,6 +273,24 @@ public class CaseGameTest {
 			.thenSucceed();
 	}
 
+	/** A piston whose arm is broken breaks (as the game's own), so its computer hears it leave the bus. */
+	@GameTest(maxTicks = 400)
+	public void aPistonWhoseArmIsBrokenLeavesItsComputersBus(GameTestHelper helper) {
+		CaseBlockEntity computer = withPiston(helper);
+		var type = com.payonel.modularcomputers.bus.DeviceType.ACTUATOR;
+		helper.startSequence()
+			.thenWaitUntil(() -> shows(helper, "ready"))
+			.thenExecute(() -> {
+				helper.assertTrue(computer.machine().board().bus().devices().stream().anyMatch(device -> device.type() == type), "on its bus");
+				piston(helper).extend(new com.payonel.modularcomputers.runtime.Arguments(List.of("up")));
+			})
+			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, POS.above(2)))
+			.thenExecute(() -> helper.getLevel().destroyBlock(helper.absolutePos(POS.above(2)), true))
+			.thenWaitUntil(() -> helper.assertTrue(computer.machine().board().bus().devices().stream().noneMatch(device -> device.type() == type), "off its bus"))
+			.thenExecute(() -> helper.assertBlockNotPresent(ModBlocks.ROBOTIC_PISTON, POS.above()))
+			.thenSucceed();
+	}
+
 	@GameTest(maxTicks = 100)
 	public void aComputerLoadedOnWithoutItsProgramAborts(GameTestHelper helper) {
 		CaseBlockEntity computer = install(place(helper), true, true); // a Java program: it can't be saved

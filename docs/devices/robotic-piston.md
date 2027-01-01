@@ -28,7 +28,8 @@ For the block, the plain and sticky kinds, and how to place it, see
 
 A push moves the blocks in front of it with vanilla piston mechanics, slide and all: the arm comes
 out, and goes back by itself. A sticky piston pulls back what is in front of its arm
-when the arm retracts. An arm cannot be pushed by other pistons.
+when the arm retracts. An arm cannot be pushed by other pistons. Breaking an arm breaks the piston, as with
+vanilla's, so it leaves the bus.
 
 A piston has a **front**: the side opposite its cable port. A program names a face by the world's
 names or relative to that front, so `front` is the side away from the cable. See

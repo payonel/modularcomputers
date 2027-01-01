@@ -151,4 +151,65 @@ public class RoboticPistonGameTest {
 			.thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, PISTON.above())) // pulled back
 			.thenSucceed();
 	}
+
+	/** The pistons dropped near it. */
+	private static List<net.minecraft.world.entity.item.ItemEntity> dropped(GameTestHelper helper) {
+		return helper.getEntities(net.minecraft.world.entity.EntityTypes.ITEM, PISTON, 4);
+	}
+
+	/** A piston with two arms held out, then {@code broken}, and what's left once it has been. */
+	private static void withTwoArmsOut(GameTestHelper helper, Runnable broken, int drops) {
+		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
+		piston.device().extend(new Arguments(List.of("north")));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.north()))
+			.thenExecute(() -> piston.device().extend(new Arguments(List.of("east"))))
+			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.east()))
+			.thenExecute(broken)
+			.thenIdle(2)
+			.thenExecute(() -> {
+				helper.assertBlockPresent(Blocks.AIR, PISTON);
+				helper.assertBlockPresent(Blocks.AIR, PISTON.north());
+				helper.assertBlockPresent(Blocks.AIR, PISTON.east());
+				var items = dropped(helper);
+				helper.assertTrue(items.size() == drops, "dropped " + items);
+				helper.assertTrue(items.stream().allMatch(item -> item.getItem().is(ModBlocks.ROBOTIC_PISTON.asItem()) && item.getItem().getCount() == 1), "the piston: " + items);
+			})
+			.thenSucceed();
+	}
+
+	/** As the game's own piston (the user's, 2026-12-31): its arm broken, the piston breaks and drops, its other arms gone with it. */
+	@GameTest(maxTicks = 60)
+	public void anArmBrokenBreaksItsPiston(GameTestHelper helper) {
+		var player = GameTests.serverPlayer(helper);
+		player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+		withTwoArmsOut(helper, () -> helper.assertTrue(player.gameMode.destroyBlock(helper.absolutePos(PISTON.north())), "broken"), 1);
+	}
+
+	/** In creative nothing drops, as from any block. */
+	@GameTest(maxTicks = 60)
+	public void anArmBrokenInCreativeDropsNothing(GameTestHelper helper) {
+		var player = GameTests.serverPlayer(helper);
+		player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+		withTwoArmsOut(helper, () -> player.gameMode.destroyBlock(helper.absolutePos(PISTON.north())), 0);
+	}
+
+	/** The other way too: the piston broken, no arm is left standing. */
+	@GameTest(maxTicks = 60)
+	public void aPistonBrokenTakesItsArms(GameTestHelper helper) {
+		withTwoArmsOut(helper, () -> helper.getLevel().destroyBlock(helper.absolutePos(PISTON), true), 1);
+	}
+
+	/** Broken while an arm is still sliding out, it leaves none either. */
+	@GameTest(maxTicks = 60)
+	public void aPistonBrokenAsItsArmSlidesOutLeavesNone(GameTestHelper helper) {
+		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
+		piston.device().extend(new Arguments(List.of("north")));
+		helper.assertBlockPresent(Blocks.MOVING_PISTON, PISTON.north());
+		helper.getLevel().destroyBlock(helper.absolutePos(PISTON), true);
+		helper.startSequence()
+			.thenIdle(10)
+			.thenExecute(() -> helper.assertBlockPresent(Blocks.AIR, PISTON.north()))
+			.thenSucceed();
+	}
 }

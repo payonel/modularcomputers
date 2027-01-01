@@ -46,4 +46,5 @@ Instead of a cable, a [Bluetooth card](/devices/bluetooth-card/) in its slot lin
 
 ## Notes
 
-- The arm is a block of its own, and cannot be pushed.
+- An arm that's out is a block of its own, and cannot be pushed. Breaking it breaks the piston, as with the game's own:
+  the piston drops, with the Bluetooth card in it, its other arms go, and it leaves its computer's bus.
