@@ -14,7 +14,7 @@ speaks HTTP and TLS itself, because a program's Lua cannot do TLS.
 |---|---|
 | Type | `internet` |
 | Address | An expansion slot path such as `exp:0` |
-| Queues | `events` (its access log; lossy); a request's own, `head` and `body` (lossless); a connection's own, `actions` and `data` (lossless), `events` (lossy) |
+| Queues | `events` (its access log; lossy); a request's own, `actions` and `data` (lossless); a connection's own, `actions` and `data` (lossless), `events` (lossy) |
 | Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each request and connection, and each 4 KiB of a body read, or of a connection's data read or written, costs power (a server setting: see [Settings](/settings/#power-cost)) |
 | Limits | How many requests are open per card and on the server, how much of a body waits unread per request, how big a request's body may be, how much a connection holds, and the timeouts: server settings ([Settings](/settings/#internet)) |
 | Info | `kind` (`internet`) |
@@ -71,7 +71,10 @@ local function take(queue)
   sys.poll({[page] = {PRI = queue}})
   return assert(sys.ioctl(page, "read", queue))
 end
-print(take("head").status, take("body"))
+local result = take("actions")             -- how the request went: its response, or why it failed
+if result.ok then
+  print(result.result.status, take("data"))  -- the body, a piece at a time ("": its end)
+end
 sys.close(page)
 ```
 
@@ -103,7 +106,7 @@ why after the time), and how long it took.
 - **Writing** is refused: opening it for writing fails with `EACCES`.
 - **poll:** `IN` and `PRI` while a line of the log waits. A request has its own descriptor to poll.
 
-An ioctl's answer is the method's (`true` for `close`, which answers nothing). A method's failure is
+An ioctl's answer is the method's (a handle as a descriptor, then its number). A method's failure is
 `nil`, its why, `EINVAL` (`EIO` for a `fault`), and the failure itself (below); a card that has gone is `ENODEV`.
 
 ## With evtest
@@ -116,8 +119,8 @@ $ evtest internet0
 Device: internet0, type internet, id:b4c871e3-...
 Queues: events (lossy)
 Testing ... (interrupt to exit)
-1 events event=request method=GET ok=true result.bytes=1256 result.millis=143 result.status=200 url=https://example.com/
-2 events event=request call.args.1=http://127.0.0.1/ call.progress.bytes=0 call.progress.millis=1 call.progress.sent=0 call.progress.status=0 method=GET ok=false reason=loopback url=http://127.0.0.1/ value=127.0.0.1 why=denied
+3 events event=request action=1 method=GET ok=true result.bytes=1256 result.millis=143 result.status=200 url=https://example.com/
+7 events event=request action=5 call.args.1=http://127.0.0.1/ call.progress.bytes=0 call.progress.millis=1 call.progress.sent=0 call.progress.status=0 method=GET ok=false reason=loopback url=http://127.0.0.1/ value=127.0.0.1 why=denied
 ```
 
 The fields are the ones in [the access log](#the-access-log); a connection is a `connect` event. What a request brings isn't printed: a request belongs
@@ -134,7 +137,7 @@ server's own error (Java's) never reaches a program; it goes to the server's log
 | why | fields | when |
 |---|---|---|
 | `bad_argument` | `argument` (its position), `value` (as given), `expected`: `url`, `http`, `host`, `port`, `method`, or `header` | a request or a connection can't be made of it |
-| `bad_state` | `of`, `value`, `expected` | a request or a connection already closed (`of = "handle"`, `expected = "open"`), or its `head` read a second time (`of = "head"`, `value = "read"`, `expected = "unread"`: there's only one) |
+| `bad_state` | `of`, `value`, `expected` | a request or a connection already closed (`of = "handle"`, `expected = "open"`) |
 | `denied` | `reason`, `value` (what was refused) | not allowed: `disabled` (the card is off, `""`, or connections are, `"connect"`), `port` (a port the operator refuses, `"25"`), `credentials` (the URL), `reserved_header` (the header), or the address judged (`"127.0.0.1"`): `admin` (the operator's deny list), `loopback`, `private`, `link_local`, `shared`, `reserved`, `multicast`, `unspecified`, `documentation`, `teredo`, `ipv6` (the host has only IPv6 addresses, and the server doesn't use them) |
 | `limit` | `of`, `max` | `open_requests` (the card's), `body` (its `max` in bytes), `server_requests` (every card's on the server), `memory` (the computer's RAM has no room for a connection's buffers); each `max` the server's setting as it is ([Settings](/settings/#internet)) |
 | `network` | `reason`, `message` (that reason's words) | in transit: `unknown_host` ("host not found"), `connection_refused` ("connection refused"), `timed_out` ("timed out"), `tls` ("secure connection failed"), `connection_lost` ("connection lost"); or the answer was bad: `not_http` ("not an HTTP response"), `bad_content_length` ("bad Content-Length"), `bad_chunk` ("bad chunked encoding"), `closed_early` ("connection closed early"), `headers_too_long` ("response headers too long") |
@@ -154,10 +157,11 @@ options)` makes a request (`options.method`, `headers`, `body`, `follow` to foll
 
 ## Methods
 
-### request(url[, method[, headers[, body]]]) → handle
+### request(url[, method[, headers[, body]]]) → handle, number
 
-Starts a request and gives its **handle** at once: at the board a value that works wherever a device's id
-does, in mcos a new file descriptor. The method defaults to `GET`, or `POST`
+Starts a request and gives its **handle** and its number at once. The handle is, at the board, a value that
+works wherever a device's id does, in mcos a new file descriptor; the response comes as the request's
+[result](#a-request), in the handle's `actions`, with the number in its `action`. The method defaults to `GET`, or `POST`
 when there is a body. `headers` is a table of names and values. The body is a string. The URL must be
 `http` or `https` with a host. It fails when the request cannot be made: `bad_argument` (a URL that
 isn't one, isn't `http`, or has no host; a method or a header that isn't one), `denied`
@@ -166,10 +170,10 @@ isn't one, isn't `http`, or has no host; a method or a header that isn't one), `
 the request runs, and a refusal is the request's failure, `denied` with the address. A request
 costs power.
 
-### connect(host, port[, tls]) → handle
+### connect(host, port[, tls]) → handle, number
 
-Opens a TCP connection to `port` of `host` (a name or an address), and gives its **handle** at once, still
-connecting: its `actions` queue says how that went. With `tls` true the connection is TLS's, the
+Opens a TCP connection to `port` of `host` (a name or an address), and gives its **handle** and its number
+at once, still connecting: how that went is its [result](#a-connection), in the handle's `actions`. With `tls` true the connection is TLS's, the
 host's certificate checked against its name; the program reads and writes the same bytes either way.
 It fails when the connection can't be tried: `bad_argument` (`host`, `port`), `denied` (`disabled`,
 `port`), or `limit` (`open_requests`, `server_requests`, `memory`). Whether the address is allowed is
@@ -184,36 +188,40 @@ connections as its computer's memory holds. Connecting costs power as a request 
 
 | Queue | Holds |
 |---|---|
-| `head` | one item, once the response has come: `{seq, status, message, headers}` (`headers` by name, in lower case) |
-| `body` | the body's bytes as they come; `""` at its end |
+| `actions` | its result, once the response has come: `{seq, event = "request", action, ok = true, result = {status, message, headers}}` (`headers` by name, in lower case); and later its close's, `event = "close"` |
+| `data` | the body's bytes as they come; `""` at its end |
 
-Both are lossless: when a request's `body` is full, its download waits for the program to read (its
+`action` is the number the call gave, so a program with several under way knows which a result is of. A 404 is
+`ok` too: the server answered. Both queues are lossless: when a request's `data` is full, its download waits for the program to read (its
 capacity is a server setting: see [Settings](/settings/#internet)), so a big download goes at the program's
 pace. At the board:
 
 <!-- lua-fragment -->
 ```lua
-local _, page = board.invoke(card, "request", "https://example.com/")
-board.waitForInterrupt(nil, {page, "head"})
-local _, head = board.read(page, "head")
+local _, page, number = board.invoke(card, "request", "https://example.com/")
+board.waitForInterrupt(nil, {page, "actions"})
+local _, result = board.read(page, "actions")  -- result.action == number
 repeat
-  board.waitForInterrupt(nil, {page, "body"})
-  local ok, piece = board.read(page, "body", 4096)  -- what's there, at most 4096 bytes; "" at the end
+  board.waitForInterrupt(nil, {page, "data"})
+  local ok, piece = board.read(page, "data", 4096)  -- what's there, at most 4096 bytes; "" at the end
 until not ok or piece == ""
 board.invoke(page, "close")
 ```
 
-A request that fails makes both queues ready, and reading either says why (`denied`, `network`), the
-body first giving what had come. In mcos that's `nil`, the why, `EIO` and the failure. Reading the body
-costs power by the 4 KiB.
+A request that fails before its response has `ok = false` in its result, its why's fields (`denied`,
+`network`) beside it, and its `call`. Its `data` says why too, at every read: in mcos that's `nil`, the why, `EIO`
+and the failure. One that fails after its response gives what had come of the body first, then why. Reading
+the body costs power by the 4 KiB.
 
 A download isn't kept across a world's save: after a load its request is gone, its reads fail with
 `{why = "network", reason = "connection_lost"}`, and the access log has its end, saying the same. Ask
 again, as after any lost connection.
 
-### close() → nothing
+### close() → number
 
-Stops the request: its connection closes and what it had waiting goes. A program closes every request
+Stops the request: its connection closes and what it had waiting goes. A request with no response yet
+ends `stopped`. The close's own result, by its number, is in `actions`, and once that's read, the handle is
+gone. A program closes every request
 it makes, finished or not: a card has only so many ([Settings](/settings/#internet)). In mcos that's
 `sys.close`, and a program that ends or crashes closes its requests, as it closes its sockets.
 
@@ -225,7 +233,7 @@ Nothing of a connection waits: each step answers at once, and its queues say wha
 
 | Queue | Lossless | Holds |
 |---|---|---|
-| `actions` | yes | how connecting went, `{seq, event = "connect", ok = true}`, and later how its close did, `event = "close"`; one that failed has `ok = false`, its why's fields and its `call` |
+| `actions` | yes | how connecting went, `{seq, event = "connect", action, ok = true}` (`action` the number the call gave), and later how its close did, `event = "close"`; one that failed has `ok = false`, its why's fields and its `call` |
 | `data` | yes | the bytes that come; `""` once the other end has closed; a failed or broken connection's reads say why, once they've given what came |
 | `events` | no | `{seq, event = "buffer", used, capacity}`: how many bytes are still to send, as they fall to half of what it holds, and to none. Only the last is kept |
 
@@ -234,9 +242,9 @@ reads. At the board:
 
 <!-- lua-fragment -->
 ```lua
-local _, irc = board.invoke(card, "connect", "irc.libera.chat", 6697, true)
+local _, irc, number = board.invoke(card, "connect", "irc.libera.chat", 6697, true)
 board.waitForInterrupt(nil, {irc, "actions"})
-local _, connected = board.read(irc, "actions")
+local _, connected = board.read(irc, "actions")  -- connected.action == number
 if connected.ok then
   board.invoke(irc, "write", "NICK steve\r\n")
   board.waitForInterrupt(nil, {irc, "data"})
@@ -266,9 +274,9 @@ Gives it bytes to send, and answers how many it took: all of them while there's 
 there isn't, and 0 until it's connected. Its `events` say when there's room again. On a connection that
 failed or broke, it fails with why. Costs power by the 4 KiB.
 
-### close() → nothing
+### close() → number
 
-Closes it. What's still to send goes first, and its `actions` queue says when it has (`ok = false`,
+Closes it. What's still to send goes first, and its result, in `actions`, says when it has (`ok = false`,
 `network`, `timed_out`, its `call.progress.sent` the bytes that went, when the other end stops taking
 it). What came and wasn't read is dropped. One still connecting gives up: its `connect` ends `stopped`.
 Once its close's result is read, the handle is gone.
@@ -286,22 +294,22 @@ its reads and writes fail with `{why = "network", reason = "connection_lost"}`.
 
 Each request as it ended, and each connection as it connected or didn't, any program's, is an entry in the card's `events` queue: what its file reads
 as a line, and the file's `read` ioctl (at the board, `board.read(card, "events")`) gives as a table.
-Entries nobody has read yet are saved with the world. Its method and URL are always there; then how it
-went:
+Entries nobody has read yet are saved with the world. Its number (`action`, what its call gave), method and
+URL are always there; then how it went:
 
 <!-- lua-fragment -->
 ```lua
 -- done (a 404 is done too: the server answered)
-{event = "request", ok = true, method = "GET", url = "https://example.com/",
+{event = "request", action = 1, ok = true, method = "GET", url = "https://example.com/",
  result = {status = 200, millis = 143, bytes = 1256}}
 
 -- failed: its why's fields beside why, and its call
-{event = "request", ok = false, method = "GET", url = "https://slow.example/big",
+{event = "request", action = 5, ok = false, method = "GET", url = "https://slow.example/big",
  why = "network", reason = "timed_out", message = "timed out",
  call = {args = {"https://slow.example/big"}, progress = {status = 200, millis = 30012, bytes = 65536, sent = 0}}}
 
 -- closed by its program before its end
-{event = "request", ok = false, method = "POST", url = "https://api.example.com/upload", why = "stopped",
+{event = "request", action = 9, ok = false, method = "POST", url = "https://api.example.com/upload", why = "stopped",
  call = {args = {"https://api.example.com/upload", "POST", {}, '{"name":"backup-'},
          progress = {status = 0, millis = 410, bytes = 0, sent = 52311}}}
 ```
@@ -310,9 +318,9 @@ A connection's entry has its host, port and whether it's TLS's:
 
 <!-- lua-fragment -->
 ```lua
-{event = "connect", ok = true, host = "irc.libera.chat", port = 6697, tls = true, result = {millis = 210}}
+{event = "connect", action = 1, ok = true, host = "irc.libera.chat", port = 6697, tls = true, result = {millis = 210}}
 
-{event = "connect", ok = false, host = "irc.libera.chat", port = 6697, tls = true,
+{event = "connect", action = 4, ok = false, host = "irc.libera.chat", port = 6697, tls = true,
  why = "network", reason = "timed_out", message = "timed out",
  call = {args = {"irc.libera.chat", 6697, true}, progress = {millis = 2003}}}
 ```

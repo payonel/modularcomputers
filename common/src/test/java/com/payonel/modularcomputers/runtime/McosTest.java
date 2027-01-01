@@ -735,7 +735,7 @@ class McosTest extends McosHarness {
 			local out = io.open("/out", "w")
 			local h, why, errno, f = sys.ioctl(card, "request", url)
 			out:write(tostring(h), " ", why, " ", errno, " ", f.why, " ", f.of, " ", f.max, "\\n")
-			local r, w, _, f2 = sys.ioctl(pages[1], "read", "head") -- (waits until it has failed)
+			local r, w, _, f2 = waitread(pages[1], "data") -- (waits until it has failed)
 			out:write(tostring(r), " ", w, " ", f2.reason, " ", f2.value, "\\n")
 			local _, w3, _, f3 = sys.ioctl(pages[1], "read", "tail")
 			out:write(w3, " ", f3.kind, " ", f3.value, "\\n")

@@ -583,38 +583,40 @@ class LuaQueuesTest {
 		bus.cable("id:net", card);
 		web(exchange -> says(exchange, "hello there"), base -> {
 			boot("""
-				local _, page = board.invoke("id:net", "request", "%s")
-				local woke = board.waitForInterrupt(nil, {page, "head"}, dev)
+				local _, page, n = board.invoke("id:net", "request", "%s")
+				local woke = board.waitForInterrupt(nil, {page, "actions"}, dev)
 				say(names(woke[page]), names(woke[dev]))
-				local _, head = board.read(page, "head")
-				say(head.status, math.type(head.seq), head.headers["content-length"])
-				local again, why = board.read(page, "head")
-				say(again, why.why, why.of, why.value, why.expected)
+				local _, got = board.read(page, "actions")
+				say(got.event, got.action == n, got.ok, got.result.status, math.type(got.seq), got.result.headers["content-length"])
+				say(board.read(page, "actions"))
 				local body = ""
 				while true do
-				  board.waitForInterrupt(nil, {page, "body"})
-				  local _, bytes = board.read(page, "body", 4)
+				  board.waitForInterrupt(nil, {page, "data"})
+				  local _, bytes = board.read(page, "data", 4)
 				  if bytes == "" then break end
 				  body = body .. (bytes and "<" .. bytes .. ">" or "")
 				end
 				say(body)
 				local q = board.queues(page)
-				say(q.head.lossless, q.body.lossless, q.head.capacity, q.body.prefetched)
-				say((board.invoke(page, "close")))
-				local read, closed = board.read(page, "body")
+				say(q.actions.lossless, q.data.lossless, q.actions.capacity, q.data.prefetched)
+				local _, m = board.invoke(page, "close")
+				board.waitForInterrupt(nil, {page, "actions"})
+				_, got = board.read(page, "actions")
+				say(got.event, got.action == m, got.ok)
+				local read, closed = board.read(page, "data")
 				say(names(board.waitForInterrupt(nil, page)[page]), board.queues(page), read, closed.why)
 				park()
 				""".formatted(base));
 			untilParkedTicking(card);
 		});
 		List<String> said = said(machine);
-		assertThat(said.get(0)).isEqualTo("[head] -");
-		assertThat(said.get(1)).isEqualTo("200 integer 11");
-		assertThat(said.get(2)).isEqualTo("false bad_state head read unread");
+		assertThat(said.get(0)).isEqualTo("[actions] -");
+		assertThat(said.get(1)).isEqualTo("request true true 200 integer 11");
+		assertThat(said.get(2)).isEqualTo("true nil");
 		assertThat(said.get(3).replaceAll("[<>]", "")).as("in pieces of 4 at most").isEqualTo("hello there");
 		assertThat(said.get(3)).doesNotContainPattern("<[^>]{5,}>");
-		assertThat(said.get(4)).isEqualTo("true true 1 0");
-		assertThat(said.get(5)).isEqualTo("true");
+		assertThat(said.get(4)).isEqualTo("true true 2 0");
+		assertThat(said.get(5)).isEqualTo("close true true");
 		assertThat(said.get(6)).isEqualTo("[]missing nil false bad_state");
 	}
 
@@ -638,9 +640,9 @@ class LuaQueuesTest {
 				say("asked")
 				local woke = board.waitForInterrupt(nil, page)
 				say(names(woke[page]))
-				local ok, why = board.read(page, "head")
+				local ok, why = board.read(page, "actions")
 				say(ok, why.why, why.reason)
-				ok, why = board.read(page, "body")
+				ok, why = board.read(page, "data")
 				say(ok, why.why, why.reason)
 				say((board.invoke(page, "close")))
 				park()
@@ -651,7 +653,7 @@ class LuaQueuesTest {
 			Machine again = reloaded(new SlowDevice());
 			again.resumeProgram(saved);
 			settle(again, () -> Parked.parked(again));
-			assertThat(said(again)).containsExactly("[body,head]", "false network connection_lost", "false network connection_lost", "true");
+			assertThat(said(again)).containsExactly("[actions,data]", "false network connection_lost", "false network connection_lost", "false");
 			again.pressPower();
 			done.countDown();
 		});
@@ -681,12 +683,12 @@ class LuaQueuesTest {
 		TestInternet.local();
 		try (java.net.ServerSocket server = echo()) {
 			boot("""
-				local _, c = board.invoke("id:net", "connect", "127.0.0.1", %d)
+				local _, c, n = board.invoke("id:net", "connect", "127.0.0.1", %d)
 				local q = board.queues(c)
 				say(q.actions.lossless, q.data.lossless, q.events.lossless, q.events.capacity)
 				say(names(board.waitForInterrupt(nil, {c, "actions"})[c]))
 				local _, it = board.read(c, "actions")
-				say(it.event, it.ok, math.type(it.seq))
+				say(it.event, it.action == n, it.ok, math.type(it.seq))
 				say(board.invoke(c, "write", "a\\0\\xff"))
 				board.waitForInterrupt(nil, {c, "events"})
 				local _, room = board.read(c, "events")
@@ -697,15 +699,15 @@ class LuaQueuesTest {
 				  came = came .. (select(2, board.read(c, "data")) or "")
 				end
 				say(came == "a\\0\\xff")
-				say((board.invoke(c, "close")))
+				local _, m = board.invoke(c, "close")
 				board.waitForInterrupt(nil, c)
 				_, it = board.read(c, "actions")
-				say(it.event, it.ok, board.queues(c))
+				say(it.event, it.action == m, it.ok, board.queues(c))
 				park()
 				""".formatted(server.getLocalPort()));
 			untilParkedTicking(card);
-			assertThat(said(machine)).containsExactly("true true false 1", "[actions]", "connect true integer", "true 3", "buffer 0 true", "true", "true",
-				"close true nil");
+			assertThat(said(machine)).containsExactly("true true false 1", "[actions]", "connect true true integer", "true 3", "buffer 0 true", "true",
+				"close true true nil");
 		} finally {
 			TestInternet.restore();
 		}
@@ -729,9 +731,7 @@ class LuaQueuesTest {
 				say(ok, why.why, why.reason)
 				ok, why = board.invoke(c, "write", "x")
 				say(ok, why.reason)
-				say((board.invoke(c, "close")))
-				say(names(board.waitForInterrupt(nil, c)[c]))
-				ok, why = board.read(c, "actions")
+				ok, why = board.invoke(c, "close")
 				say(ok, why.reason, board.queues(c))
 				park()
 				""".formatted(server.getLocalPort()));
@@ -744,8 +744,7 @@ class LuaQueuesTest {
 			Machine again = reloaded(new SlowDevice());
 			again.resumeProgram(saved);
 			settle(again, () -> Parked.parked(again));
-			assertThat(said(again)).containsExactly("[data]", "false network connection_lost", "false connection_lost", "true", "[actions]",
-				"false connection_lost nil");
+			assertThat(said(again)).containsExactly("[data]", "false network connection_lost", "false connection_lost", "false connection_lost nil");
 			again.pressPower();
 		} finally {
 			TestInternet.restore();

@@ -318,8 +318,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   syscall instruction; a spent slice stops the same way.
 - **Everything a device gives a program waits in a named queue of it** (the user's design, 2026-12-30:
   `.agents/QUEUES.md`; `bus/DeviceQueue`), and a queue is `lossless` or lossy, never a mix. What a
-  program asked for is lossless: `actions` (an action's results), a network card's `data` (frames), a
-  request's `head` and `body`; what the world does, or a log of what was already answered, is lossy:
+  program asked for is lossless: `actions` (an action's results), a network card's `data` (frames), an
+  internet request's or connection's (bytes); what the world does, or a log of what was already answered, is lossy:
   `events`, and a terminal's `data` (bytes typed: a person sees what's lost). A lossless queue throws
   nothing away: full, whoever would add to it is refused, `limit {of = <the queue>, max}` (the next
   action, a frame's sender), or paused (a download). A lossy one's oldest goes, and the next item says
@@ -649,15 +649,17 @@ written to as well when its driver takes lines).
 HTTP, HTTPS and raw TCP connections to the real internet (OC's internet card; the user's recipe: a cobweb and an eye of
 ender). The card speaks HTTP itself (`HttpExchange`, its own small client), since TLS is beyond a
 program's Lua. A program uses the card as any device (the user's call: no `sys.http`): its methods
-start a request, whose answer is a **handle**, an id like any (the user's, 2026-12-30), with two
-lossless queues: `head` (one item: status, message, headers) and `body` (bytes as they come, `""` at
-the end; the card joins what came, never the kernel, the user's, 2026-11-13; its buffer is
+start a request or a connection, whose answer is a **handle**, an id like any (the user's, 2026-12-30), and
+the action's number. **Both work as any device's actions do** (the user's, 2026-12-31: conformity;
+`InternetHandle`): each has two lossless queues, `actions` (its start's result and its `close`'s, each by its
+number; a request's result is its response: status, message, headers) and `data` (bytes as they come, `""` at
+the end, a read failing with why it broke; the card joins what came, never the kernel, the user's, 2026-11-13; its buffer is
 `internet.response_buffer_kib`, 64 KiB, so a request carries its buffer a tick at most, and a full one
-pauses the download); a request that fails makes both ready, and a read says why. A download isn't
+pauses the download). A download isn't
 kept over a world save (the user's): after a load its handle is dead, `network connection_lost`, and
 so says its entry in the log. `/dev/internet0`'s read is that log, the card's `events` (each
 entry a request's end, the user's, 2026-11-05: `{event =
-"request", ok, method, url, ...}`, its `url` and `method` always, its `call` only a failure's and
+"request", action, ok, method, url, ...}`, its `url` and `method` always, its `call` only a failure's and
 debug detail, a body cut to 16 bytes; a request closed first `stopped`), an
 Apache-like line a request (method, URL, status, time, bytes), read only. `lib/http.lua` is the
 library on its ioctls; `wget` and `curl` are built on it. **It's a program
@@ -675,8 +677,7 @@ memory); a card's default is 2 requests, and a computer that wants more takes mo
 - **A raw connection** (`connect(host, port[, tls])`, the user's, 2026-12-31) is a handle too
   (`InternetConnection`, over `TcpConnection`), and **nothing of a device waits** (the user's: blocking is
   an OS's): `connect` and `close` answer at once, and their ends are in its `actions`, a non-blocking
-  socket's way; its `data` is the bytes (nil none yet, `""` the other end closed, as a `body`);
-  `write` takes what fits, its `events` saying when there's room, as the sound card's. `close` sends
+  socket's way; `write` takes what fits, its `events` saying when there's room, as the sound card's. `close` sends
   what's unsent first, given up after `internet.write_timeout` with none of it taken. Whether mcos
   offers a blocking `connect` is open (ISSUES.md); its descriptor takes its ioctls alone, as a
   request's, as all fds behave alike (the user's).

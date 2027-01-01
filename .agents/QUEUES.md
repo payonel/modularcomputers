@@ -49,8 +49,8 @@ found and changed.
 | sound card | `events` | no | how full its buffer is, `{event = "buffer", used, capacity}`: only the last (see below) |
 | terminal, `"console"` | `data` | no | bytes typed (a key with no room is dropped, with a beep) |
 | `"bus"` | `events` | no | `{event = "joined"` or `"left", id, type}` |
-| an internet request's handle | `head` | yes | one item, `{status, message, headers}` |
-| | `body` | yes | bytes (a full one pauses the download) |
+| an internet request's handle | `actions` | yes | results: request (its response: `{status, message, headers}`), close |
+| | `data` | yes | the body's bytes (a full one pauses the download) |
 | an internet connection's handle | `actions` | yes | results: connect, close |
 | | `data` | yes | bytes that came (a full one holds the other end back) |
 | | `events` | no | how full what it has to send is, as the sound card's: only the last |
@@ -128,7 +128,8 @@ local _, action = board.invoke(robot, "walk", 3)               -- 42
   boot: it goes on.
 - _(mine)_ An action given again by the device itself (one waiting while a field held the robot, one
   under way at a save) keeps its number.
-- _(mine)_ A request's `head` takes its number from its card; `"bus"` has its own counter.
+- A request's and a connection's actions and their results take their numbers from their card, as its
+  log's entries do (the user's: every action the same way). `"bus"` has its own counter.
 
 ### Refusals
 
@@ -146,19 +147,18 @@ local _, action = board.invoke(robot, "walk", 3)               -- 42
   handle works wherever an id does.
 
 ```lua
-local _, page = board.invoke(net, "request", "https://example.com")
-board.waitForInterrupt(nil, {page, "head"})
-local _, head = board.read(page, "head")          -- {seq, status, message, headers}
-local _, bytes = board.read(page, "body", 4096)   -- "" at its end; nil: nothing yet
-board.invoke(page, "close")
+local _, page, number = board.invoke(net, "request", "https://example.com")
+board.waitForInterrupt(nil, {page, "actions"})
+local _, result = board.read(page, "actions")
+-- {seq, event = "request", action = number, ok = true, result = {status, message, headers}}
+local _, bytes = board.read(page, "data", 4096)   -- "" at its end; nil: nothing yet
+board.invoke(page, "close")                       -- true, its number: its result in actions too
 ```
 
-- A request that fails makes both queues ready, and reading either says why: `body` first gives the
+- A request that fails says why in its result, and at each read of its `data`, which first gives the
   bytes that came.
 - A download isn't kept across a world save. After a load its handle is dead: its reads fail
   `network {reason = "connection_lost"}`, _(mine)_ and the card's log has its end, saying the same.
-- _(mine)_ `head` read a second time is `bad_state {of = "head", value = "read", expected =
-  "unread"}`: nothing will ever come, so a wait for it would never end.
 - _(mine)_ A closed handle is `missing` to a wait, and `bad_state` (closed) to a read.
 - _(mine)_ `queues`, `waitForInterrupt` and `read` on a handle always go to the server: nothing of a
   handle's is prefetched.
@@ -168,7 +168,7 @@ board.invoke(page, "close")
 - **`board.ring(id, queue, size)`** takes the queue too. _(mine)_ A queue the device hasn't got raises.
 - _(mine)_ A terminal's `data` holds 1024 bytes.
 - _(mine)_ A wait's source names at most 16 queues (a bound on what a program makes the host look at).
-- _(mine)_ A request's `body` stays ready once at its end (`""`), and after a failure, so no wait for it
+- _(mine)_ A request's or a connection's `data` stays ready once at its end (`""`), and after a failure, so no wait for it
   can sleep for ever.
 - _(mine)_ A part swapped for another in the same slot is `left`, then `joined`.
 - _(mine)_ `lost` is said by the first item after the gap, where the loss was.

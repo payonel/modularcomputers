@@ -50,7 +50,7 @@ class InternetCardTest {
 			long deadline = System.currentTimeMillis() + ENDS_WITHIN;
 			Object piece;
 			do {
-				piece = read(page, "body").first(); // (as curl reads its body: an ask about its own request)
+				piece = read(page, "data").first(); // (as curl reads its body: an ask about its own request)
 				assertThat(System.currentTimeMillis()).as("it ended in time").isLessThan(deadline);
 			} while (!"".equals(piece));
 			while (!Reads.waiting(card)) { // (its log entry comes as it ends)
@@ -59,7 +59,7 @@ class InternetCardTest {
 				Thread.onSpinWait();
 			}
 			card.tick(); // (its end on its way into the log)
-			read(page, "head"); // (its request read again: that news is taken)
+			read(page, "actions"); // (its request read again: that news is taken)
 			assertThat(Reads.waiting(card)).as("its log entry, untaken, is still news").isTrue();
 			assertThat(Reads.event(card)).isInstanceOf(Map.class);
 			assertThat(Reads.waiting(card)).as("taken: nothing left").isFalse();
@@ -89,7 +89,7 @@ class InternetCardTest {
 	/** Waits till the request holds {@code bytes} of its body unread. */
 	private static void untilHeld(Request page, long bytes) throws Exception {
 		long deadline = System.currentTimeMillis() + ENDS_WITHIN;
-		while (queue(page, "body").used() < bytes) {
+		while (queue(page, "data").used() < bytes) {
 			assertThat(System.currentTimeMillis()).as("it holds " + bytes + " bytes in time").isLessThan(deadline);
 			Thread.sleep(1);
 		}
@@ -116,8 +116,8 @@ class InternetCardTest {
 			card.accepting(true);
 			Request page = (Request) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
 			untilHeld(page, size);
-			assertThat(((String) read(page, "body", 100).first()).length()).as("at most what it asks").isEqualTo(100);
-			assertThat(((String) read(page, "body").first()).length()).as("the rest, at once").isEqualTo(size - 100);
+			assertThat(((String) read(page, "data", 100).first()).length()).as("at most what it asks").isEqualTo(100);
+			assertThat(((String) read(page, "data").first()).length()).as("the rest, at once").isEqualTo(size - 100);
 			page.close(args());
 		} finally {
 			TestInternet.restore();
@@ -153,7 +153,7 @@ class InternetCardTest {
 			card.accepting(true);
 			Request page = (Request) card.request(args("http://127.0.0.1:" + web.getAddress().getPort() + "/")).first();
 			untilHeld(page, buffer);
-			assertThat(((String) read(page, "body").first()).length()).as("its whole buffer, in one read").isEqualTo(buffer);
+			assertThat(((String) read(page, "data").first()).length()).as("its whole buffer, in one read").isEqualTo(buffer);
 			page.close(args());
 		} finally {
 			TestInternet.restore();
@@ -332,54 +332,105 @@ class InternetCardTest {
 		}
 	}
 
-	/** Its head is one item, of its card's counter; read, nothing more ever comes of it, and a read says so rather than nothing. */
+	/** Its result, waited for over its card's ticks. */
+	private static Map<?, ?> result(InternetCard card, Request page) throws InterruptedException {
+		until(() -> {
+			card.tick();
+			return queue(page, "actions").ready();
+		}, "its result came");
+		return (Map<?, ?>) read(page, "actions").first();
+	}
+
+	/** Its call answers a number, as any action's: its result says it, with the response, and so does its entry in the log; its close is another. */
 	@Test
 	@ResourceLock("InternetCard.policy")
-	void aRequestsHeadIsOneItemAndASecondReadOfItSaysItsBeenRead() throws Exception {
+	void aRequestsResultIsItsResponseAndItsClosesAnotherEachByItsNumber() throws Exception {
 		web(exchange -> says(exchange, "hi"), (card, base) -> {
-			Request page = (Request) card.request(args(base + "/")).first();
-			until(() -> queue(page, "head").ready(), "its head came");
-			assertThat(queue(page, "head").used()).isEqualTo(1);
-			Map<?, ?> head = (Map<?, ?>) read(page, "head").first();
-			assertThat(head.get("status")).isEqualTo(200L);
-			assertThat(head.get("seq")).as("a number of its card's").isEqualTo(1L);
-			assertThat(((Map<?, ?>) head.get("headers")).get("content-length")).isEqualTo("2");
-			assertThat(queue(page, "head").ready()).as("read: no more to wait for").isFalse();
-			assertThat(read(page, "head").failure().table()).isEqualTo(Map.of("why", "bad_state", "of", "head", "value", "read", "expected", "unread"));
+			Result started = card.request(args(base + "/"));
+			Request page = (Request) started.first();
+			assertThat(started.values()).hasSize(2);
+			Object number = started.values().get(1);
+			assertThat(number).isInstanceOf(Long.class);
+			Map<?, ?> result = result(card, page);
+			assertThat(List.copyOf(result.keySet())).isEqualTo(List.of("seq", "event", "action", "ok", "result"));
+			assertThat(result.get("event")).isEqualTo("request");
+			assertThat(result.get("action")).isEqualTo(number);
+			assertThat(result.get("ok")).isEqualTo(true);
+			Map<?, ?> response = (Map<?, ?>) result.get("result");
+			assertThat(response.get("status")).isEqualTo(200L);
+			assertThat(((Map<?, ?>) response.get("headers")).get("content-length")).isEqualTo("2");
+			assertThat(queue(page, "actions").ready()).as("read: no more to wait for").isFalse();
+			assertThat(read(page, "actions").first()).isNull();
+			until(() -> {
+				card.tick();
+				return Reads.waiting(card);
+			}, "its log entry came");
+			assertThat(((Map<?, ?>) Reads.raw(card, "events")).get("action")).isEqualTo(number);
+
+			Object close = page.close(args()).first();
+			assertThat((Long) close).isGreaterThan((Long) number);
+			assertThat(page.close(args()).error()).as("closed already").isEqualTo("bad_state");
+			assertThat(read(page, "data").error()).isEqualTo("bad_state");
+			Map<?, ?> closed = result(card, page);
+			assertThat(List.of(closed.get("event"), closed.get("action"), closed.get("ok"))).isEqualTo(List.of("close", close, true));
+			assertThat(page.isOpen()).as("its last result read").isFalse();
 		});
 	}
 
-	/** At its end its body says so, and goes on being ready, as a file at its end is always readable. */
+	/** Closed before its response came, its start was stopped, and its close is done. */
 	@Test
 	@ResourceLock("InternetCard.policy")
-	void aBodyAtItsEndIsReadyAndGivesTheEmptyString() throws Exception {
+	void aRequestClosedFirstIsStopped() throws Exception {
+		java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch(1);
+		web(exchange -> {
+			try {
+				hold.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+			exchange.close();
+		}, (card, base) -> {
+			Request page = (Request) card.request(args(base + "/")).first();
+			page.close(args());
+			Map<?, ?> stopped = result(card, page);
+			assertThat(List.of(stopped.get("event"), stopped.get("ok"), stopped.get("why"))).isEqualTo(List.of("request", false, "stopped"));
+			assertThat(((Map<?, ?>) stopped.get("call")).get("args")).isEqualTo(List.of(base + "/"));
+			assertThat(result(card, page).get("event")).isEqualTo("close");
+			hold.countDown();
+		});
+	}
+
+	/** At its end its data says so, and goes on being ready, as a file at its end is always readable. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void itsDataAtItsEndIsReadyAndGivesTheEmptyString() throws Exception {
 		web(exchange -> says(exchange, "hi"), (card, base) -> {
 			Request page = (Request) card.request(args(base + "/")).first();
 			untilHeld(page, 2);
-			assertThat(read(page, "body").first()).isEqualTo("hi");
-			until(() -> queue(page, "body").ready(), "its end came");
-			assertThat(read(page, "body").first()).isEqualTo("");
-			assertThat(queue(page, "body").ready()).isTrue();
-			assertThat(queue(page, "body").used()).isZero();
+			assertThat(read(page, "data").first()).isEqualTo("hi");
+			until(() -> queue(page, "data").ready(), "its end came");
+			assertThat(read(page, "data").first()).isEqualTo("");
+			assertThat(queue(page, "data").ready()).isTrue();
+			assertThat(queue(page, "data").used()).isZero();
 		});
 	}
 
-	/** A request that never gets an answer: both its queues are ready, and reading either says why, as often as it's asked. */
+	/** A request that never gets an answer: its result says why, and so does its data, as often as it's asked. */
 	@Test
 	@ResourceLock("InternetCard.policy")
-	void aFailedRequestMakesBothQueuesReadyAndReadingEitherSaysWhy() throws Exception {
+	void aFailedRequestSaysWhyInItsResultAndItsData() throws Exception {
 		web(com.sun.net.httpserver.HttpExchange::close, (card, base) -> {
 			TestInternet.restore(); // (the loopback refused)
 			Request page = (Request) card.request(args("http://127.0.0.1:1/")).first();
-			until(() -> queue(page, "head").ready() && queue(page, "body").ready(), "it failed");
-			assertThat(read(page, "head").error()).isEqualTo("denied");
-			assertThat(read(page, "body").error()).isEqualTo("denied");
-			assertThat(read(page, "head").error()).as("again").isEqualTo("denied");
-			assertThat(queue(page, "head").used()).as("no item: a failure").isZero();
+			Map<?, ?> result = result(card, page);
+			assertThat(List.of(result.get("event"), result.get("ok"), result.get("why"), result.get("reason"))).isEqualTo(List.of("request", false, "denied", "loopback"));
+			assertThat(queue(page, "data").ready()).isTrue();
+			assertThat(read(page, "data").error()).isEqualTo("denied");
+			assertThat(read(page, "data").error()).as("again").isEqualTo("denied");
 		});
 	}
 
-	/** A download cut short gives what came first, then why it failed; its head, already read, isn't news again. */
+	/** A download cut short gives what came first, then why it failed; its result was its response, and there's no other. */
 	@Test
 	@ResourceLock("InternetCard.policy")
 	void aDownloadCutShortGivesWhatCameThenWhy() throws Exception {
@@ -390,13 +441,13 @@ class InternetCardTest {
 			throw new java.io.IOException("the server dies"); // (its connection closes, 96 bytes short)
 		}, (card, base) -> {
 			Request page = (Request) card.request(args(base + "/")).first();
-			until(() -> queue(page, "head").ready(), "its head came");
-			read(page, "head");
+			assertThat(result(card, page).get("ok")).isEqualTo(true);
 			until(() -> page.error != null, "it failed");
-			assertThat(queue(page, "head").ready()).isFalse();
-			assertThat(read(page, "body", 2).first()).isEqualTo("pa");
-			assertThat(read(page, "body").first()).isEqualTo("rt");
-			assertThat(read(page, "body").error()).isEqualTo("network");
+			card.tick();
+			assertThat(queue(page, "actions").ready()).isFalse();
+			assertThat(read(page, "data", 2).first()).isEqualTo("pa");
+			assertThat(read(page, "data").first()).isEqualTo("rt");
+			assertThat(read(page, "data").error()).isEqualTo("network");
 		});
 	}
 
@@ -423,12 +474,13 @@ class InternetCardTest {
 				.containsEntry("why", "network").containsEntry("reason", "connection_lost");
 			assertThat(Reads.event(loaded)).as("said once").isNull();
 
-			Request dead = InternetCard.lostRequest();
-			for (String queue : List.of("head", "body")) {
+			Request dead = InternetCard.lostRequest(page.persisted());
+			for (String queue : List.of("actions", "data")) {
 				assertThat(queue(dead, queue).ready()).isTrue();
 				assertThat(read(dead, queue).failure().get("reason")).isEqualTo("connection_lost");
 			}
-			dead.close(args()); // (as any)
+			assertThat(queue(dead, "actions").ready()).as("said once").isFalse();
+			assertThat(dead.close(args()).failure().get("reason")).isEqualTo("connection_lost");
 			assertThat(dead.isOpen()).isFalse();
 
 			hold.countDown();

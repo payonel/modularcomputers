@@ -25,12 +25,11 @@ own walk.
 
 | Queue | Lossless | Holds | Found on |
 |---|---|---|---|
-| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/); an internet [connection](/devices/internet-card/#a-connection) (`connect`, `close`) |
+| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/); an [internet card](/devices/internet-card/)'s requests and connections (`request`, `connect`, `close`) |
 | `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) and an internet [connection](/devices/internet-card/#a-connection) (how full its buffer is: only the last event is kept); the bus |
 | `data` | no | the bytes typed at a [terminal](/devices/terminal/) | terminals, `"console"` |
 | `data` | yes | the frames that came | network cards |
-| `data` | yes | the bytes that came | an internet [connection](/devices/internet-card/#a-connection) |
-| `head`, `body` | yes | a response's status and headers, and its bytes | an [internet request](/devices/internet-card/) |
+| `data` | yes | the bytes that came: a response's body, or a connection's | an [internet card](/devices/internet-card/)'s requests and connections |
 
 Go by a queue's `lossless`, not its name: a device tells you which it is.
 

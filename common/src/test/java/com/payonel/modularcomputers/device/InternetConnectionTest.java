@@ -128,7 +128,7 @@ class InternetConnectionTest {
 		InternetConnection connection = open(card);
 		try (Socket peer = server.accept()) {
 			Map<String, Object> connected = next(connection, "actions");
-			assertThat(connected).containsEntry("event", "connect").containsEntry("ok", true).containsOnlyKeys("seq", "event", "ok");
+			assertThat(connected).containsEntry("event", "connect").containsEntry("ok", true).containsOnlyKeys("seq", "event", "action", "ok");
 			assertThat(entry()).containsEntry("event", "connect").containsEntry("ok", true).containsEntry("host", "127.0.0.1")
 				.containsEntry("port", (long) server.getLocalPort()).containsEntry("tls", false).containsKey("result");
 			assertThat(queue(connection, "data").read(10).first()).as("nothing yet").isNull();
@@ -141,10 +141,11 @@ class InternetConnectionTest {
 			until(() -> queue(connection, "data").ready(), "its end");
 			assertThat(queue(connection, "data").read(10).first()).isEqualTo("");
 			assertThat(write(connection, "bye")).as("the other way is open still").isEqualTo(3);
-			connection.close(args());
+			Object number = connection.close(args()).first();
+			assertThat(connection.close(args()).error()).as("closed already").isEqualTo("bad_state");
 			assertThat(new String(peer.getInputStream().readAllBytes())).isEqualTo("bye");
 			Map<String, Object> closed = next(connection, "actions");
-			assertThat(closed).containsEntry("event", "close").containsEntry("ok", true);
+			assertThat(closed).containsEntry("event", "close").containsEntry("action", number).containsEntry("ok", true);
 			assertThat((Long) closed.get("seq")).isGreaterThan((Long) connected.get("seq"));
 			assertThat(connection.isOpen()).as("its last item read").isFalse();
 		}
@@ -383,9 +384,7 @@ class InternetConnectionTest {
 		assertThat(queue(connected, "data").ready()).isTrue();
 		assertThat(queue(connected, "data").read(1).failure().get("reason")).isEqualTo("connection_lost");
 		assertThat(connected.write(args("x")).failure().get("reason")).isEqualTo("connection_lost");
-		connected.close(args());
-		assertThat(queue(connected, "actions").ready()).isTrue();
-		assertThat(queue(connected, "actions").read(1).failure().get("reason")).isEqualTo("connection_lost");
+		assertThat(connected.close(args()).failure().get("reason")).isEqualTo("connection_lost");
 		assertThat(connected.isOpen()).isFalse();
 
 		InternetConnection connecting = InternetCard.lostConnection(new byte[] {1});
@@ -393,6 +392,11 @@ class InternetConnectionTest {
 		assertThat(queue(connecting, "actions").read(1).failure().get("reason")).isEqualTo("connection_lost");
 		assertThat(connecting.isOpen()).isTrue();
 		assertThat(queue(connecting, "actions").ready()).isFalse();
+
+		InternetConnection closing = InternetCard.lostConnection(new byte[] {2});
+		assertThat(queue(closing, "actions").ready()).isTrue();
+		assertThat(queue(closing, "actions").read(1).failure().get("reason")).isEqualTo("connection_lost");
+		assertThat(closing.isOpen()).isFalse();
 	}
 
 	/** TLS: the host's certificate is checked, and the same bytes come and go; a host that speaks none fails so. */

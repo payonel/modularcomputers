@@ -86,7 +86,7 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   bus device, never written by user programs.
 - **A queue's `unit`** (turned down for now, the user's, 2026-12-30): `board.queues` saying whether a
   queue's `capacity` and `used` count items or bytes. Today a byte queue (a terminal's `data`, a
-  request's `body`) counts bytes, and its `doc` says it.
+  request's `data`) counts bytes, and its `doc` says it.
 - **Buffered devices** (their design: `.agents/BUFFERED.md`), ideas only:
   a deep command queue with pipelining, if a real need shows up; a fail-fast mode for careful
   scripts (a CNC's alarm), off by default (the user: a robot that sticks on the first failure looks

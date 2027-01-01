@@ -286,7 +286,7 @@ class NetworkExamplesTest extends McosHarness {
 				sys.sleep(1) -- (its body fills: every piece it holds waits)
 				local out = io.open("/got", "w")
 				while true do
-				  local piece = assert(waitread(page, "body", 700)) -- (a piece is 4096: each split)
+				  local piece = assert(waitread(page, "data", 700)) -- (a piece is 4096: each split)
 				  if piece == "" then break end
 				  out:write(piece)
 				end

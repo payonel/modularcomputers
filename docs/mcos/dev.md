@@ -74,7 +74,7 @@ print(done.action == action, done.ok)
 ```
 
 A method whose answer is a handle (an internet card's `request` or `connect`) gives a new file descriptor, the
-program's own: its queues are read with the same `read` and `listen`, the queue always named, and
+program's own, and the action's number: its queues are read with the same `read` and `listen`, the queue always named, and
 `sys.close` ends it, as does the program's end.
 
 A device that does [one action at a time](/concepts/interrupts/#one-action-at-a-time) (a robot,

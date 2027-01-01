@@ -15,9 +15,6 @@ public interface DeviceQueue {
 	String ACTIONS = "actions";
 	String EVENTS = "events";
 	String DATA = "data";
-	/** An internet request's. */
-	String HEAD = "head";
-	String BODY = "body";
 
 	String name();
 

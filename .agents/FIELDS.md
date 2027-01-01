@@ -106,7 +106,7 @@ reads this table and the Fields below and checks the code against them.
 
 | Field | Means | Type | Where |
 |---|---|---|---|
-| `action` | the number the action's call answered: this is its result (a connection's have none: each of them comes once) | number | results |
+| `action` | the number the action's call answered: this is its result; in the internet card's log, the number its request's or connection's call answered | number | results, internet card |
 | `address` | another card's address (its id) | string | network card's frames and log |
 | `amount` | how much fluid, in the game's units | number | a scan's fluid |
 | `args` | an action's arguments, as the program gave them | list | `call` |
@@ -144,7 +144,7 @@ reads this table and the Fields below and checks the code against them.
 | `forward`, `right`, `up` | the three parts of an `at`, a `drift`, a position (blocks) | number | inside those tables |
 | `from` | where a frame came from (an address); a rename's old path | string | received frames, disk's `rename` |
 | `hardness` | a block's hardness, the game's | number | a scan's block |
-| `headers` | an HTTP response's headers, by name in lower case | table | an internet request's `head` |
+| `headers` | an HTTP response's headers, by name in lower case | table | an internet request's result |
 | `heading` | which way it faces, degrees right of the origin's forward; in a `drift`, how far it's turned to the right of the way its last command left it (-180 to 180) | number | robotics' positions, a `drift` |
 | `host` | the host connected to, as given | string | internet log |
 | `id` | a thing's or device's own UUID (`""` for a block) | string | things, `busy`, `held`, devices, the bus's `joined` and `left` |
@@ -159,7 +159,7 @@ reads this table and the Fields below and checks the code against them.
 | `lost` | how many items went between this one and the one read before it, a lossy queue full (left out: none) | number | a lossy queue's items |
 | `max` | a limit's most | number | `limit` |
 | `maxDamage` | an item's most wear (0: it doesn't wear) | number | items |
-| `message` | a person's words, never parsed | string | `fault`, `network`, a request's `head`, operator, `lastShutdown()` |
+| `message` | a person's words, never parsed | string | `fault`, `network`, a request's result, operator, `lastShutdown()` |
 | `method` | an HTTP method | word | internet card |
 | `millis` | how long it took, milliseconds | number | internet log |
 | `missing` | what was waited on isn't there | boolean | `board.waitForInterrupt`'s answer (as a word, `fault`'s `condition`) |
