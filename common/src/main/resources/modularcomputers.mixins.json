@@ -6,6 +6,7 @@
 		"AttackStrength",
 		"ChickenFear",
 		"CowFear",
+		"EntitySignals",
 		"SpiderFear",
 		"HeldCreeper",
 		"HeldGameMode",

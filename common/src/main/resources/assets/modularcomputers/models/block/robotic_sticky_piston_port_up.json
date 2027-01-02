@@ -1,0 +1,6 @@
+{
+	"parent": "modularcomputers:block/robotic_sticky_piston",
+	"textures": {
+		"up": "modularcomputers:block/robotic_piston_port"
+	}
+}

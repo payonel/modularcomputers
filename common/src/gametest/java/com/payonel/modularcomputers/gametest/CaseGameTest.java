@@ -209,7 +209,7 @@ public class CaseGameTest {
 	/** A computer on a robotic piston's cable port, running {@link #WATCHES_ITS_PISTON}. */
 	private static CaseBlockEntity withPiston(GameTestHelper helper) {
 		helper.setBlock(POS.above(), ModBlocks.ROBOTIC_PISTON.defaultBlockState()
-			.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.FACING, Direction.DOWN)); // (its cable port against the case)
+			.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.PORT, Direction.DOWN)); // (its cable port against the case)
 		CaseBlockEntity computer = install(place(helper), true, false);
 		ItemStack eeprom = new ItemStack(ModItems.EEPROM);
 		eeprom.set(ModComponents.EEPROM_IMAGE, WATCHES_ITS_PISTON);
@@ -301,7 +301,7 @@ public class CaseGameTest {
 		BlockPos cable = POS.east();
 		BlockPos above = cable.above();
 		helper.setBlock(above, ModBlocks.ROBOTIC_PISTON.defaultBlockState()
-			.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.FACING, Direction.DOWN)); // (its cable port against the cable)
+			.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.PORT, Direction.DOWN)); // (its cable port against the cable)
 		CaseBlockEntity first = watcher(helper, POS);
 		BlockPos at = helper.absolutePos(cable);
 		helper.getLevel().setBlock(at, com.payonel.modularcomputers.block.CableBlock.withConnections(helper.getLevel(), at, ModBlocks.CABLE.defaultBlockState()), Block.UPDATE_ALL);

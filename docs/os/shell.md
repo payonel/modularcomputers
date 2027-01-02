@@ -89,7 +89,7 @@ The command runs inside `pcall`, so a mistake (a bad argument, a bug in a comman
 
 `call` is the most powerful command: anything a device can do, you can do from the prompt.
 Everything after the method's name is read as Lua values, so you write arguments as you would in a
-program: numbers, `"strings"` in quotes, `true`, and tables like `{north = {powered = 15}}`. Its
+program: numbers, `"strings"` in quotes, `true`, and tables like `{front = {powered = 15}}`. Its
 answers are shown the same way, tables as `{key = value}`.
 
 ```

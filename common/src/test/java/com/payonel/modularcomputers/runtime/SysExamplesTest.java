@@ -53,9 +53,9 @@ class SysExamplesTest extends McosHarness {
 		boot();
 		start("sys-either", "3000");
 		untilIdle();
-		server.add(() -> card.sense(0, 15)); // (north: not the lever, so it goes on waiting)
+		server.add(() -> card.sense(0, 15)); // (front: not the lever, so it goes on waiting)
 		untilIdle();
-		server.add(() -> card.sense(3, 15)); // west
+		server.add(() -> card.sense(3, 15)); // right
 		ends("0", "the lever\n");
 		type("lua /program.lua 3000 > /out2\r");
 		untilIdle();

@@ -13,7 +13,7 @@ running a program you write for your OS. The same steps work for any device: its
 
 - [ ] Your OS disk with the shell's `/init.lua`, booted with `efibootmgr -n 0` and `reboot`.
 - [ ] A [redstone card](/devices/redstone-card/) in the computer, and a redstone lamp against the
-  case's north side (or any side: change `north` below to it).
+  case's front (or any side: change `front` below to it).
 
 ## The whole thing
 
@@ -31,9 +31,9 @@ At your OS's prompt:
 # methods redstone
 get([sides]): every face as {level ..., powered ...} by name ...
 set(sides): sets each face named: powered, the signal it puts out (0 to 15) ...
-# call redstone set {north = {powered = 15}}
+# call redstone set {front = {powered = 15}}
 1
-# call redstone set {north = {powered = 0}}
+# call redstone set {front = {powered = 0}}
 3
 # queues redstone
 actions: 2 of 512, lossless: ...
@@ -41,7 +41,7 @@ events: 0 of 512, lossy: ...
 # wait 1
 exp:0 actions
 # read redstone actions
-{action = 1, event = "set", ok = true, result = {down = {level = 0, powered = 0}, ..., north = {level = 15, powered = 15}, ...}, seq = 2}
+{action = 1, event = "set", ok = true, result = {back = {level = 0, powered = 0}, ..., front = {level = 15, powered = 15}, ...}, seq = 2}
 # run /blink.lua 3
 blink 1
 blink 2
@@ -60,17 +60,16 @@ you've never used: try it on `sata:0` or `eeprom`.
 
 ### 2. Call a method
 
-`call redstone set {north = {powered = 15}}` is the same as this line in a program:
+`call redstone set {front = {powered = 15}}` is the same as this line in a program:
 
 ```lua
-board.invoke("exp:0", "set", {north = {powered = 15}})
+board.invoke("exp:0", "set", {front = {powered = 15}})
 ```
 
 `set` takes a table of faces, each with the signal to put out (`powered`, 0 to 15). It's an *action*:
 it answers at once with its number, and how it went comes later, as a *result*, whose `result` has every
-face as it is then: `level` is the signal there, `powered` this card's own. Faces are `north`,
-`south`, `east`, `west`, `up` and `down`, or `front`, `back`, `left` and `right` from the case's front
-(see [Faces](/concepts/faces/)).
+face as it is then: `level` is the signal there, `powered` this card's own. Faces are the
+case's: `front`, `back`, `left`, `right`, `up` and `down` (see [Faces](/concepts/faces/)).
 
 ### 3. Read its queues
 

@@ -166,16 +166,23 @@ what the game can't do:
 
 ### Faces
 
-Every device that takes a face takes it through `Face` (the user's rule for every device, now and
-to come): the world's names (`north`, `south`, `east`, `west`, `up`, `down`: Minecraft's own) or
-names relative to the block's front (`front`, `back`, `left`, `right`, left and right the block's
-own, as if it faced out of its front: the user's, 2026-10-29, as OpenComputers' sides, so a block and
-a robot facing the same way agree), so a
-program written for a block works however it's turned, and configurations compose. Every block that holds devices has a front, with its own
-look, facing the player who placed it (a case's, a hub's card bays), and tells its devices where it
-is (`Card.frontFrom`); a robotic piston's front is opposite its cable port. A device with no block
-to say (a test's) takes only the world's names. Devices answer with the world's names. Faces are
-strings, only (the user's call: no constants table, as OC's `sides` was).
+Every device that takes a face takes it through `Face`, and answers with the same names (the user's rule for
+every device, now and to come): `front`, `back`, `left`, `right`, `up`, `down`, strings only (the user's call: no
+constants table, as OC's `sides` was). **They're the faces of what holds the device, never a card's** (the
+user's, 2027-01-02): a case, a hub, a robotic piston, a robot has faces, left and right its own, as if it faced
+out of its front (the user's, 2026-10-29, as OpenComputers' sides: a block and a robot facing the same way
+agree); a card has none, nor a position, nor a heading, and uses its holder's. **No device names the
+world's directions** (`north`...: they'd mislead, as nothing knows them: the user's): a robot goes by faces and by its
+heading, a belief. So a program works however its computer's turned. Every block whose faces are named has a
+front with its own look, facing the player who placed it (a case's, a hub's card bays, a robotic piston's status
+panel, whichever side its cable port is on), always level, so left and right always mean something. A device's code knows no
+direction of the world: its holder turns faces into them (`FieldProjector.Frame.side`), as it's asked, so a robot's
+follow its turns.
+- **A redstone card sets and reads redstone in the world round its holder**, a robot as a case (the user's,
+  2027-01-02: it's the card's doing, not the robot's, so it goes where the robot goes). The game asks a place's block
+  for its signal and a robot is an entity, so `GolemRedstone` keeps what a robot's cards put out by the space it's in, and the mixin
+  `EntitySignals` adds it to `SignalGetter.getSignal`, which every block that looks for a signal goes through; neighbours are told
+  as a block's are, when it changes, moves, turns or goes. What's in the robot's own space (dust it stands on) is at none of its faces.
 
 ### The look
 
@@ -485,7 +492,7 @@ ends the same however it was shoved. **Positional commands are positional, alway
 2026-11-03): they act where its last command left it, never take it back there; off that spot
 (out of its block, its middle's: half a block either way; or facing another right angle:
 `Body.offSpot`), one answering at once (`POSITIONAL`: scans, its hand's, a crafting card's) fails
-`drifted`, and one over time without moving it (`POSITIONAL_OVER_TIME`: turn, swing) ends at once,
+`drifted`, and one over time without moving it (`POSITIONAL_OVER_TIME`: turn, turnTo, swing) ends at once,
 `drifted` with its `drift` (`DeviceQueues.drifted`). **What no program asked for is one event, in its `events`** (the user's, 2026-10-29),
 `{event = "notice", ...}`: a shove (`why = "shove"`, `drift`), a fall (`why = "fall"`, `drift`,
 `below`: the user's, 2026-11-04, one notice as it begins and as it lands, in pairs, a caught fall's
@@ -542,8 +549,8 @@ a flight's moves (`GolemWayfinder.flights`: what bars it is blocked to its searc
 the loaded world: an unloaded chunk is nothing (no floor), never loaded by a look, and kept out of
 the server's shared cache of places. Its search isn't saved: a load gives the walk again (as every
 command), its line from where the command started, on from where it is. It names faces in its own frame only (`front`, `back`, `left`,
-`right`, `up`, `down`; its left its own, as it turns and walks, as `Face`'s is a block's), though
-`turn` takes `north`, `south`, `east` and `west` too, by the heading it believes, never the world's (the user's, 2027-01-02); a block's direction it reads is turned into that frame. It
+`right`, `up`, `down`; its left its own, as it turns and walks, as `Face`'s is a block's); `turn` is `left`, `right` or
+`around`, and `turnTo(heading)` faces a heading, the one it believes, as `walkTo` goes to a place (the user's, 2027-01-02); a block's direction it reads is turned into that frame. It
 scans all six spaces at once (a list of every thing in a space, its creatures and items then its block, air too, each `{kind, name, id, at}`: the user's, 2026-11-04, the field card's `scan` the same shape), and works with its hand (its main hand, one item: a slot in its view,
 kept on its item when picked up) as a player does, through the loader's fake player standing where
 it is (`Platform.fakePlayer`, `GolemHands`): the game's own interactions (placing, doors, buttons,
@@ -861,7 +868,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   device has bytes, and its state as text in `/sys`, a small file a value, never Lua syntax (the
   kernel loads no user-space library). A device with a state has a driver
   (`lib/modules/drivers/<type>.lua`, found by its type) saying which files and from which method's answer: a redstone
-  card's `north/level` and `north/powered`, the second writable.
+  card's `front/level` and `front/powered`, the second writable.
 - **The board never waits; waiting is mcos's, and a file's setting** (the user's, 2027-01-01): only drivers
   touch the board; bytes go through `sys.read` and `sys.write`, a device's commands through `sys.ioctl`; each
   waits by default, as on Linux, and never on a file set `O_NONBLOCK` (`sys.fcntl`, or `sys.open`'s flags; the open file's, so
@@ -942,7 +949,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   user's, 2026-11-03): `why = "blocked"` exactly, with named fields `name` (the block's registry id, `""`
   when no one block is to blame, never nil: a piston's 13 blocks, the world's edge) and `face` (the side of
   what moved that met it, the side that was hit, never the move's main way: `Obstruction`, from the
-  game's collision; a robot's own face, a field's holder's frame, a piston's the world's names),
+  game's collision; a robot's own face, a field's holder's frame, a piston's its own),
   wherever it's said, and only in an item: a robot's moves, a field's
   `move`, a piston's `push` and `extend` (its end at once, its cable port's side blocked by its
   cable). **`stopped` is one shape too** (the user's): always a method's end, a program's `stop()` on

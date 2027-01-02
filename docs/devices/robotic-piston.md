@@ -31,8 +31,8 @@ out, and goes back by itself. A sticky piston pulls back what is in front of its
 when the arm retracts. An arm cannot be pushed by other pistons. Breaking an arm breaks the piston, as with
 vanilla's, so it leaves the bus.
 
-A piston has a **front**: the side opposite its cable port. A program names a face by the world's
-names or relative to that front, so `front` is the side away from the cable. See
+A piston has a **front**, the side with a status panel, facing the player who placed it. A program names its faces from
+there: `front`, `back`, `left`, `right`, `up` and `down`, whichever side its cable port is on. See
 [Faces](/concepts/faces/). It can take a Bluetooth card in its card slot instead of a cable.
 
 Every move costs power, whether or not it moved anything. An arm already where it's asked to be
@@ -75,17 +75,15 @@ Device: actuator0, type actuator, id:e05a6c91-...
 Queues: actions (lossless)
 Testing ... (interrupt to exit)
 2 actions event=push action=1 ok=true
-4 actions event=push action=3 call.args.1=east call.progress=0 face=east name=minecraft:obsidian ok=false why=blocked
+4 actions event=push action=3 call.args.1=left call.progress=0 face=left name=minecraft:obsidian ok=false why=blocked
 ```
 
 The fields are the ones in [Results](#results).
 
 ## Methods
 
-A face is named as every device names one: `north`, `south`, `east`, `west`, `up`, `down`, or `front`, `back`, `left`,
-`right`. A name that is no face fails with `{why = "bad_argument", argument = 1, value, expected =
-"face"}`, its value the name given; so does a relative name when the piston has no front it knows,
-or `left` and `right` when its front is up or down.
+A face is named as every device names one: `front`, `back`, `left`, `right`, `up` or `down`. A name that is no face
+fails with `{why = "bad_argument", argument = 1, value, expected = "face"}`, its value the name given.
 
 A move given with the `actions` [queue](/concepts/queues/) full is refused, `{why = "limit", of =
 "actions", max}`, until some are read (mcos waits then).
@@ -122,7 +120,7 @@ actions went is in its results.
 ## Results
 
 How a move went: `{event = "push", action = 3, ok = true}` (or `extend`, `retract`), or blocked:
-`{event = "push", ok = false, why = "blocked", name = "minecraft:obsidian", face = "east", call = {args = {"east"}, progress = 0}}`
+`{event = "push", ok = false, why = "blocked", name = "minecraft:obsidian", face = "left", call = {args = {"left"}, progress = 0}}`
 (its `call`: the arguments as given, and nothing moved).
 
 ## Examples

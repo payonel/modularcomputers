@@ -7,7 +7,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.DirectionalBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -54,7 +53,7 @@ public final class Cabling {
 			return side != state.getValue(HorizontalDirectionalBlock.FACING);
 		}
 		if (block instanceof RoboticPistonBlock) {
-			return side == state.getValue(DirectionalBlock.FACING);
+			return side == state.getValue(RoboticPistonBlock.PORT);
 		}
 		if (block instanceof ChargingPadBlock) {
 			return side != state.getValue(HorizontalDirectionalBlock.FACING); // not its front (its battery hatch)

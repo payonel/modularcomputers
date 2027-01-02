@@ -50,7 +50,7 @@ ls
 You will see a directory for each face, and in each there are two files, a number in each:
 
 ```
-cat east/level east/powered
+cat left/level left/powered
 ```
 
 ```
@@ -59,12 +59,13 @@ cat east/level east/powered
 ```
 
 `level` is the redstone signal on that face of the case, 0 to 15, from outside or from any card in
-this block. `powered` is the signal this card puts out there. The names are the world's own
-[faces](/concepts/faces/): `north`, `south`, `east`, `west`, `up`, `down`.
+this block. `powered` is the signal this card puts out there. The names are the case's own
+[faces](/concepts/faces/): `front`, `back`, `left`, `right`, `up`, `down`. Left and right are as if the case faced out of
+its front: standing in front of it, facing it, its left is on your right.
 
 ### 4. Read a lever
 
-Place a lever against the case (on its east face, say), and flip it. Run `cat east/level east/powered`
+Place a lever against the case (on its left face, say), and flip it. Run `cat left/level left/powered`
 again: you will see `15` and `0` (a signal coming in, none of it from the
 card). Flip it back and it returns to zero.
 
@@ -73,19 +74,19 @@ changes, until you press `Ctrl+C`. See [evtest](/programs/evtest/).
 
 ### 5. Drive a lamp
 
-Put a redstone lamp on the west side of the case, touching it. The card's signal there is a file you can write:
+Put a redstone lamp on the right side of the case, touching it. The card's signal there is a file you can write:
 
 ```
-echo 15 > west/powered
+echo 15 > right/powered
 ```
 
 You will see the lamp light at once.
 
 ```
-echo 0 > west/powered
+echo 0 > right/powered
 ```
 
-and it goes dark. A file that only says something, such as `west/level`, can't be written: the
+and it goes dark. A file that only says something, such as `right/level`, can't be written: the
 write fails and the shell tells you.
 
 ### 6. A blinking lamp, forever
@@ -97,7 +98,7 @@ A short program is a loop. Run `edit blink.lua` and type this (or copy it, see t
 ```
 [Download redstone-blink.lua](/examples/redstone-blink.lua)
 
-Your lamp is on the west side, so change the line `local FACE = "north"` to `local FACE = "west"`.
+Your lamp is on the right side, so change the line `local FACE = "front"` to `local FACE = "right"`.
 Save with `Ctrl+O` and Enter, leave with `Ctrl+X`, and run it:
 
 ```
@@ -114,7 +115,7 @@ instead of yielding, and the computer runs other things while one waits. See
 ### 7. Wait for the lever
 
 A program should not look at the card over and over. It can wait until the card says something
-changed. This one copies the lever's signal on the west face to a lamp on the east face, and uses no
+changed. This one copies the lever's signal on the right face to a lamp on the left face, and uses no
 time at all while the lever stays where it is:
 
 ```lua
@@ -122,16 +123,15 @@ time at all while the lever stays where it is:
 ```
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
-Put a lamp on the east side, a lever on the west, and run it with `lua mirror.lua`. Flip the lever:
+Put a lamp on the left side, a lever on the right, and run it with `lua mirror.lua`. Flip the lever:
 the lamp follows. `devices.open` gives the card as a table of its methods, and the call that waits is
 `card.event()`: it returns when something happens on the card, a signal changing or a `set` done.
 
-### 8. Relative faces
+### 8. Turn the case
 
-A face named `west` is west wherever the case is turned. If you would rather name a side by the case
-itself, the card also takes `front`, `back`, `left` and `right`, measured from the case's front: its
-own left and right, as if it faced out of its front (standing in front of it, facing it, its left is
-on your right). A program written that way works however the case is placed. The card always answers with the world's names. See [faces](/concepts/faces/).
+The faces are the case's, so your programs work however it is placed: pick the case up, set it down facing
+another way, and put the lever on its right and the lamp on its left again. In a
+[robot](/hardware/bot-golem/) the same card works at the robot's faces, as it walks. See [faces](/concepts/faces/).
 
 ## When something is missing
 
@@ -140,7 +140,7 @@ on your right). A program written that way works however the case is placed. The
 | No `redstone0` in `lsdev` | The card is not in a socket, or the bus is full (a tier 1 CPU's holds four devices). | Fit the card (the computer can be on), or take another device off the bus. |
 | `/sys/class/redstone/redstone0: No such file or directory` | Same as above. | The same. |
 | The lamp does not light | The card has no power, or the lamp is not touching that face. | Check the computer is on and that the face you wrote is the one the lamp touches. |
-| A write fails | It isn't a whole number, or the file isn't a `powered` one. | Write `15` or `0`, to `west/powered`. |
+| A write fails | It isn't a whole number, or the file isn't a `powered` one. | Write `15` or `0`, to `right/powered`. |
 
 ## Congratulations
 

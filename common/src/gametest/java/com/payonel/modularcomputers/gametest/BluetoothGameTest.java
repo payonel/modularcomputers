@@ -37,7 +37,7 @@ public class BluetoothGameTest {
 	}
 
 	private static RoboticPistonBlockEntity piston(GameTestHelper helper, BlockPos pos) {
-		helper.setBlock(pos, ModBlocks.ROBOTIC_PISTON.defaultBlockState().setValue(RoboticPistonBlock.FACING, Direction.DOWN));
+		helper.setBlock(pos, ModBlocks.ROBOTIC_PISTON.defaultBlockState().setValue(RoboticPistonBlock.PORT, Direction.DOWN));
 		return helper.getBlockEntity(pos, RoboticPistonBlockEntity.class);
 	}
 

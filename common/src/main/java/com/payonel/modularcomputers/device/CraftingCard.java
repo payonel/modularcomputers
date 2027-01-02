@@ -415,7 +415,7 @@ public final class CraftingCard extends Card implements Buffered {
 
 	private static String face(Arguments args, int n) {
 		Object name = args.get(n);
-		if (!(name instanceof String face) || !RoboticsDevice.FACES.contains(face)) {
+		if (!(name instanceof String face) || !Face.NAMES.contains(face)) {
 			throw new Arguments.ArgumentError(n + 1, name, "face");
 		}
 		return face;

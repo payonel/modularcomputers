@@ -32,8 +32,8 @@ class ExamplesTest extends McosHarness {
 		file("mirror.lua", example("redstone-mirror"));
 		type("lua /mirror.lua &\r");
 		untilIdle();
-		server.add(() -> card.sense(3, 9)); // west: 9 comes in
-		settle(() -> card.output(2) == 9); // east: 9 goes out
+		server.add(() -> card.sense(3, 9)); // right: 9 comes in
+		settle(() -> card.output(2) == 9); // left: 9 goes out
 		server.add(() -> card.sense(3, 4));
 		settle(() -> card.output(2) == 4);
 	}
@@ -74,8 +74,8 @@ class ExamplesTest extends McosHarness {
 	}
 
 	/**
-	 * The manual's three layers, each the same job (the lever on the west follows to the lamp on the
-	 * east): layer 2 through mcos's sys (a file, its poll and its ioctls), layer 3 through the devices
+	 * The manual's three layers, each the same job (the lever on the right follows to the lamp on the
+	 * left): layer 2 through mcos's sys (a file, its poll and its ioctls), layer 3 through the devices
 	 * library (layer 1, an OS of its own, is OwnOsExamplesTest's).
 	 */
 	@Test
@@ -95,8 +95,8 @@ class ExamplesTest extends McosHarness {
 		file("lamp.lua", example(program));
 		type("lua /lamp.lua > /dev/null &\r");
 		untilIdle(); // (waiting on the card: a disk file shows its writes only at close, so no output to wait for)
-		server.add(() -> card.sense(3, 15)); // west: the lever on
-		settle(() -> card.output(2) == 15); // east: the lamp lit
+		server.add(() -> card.sense(3, 15)); // right: the lever on
+		settle(() -> card.output(2) == 15); // left: the lamp lit
 		server.add(() -> card.sense(3, 0));
 		settle(() -> card.output(2) == 0);
 	}

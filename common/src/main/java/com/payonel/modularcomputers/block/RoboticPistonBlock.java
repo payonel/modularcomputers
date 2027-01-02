@@ -12,7 +12,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DirectionalBlock;
+import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
@@ -26,27 +26,33 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
- * A robotic piston (user design, 2026-10-13). {@link #FACING} is its one cable port; it pushes on
- * every other face, when a computer says (its device's {@code push}), as a real piston does: the
+ * A robotic piston (user design, 2026-10-13). {@link #PORT} is its one cable port's side, {@link #FACING} its
+ * front, facing the player who placed it, as a case's (the user's, 2027-01-02); it pushes on
+ * every face but its port's, when a computer says (its device's {@code push}), as a real piston does: the
  * blocks in front move (vanilla's piston mechanics, slide and all), its arm comes out, then goes back
  * after {@link #ARM_TICKS}; a sticky one pulls back what's in front of its arm. It can take a
  * Bluetooth card instead of a cable. Right-click opens its card slot.
  */
-public final class RoboticPistonBlock extends DirectionalBlock implements EntityBlock {
+public final class RoboticPistonBlock extends HorizontalDirectionalBlock implements EntityBlock {
 	/** How long its arm stays out after a push, in ticks (vanilla's slide takes 2). */
 	public static final int ARM_TICKS = 6;
+	/** The side its cable port is on. */
+	public static final EnumProperty<Direction> PORT = EnumProperty.create("port", Direction.class);
 	private final boolean sticky;
 
 	public RoboticPistonBlock(Properties properties, boolean sticky) {
 		super(properties);
 		this.sticky = sticky;
-		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.DOWN));
+		registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH).setValue(PORT, Direction.DOWN));
 	}
 
 	public boolean sticky() {
@@ -82,7 +88,7 @@ public final class RoboticPistonBlock extends DirectionalBlock implements Entity
 	 */
 	public static boolean push(Level level, BlockPos pos, Direction side) {
 		BlockState state = level.getBlockState(pos);
-		if (!(state.getBlock() instanceof RoboticPistonBlock piston) || side == state.getValue(FACING)) {
+		if (!(state.getBlock() instanceof RoboticPistonBlock piston) || side == state.getValue(PORT)) {
 			return false;
 		}
 		PistonStructureResolver resolver = new PistonStructureResolver(level, pos, side, true);
@@ -192,13 +198,24 @@ public final class RoboticPistonBlock extends DirectionalBlock implements Entity
 
 	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-		builder.add(FACING);
+		builder.add(FACING, PORT);
 	}
 
 	@Override
 	public BlockState getStateForPlacement(BlockPlaceContext context) {
-		// The port faces the block it was placed against: put it on a cable and it's plugged in.
-		return defaultBlockState().setValue(FACING, context.getClickedFace().getOpposite());
+		// The port faces the block it was placed against (put it on a cable and it's plugged in), its front the player.
+		return defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite()).setValue(PORT, context.getClickedFace().getOpposite());
+	}
+
+	/** Turned with what it's in (a structure), its port goes with its front. */
+	@Override
+	protected BlockState rotate(BlockState state, Rotation rotation) {
+		return super.rotate(state, rotation).setValue(PORT, rotation.rotate(state.getValue(PORT)));
+	}
+
+	@Override
+	protected BlockState mirror(BlockState state, Mirror mirror) {
+		return state.setValue(FACING, mirror.mirror(state.getValue(FACING))).setValue(PORT, mirror.mirror(state.getValue(PORT)));
 	}
 
 	@Override

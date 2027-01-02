@@ -12,7 +12,7 @@ import java.util.List;
 
 /**
  * A robotic piston on the bus (user design, 2026-10-13): it pushes on any of its six faces but the
- * one with its cable port, as a real piston pushes, by the side's name. {@code push} is a pulse: the
+ * one with its cable port, as a real piston pushes; its front faces the player who placed it. {@code push} is a pulse: the
  * arm goes out and comes back on its own; {@code extend} leaves it out until {@code retract}. Every
  * move costs power, whether it moved anything or not; extending an arm that's out already is free.
  * <p>
@@ -23,13 +23,6 @@ import java.util.List;
  * one never has to know which it was.
  */
 public final class RoboticPiston implements Device, Buffered {
-	/** Where its front is: the face opposite its cable port (null until its block says). */
-	private java.util.function.Supplier<Face> front = () -> null;
-
-	public void frontFrom(java.util.function.Supplier<Face> front) {
-		this.front = front;
-	}
-
 	/** A vanilla piston's move, in ticks: an extend's or a retract's time. */
 	public static final int MOVE_TICKS = 2;
 	/** A push's time: out, and back (its block's arm time). */
@@ -71,14 +64,14 @@ public final class RoboticPiston implements Device, Buffered {
 
 	/** Moves an arm in the world. */
 	public interface Arms {
-		Moved move(String face, Motion motion);
+		Moved move(Face face, Motion motion);
 	}
 
 	private Arms arms = (face, motion) -> motion == Motion.RETRACT ? Moved.ALREADY : Moved.CANNOT_PUSH;
 	/** The block keeping a push on a side from moving (null: none to name), in the world (its block). */
-	private java.util.function.UnaryOperator<String> blocker = face -> null;
+	private java.util.function.Function<Face, String> blocker = face -> null;
 	/** The block next to it on a side (its cable port's: what blocks a move there), in the world (its block). */
-	private java.util.function.UnaryOperator<String> neighbor = face -> null;
+	private java.util.function.Function<Face, String> neighbor = face -> null;
 
 	@Override
 	public DeviceType type() {
@@ -111,12 +104,12 @@ public final class RoboticPiston implements Device, Buffered {
 	}
 
 	/** What keeps a push on a side from moving, in the world (its block): a block's id, or null. */
-	public void blockedBy(java.util.function.UnaryOperator<String> blocker, java.util.function.UnaryOperator<String> neighbor) {
+	public void blockedBy(java.util.function.Function<Face, String> blocker, java.util.function.Function<Face, String> neighbor) {
 		this.blocker = blocker;
 		this.neighbor = neighbor;
 	}
 
-	@Method(doc = "push(face): pushes as a piston does on that face (north, south, east, west, up or down; or front, back, left, right: its front is opposite its cable), and the arm comes back on its own. An action: its number at once (its result: push, once the arm is back; at once when its arm is out already, ok: nothing to do; or not ok, blocked: name, the first block down its line that won't move, \"\" when no one block is to blame, and face, the side), or false and why it can't start (bad_argument: no such face); on its cable port's side its end is blocked at once, by its cable (air when it's linked by Bluetooth)")
+	@Method(doc = "push(face): pushes as a piston does on that face (front, back, left, right, up or down: its front faces who placed it), and the arm comes back on its own. An action: its number at once (its result: push, once the arm is back; at once when its arm is out already, ok: nothing to do; or not ok, blocked: name, the first block down its line that won't move, \"\" when no one block is to blame, and face, the side), or false and why it can't start (bad_argument: no such face); on its cable port's side its end is blocked at once, by its cable (air when it's linked by Bluetooth)")
 	public Result push(Arguments args) {
 		return move(args, Motion.PUSH);
 	}
@@ -132,9 +125,9 @@ public final class RoboticPiston implements Device, Buffered {
 	}
 
 	private Result move(Arguments args, Motion motion) {
-		String face;
+		Face face;
 		try {
-			face = Face.named(args.checkString(0), front.get()).id();
+			face = Face.named(args.checkString(0));
 		} catch (IllegalArgumentException e) {
 			return Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, args.checkString(0), "face"));
 		}
@@ -156,13 +149,13 @@ public final class RoboticPiston implements Device, Buffered {
 				yield Result.ok(number);
 			}
 			case CANNOT_PUSH -> {
-				// (its end at once, as every command's: blocked, the block, its face the world's way)
-				queues.blocked(method, blocker.apply(face), face, call(method)); // (nothing moved: progress 0)
+				// (its end at once, as every command's: blocked, the block, and the face)
+				queues.blocked(method, blocker.apply(face), face.id(), call(method)); // (nothing moved: progress 0)
 				yield Result.ok(number);
 			}
 			case CABLE -> {
 				// (its cable port's side: no arm there, blocked by what's on it, its cable, or air with Bluetooth)
-				queues.blocked(method, neighbor.apply(face), face, call(method));
+				queues.blocked(method, neighbor.apply(face), face.id(), call(method));
 				yield Result.ok(number);
 			}
 		};

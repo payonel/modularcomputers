@@ -65,11 +65,11 @@ class OwnOsExamplesTest extends McosHarness {
 		type("sv\u007Fave /note.txt hello  world\r"); // (the text as typed, its spaces kept)
 		untilFile(root().resolve("note.txt"), "hello  world\n");
 		untilWaiting();
-		type("call redstone set {north = {powered = 7}}\r");
+		type("call redstone set {front = {powered = 7}}\r");
 		settle(() -> card.output(0) == 7);
 		untilWaiting();
 		// A program from the disk: it blinks the face twice, then saves a file through the shell's own commands.
-		type("call redstone set {north = {powered = 0}}\r");
+		type("call redstone set {front = {powered = 0}}\r");
 		settle(() -> card.output(0) == 0);
 		untilWaiting();
 		type("run /blink.lua 2\r");
@@ -86,7 +86,7 @@ class OwnOsExamplesTest extends McosHarness {
 		untilWaiting();
 		type("ls /\r");
 		untilWaiting();
-		type("call redstone set {north = {powered = 3}}\r"); // (its result waits in the card)
+		type("call redstone set {front = {powered = 3}}\r"); // (its result waits in the card)
 		settle(() -> card.output(0) == 3);
 		untilWaiting();
 		type("wait 0.1\r");
@@ -150,11 +150,11 @@ class OwnOsExamplesTest extends McosHarness {
 			ok, why = sys.ioctl(card, "next", "events")
 			assert(ok == nil and why == "EAGAIN", why)
 			sys.fcntl(card, "F_SETFL", {O_NONBLOCK = false})
-			sys.ioctl(card, "set", {south = {powered = 1}})
-			sys.ioctl(card, "set", {south = {powered = 3}}) -- (busy, or not any more: it waits its turn)
+			sys.ioctl(card, "set", {back = {powered = 1}})
+			sys.ioctl(card, "set", {back = {powered = 3}}) -- (busy, or not any more: it waits its turn)
 			sys.ioctl(card, "next", "actions")
 			sys.ioctl(card, "next", "actions")
-			show("north", 9)
+			show("front", 9)
 			""");
 		bootOwn(example("os-kernel"));
 		settle(() -> card.output(0) == 9);
@@ -169,8 +169,8 @@ class OwnOsExamplesTest extends McosHarness {
 		devices.put(Motherboard.exp(0), card);
 		bootOwn(example("layers-board"));
 		untilWaiting();
-		server.add(() -> card.sense(3, 15)); // west: the lever on
-		settle(() -> card.output(2) == 15); // east: the lamp lit
+		server.add(() -> card.sense(3, 15)); // right: the lever on
+		settle(() -> card.output(2) == 15); // left: the lamp lit
 		untilWaiting();
 		server.add(() -> card.sense(3, 0));
 		settle(() -> card.output(2) == 0);

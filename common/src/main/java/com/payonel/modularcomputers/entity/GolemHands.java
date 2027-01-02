@@ -78,23 +78,14 @@ final class GolemHands {
 		this.golem = golem;
 	}
 
-	/** The world direction of a face in its frame ({@link RoboticsDevice#FACES}): its left and right its own. */
+	/** The world direction of a face in its frame: its left and right its own. */
 	Direction direction(String face) {
-		Direction front = golem.getDirection();
-		return switch (face) {
-			case "front" -> front;
-			case "back" -> front.getOpposite();
-			case "left" -> front.getCounterClockWise();
-			case "right" -> front.getClockWise();
-			case "up" -> Direction.UP;
-			case "down" -> Direction.DOWN;
-			default -> throw new IllegalArgumentException(face);
-		};
+		return FieldProjector.Frame.of(golem).side(com.payonel.modularcomputers.device.Face.named(face));
 	}
 
 	/** A world direction's name in its frame (a door's facing, as it sees it). */
 	private String face(Direction direction) {
-		for (String face : RoboticsDevice.FACES) {
+		for (String face : com.payonel.modularcomputers.device.Face.NAMES) {
 			if (direction(face) == direction) {
 				return face;
 			}
@@ -117,7 +108,7 @@ final class GolemHands {
 			return Result.ok(space(face));
 		}
 		Map<String, Object> all = new LinkedHashMap<>();
-		for (String each : RoboticsDevice.FACES) {
+		for (String each : com.payonel.modularcomputers.device.Face.NAMES) {
 			all.put(each, space(each));
 		}
 		return Result.ok(all);

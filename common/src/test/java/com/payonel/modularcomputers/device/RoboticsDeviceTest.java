@@ -59,13 +59,8 @@ class RoboticsDeviceTest {
 			}
 
 			@Override
-			public double toward(Face way) {
-				return switch (way) { // (facing north)
-					case EAST -> 90;
-					case SOUTH -> 180;
-					case WEST -> -90;
-					default -> 0;
-				};
+			public double toward(int heading) {
+				return net.minecraft.util.Mth.wrapDegrees(heading - 180f); // (facing 180)
 			}
 		});
 		device.accepting(true);
@@ -114,13 +109,17 @@ class RoboticsDeviceTest {
 		assertThat(device.turn(args("up")).failure().table()).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 1L, "value", "up", "expected", "way"));
 	}
 
-	/** A turn can face north, south, east or west: the body says how far, from its heading. */
+	/** turnTo faces a heading (the user's): the body says how far, the shorter way; any way of writing a right angle. */
 	@Test
-	void aTurnFacesTheWorldsWay() {
-		device.turn(args("east"));
-		device.turn(args("north"));
-		device.turn(args("west"));
-		assertThat(asked).as("facing north: a right, none, a left").containsExactly("turn 90.0", "turn 0.0", "turn -90.0");
+	void turnToFacesAHeading() {
+		device.turnTo(args(-90L));
+		device.turnTo(args(180L));
+		device.turnTo(args(90.0));
+		device.turnTo(args(270L));
+		assertThat(asked).as("facing 180: a right, none, a left, a right").containsExactly("turn 90.0", "turn 0.0", "turn -90.0", "turn 90.0");
+		assertThat(device.turnTo(args(45L)).failure().table()).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 1L, "value", 45L, "expected", "right_angle"));
+		assertThat(device.turn(args("north")).failure().table()).as("no direction of the world's").isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 1L, "value", "north", "expected", "way"));
+		assertThat(asked).hasSize(4);
 	}
 
 	/** Every move must end squared (the user's): whole blocks from its origin, within a 4096th, made exact; else it's refused, a bad argument: the one that wouldn't end squared, as given. */

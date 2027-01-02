@@ -1,8 +1,8 @@
--- Lights a lamp on the north side while it runs, and puts it out however it's stopped: by Ctrl+C (SIGINT) or
+-- Lights a lamp on the computer's front while it runs, and puts it out however it's stopped: by Ctrl+C (SIGINT) or
 -- by kill (SIGTERM). Without the handlers, either would end it where it is, and leave the lamp lit.
 local sys = require("sys")
 
-local LAMP = "north"
+local LAMP = "front"
 
 local stopped = nil
 local function stop(signal) -- (small: it only says so, and the program acts on it)

@@ -15,13 +15,14 @@ import java.util.function.IntUnaryOperator;
 
 /**
  * A redstone card (user design, 2026-10-13; its table API 2026-10-21): it puts out a redstone
- * signal on any face of the block it's in (a computer, a hub), 0 to 15, and reads what's on each
- * face. A block may hold several: it puts out the strongest of theirs on each face. Any change to a
- * face's state, from wherever it came (a signal coming in, its own set, another card in the block),
- * is an event (its interrupt): {event = "change", face, level, powered}, the face as it is now
+ * signal on any face of what holds it (a computer, a hub, a robot), 0 to 15, and reads what's on each
+ * face: the card does, in the world round its holder, which has the faces (a robot's go where it goes, and turn
+ * as it turns: the user's, 2027-01-02). A holder may have several: it puts out the strongest of theirs on each face. Any change to a
+ * face's state, from wherever it came (a signal coming in, its own set, another card in its holder, a robot's
+ * move), is an event (its interrupt): {event = "change", face, level, powered}, the face as it is now
  * (user, 2026-10-21: a device reports every change to its state).
  * <p>
- * Programs see the faces as a table, by name: {@code {north = {level = 7, powered = 7}, ...}}.
+ * Programs see the faces as a table, by name: {@code {front = {level = 7, powered = 7}, ...}}.
  * {@code powered} is the signal this card puts out there; {@code level} the strongest there,
  * coming in or put out by any card in the block (so a second card reads {@code level = 15,
  * powered = 0} beside a first that puts out 15). {@code get} and {@code set} answer the whole table;
@@ -34,8 +35,8 @@ import java.util.function.IntUnaryOperator;
  * its own changes raise no face's event (that one says them), the world's still do.
  */
 public final class RedstoneCard extends Card implements Buffered {
-	/** The faces, in its order (as {@code CardWorld.REDSTONE_FACES}); programs name them as {@link Face} does. */
-	public static final List<Face> SIDES = List.of(Face.NORTH, Face.SOUTH, Face.EAST, Face.WEST, Face.UP, Face.DOWN);
+	/** The faces, in its order. */
+	public static final List<Face> SIDES = List.of(Face.values());
 	/** A redstone signal's strength, at most (Minecraft's 0 to 15). */
 	public static final int MAX_SIGNAL = 15;
 	private final InterruptLine line = new InterruptLine();
@@ -118,7 +119,7 @@ public final class RedstoneCard extends Card implements Buffered {
 		}
 	}
 
-	@Method(doc = "get([sides]): every face as {level (the signal there, coming in or put out by the block's cards), powered (this card's)} by name (north, south, east, west, up, down; front, back, left and right are taken too, as the block faces); with a table, only the faces it names (as keys or as a list). A command: it waits behind a set")
+	@Method(doc = "get([sides]): every face as {level (the signal there, coming in or put out by the block's cards), powered (this card's)} by name (front, back, left, right, up, down: its holder's); with a table, only the faces it names (as keys or as a list). A command: it waits behind a set")
 	public Result get(Arguments args) {
 		Map<?, ?> asked = args.optTable(0);
 		return Result.ok(sides(asked == null ? allSides() : named(asked)));

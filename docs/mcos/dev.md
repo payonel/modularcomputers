@@ -286,10 +286,10 @@ kind of device on the bus, and in it a directory for each device, by its `/dev` 
 
 ```
 $ ls /sys/class/redstone/redstone0
-down  east  id  label  methods  north  path  queues  south  type  up  west
-$ cat /sys/class/redstone/redstone0/north/level
+back  down  front  id  label  left  methods  path  queues  right  type  up
+$ cat /sys/class/redstone/redstone0/front/level
 7
-$ echo 15 > /sys/class/redstone/redstone0/north/powered
+$ echo 15 > /sys/class/redstone/redstone0/front/powered
 ```
 
 A file is **one value**, as text, never Lua syntax; `-` is none. One that's a setting is set by writing it; a write to any
@@ -313,7 +313,7 @@ And its kind's own:
 | `disk_station` | `target/` and `source/`, each `tier`, `mode`, `used`, `capacity`, `label` | |
 | `field` | `state` (`idle`, `holding`, `moving`), `held/` with `name`, `id` and `at` | |
 | `network` | `address`, `strength` (a WLAN card's), `wake` | `strength`, `wake` |
-| `redstone` | a directory a face, `north/` to `down/`, each `level` (the signal there) and `powered` (what the card puts out) | `powered` |
+| `redstone` | a directory a face, `front/` to `down/`, each `level` (the signal there) and `powered` (what the card puts out) | `powered` |
 | `robotics` | `state`, `legs`, `pathfinding`, and `position`, `planned` and `drift`: x, y, z and heading | `pathfinding`, `position` |
 | `sound` | `rate`, `encoding`, `channels`, `block`, `delay` | |
 | `storage` | `capacity`, `used`, `mode` | |

@@ -5,47 +5,46 @@ order: 20
 ---
 
 Some devices work on a side of a block: a [redstone card](/devices/redstone-card/) reads and
-sets the signal on a face, a [robotic piston](/devices/robotic-piston/) points one way. Every
-such device names a side the same way.
+sets the signal on a face, a [robotic piston](/devices/robotic-piston/) pushes on one. Every
+such device names a side the same way, and answers with the same names.
 
 ## The names
 
-A face is a string, only. There are two kinds of name.
+A face is a string: `front`, `back`, `left`, `right`, `up` or `down`.
 
-**The world's names** are Minecraft's own: `north`, `south`, `east`, `west`, `up` and `down`.
+Left and right are the block's own, as if it stood facing out of its front: standing in front of it,
+facing it, its left is on your right. A robot names its sides the same way, so a case and a robot
+facing the same way agree (as OpenComputers' sides do).
 
-**Names relative to the block's front** are `front`, `back`, `left` and `right`. Left and right are
-the block's own, as if it stood facing out of its front: a block facing north has west on its left.
-Standing in front of it, facing it, its left is on your right. A robot names its sides the same way,
-so a case and a robot facing the same way agree (as OpenComputers' sides do).
+A program works the same however the block is turned. No device knows `north`, `south`, `east` or
+`west`: a name that isn't a face fails with `{why = "bad_argument", value = "north", expected = "face"}`.
 
-A program written with relative names works however the block is turned, and two programs written
-for the same block compose. A program written with the world's names always means the same side of
-the world.
+## Whose faces they are
 
-Devices always answer with the world's names, so a program that reads a face back sees `north`,
-never `front`.
+The faces belong to what holds the device, never to a card: `front` on a redstone card is the front of
+the case, the [hub](/hardware/expansion-hub/) or the [robot](/hardware/bot-golem/) it's in. The same card moved
+to a robot works at the robot's faces, wherever it walks and whichever way it turns.
 
-## Which blocks have a front
-
-Every block that holds devices has a front with its own look, facing the player who placed it: a
-case's front, a hub's card bays. A [robotic piston](/hardware/robotic-piston/)'s front is opposite
-its cable port. The block tells its devices where it is.
-
-A device with no block to say where its front is takes only the world's names. Asking such a device
-for `front` fails with a message saying so. `left` and `right` also fail on a block whose front is
-`up` or `down`, because they would mean nothing.
+Every block with faces to name has a front with its own look, facing the player who placed it: a
+case's front, a hub's card bays, a [robotic piston](/hardware/robotic-piston/)'s status panel. A robot's front
+is the way it faces.
 
 ## Example
 
-A redstone card in a case whose front faces north:
+A redstone card in a case:
 
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("redstone0"))
-card.set({front = {powered = 15}})
-print(card.get().north.powered)   -- 15
+card.wait(card.set({front = {powered = 15}}))
+print(card.get().front.powered)   -- 15
 ```
 
-`set` puts a signal of 15 out of the case's front. The card answers with the world's names: that face is
-`north`.
+`set` puts a signal of 15 out of the case's front.
+
+## The world's directions
+
+A robot has a heading and a position of its own, and turns to a heading with
+[`turnTo`](/devices/robotics/#turntoheading--action). Which way that is in the world is what it's been told: see
+[its position](/devices/robotics/#where-it-is-its-position). A [GPS card](/devices/gps-card/) says where its computer
+is in the world, and the heading it faces.

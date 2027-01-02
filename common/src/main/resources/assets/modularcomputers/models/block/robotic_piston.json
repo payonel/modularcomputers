@@ -2,7 +2,7 @@
 	"parent": "minecraft:block/cube",
 	"textures": {
 		"particle": "modularcomputers:block/robotic_piston_plate",
-		"north": "modularcomputers:block/robotic_piston_port",
+		"north": "modularcomputers:block/robotic_piston_front",
 		"south": "modularcomputers:block/robotic_piston_plate",
 		"east": "modularcomputers:block/robotic_piston_plate",
 		"west": "modularcomputers:block/robotic_piston_plate",

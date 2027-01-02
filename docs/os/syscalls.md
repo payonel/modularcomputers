@@ -34,7 +34,7 @@ Each layer does one job:
 ## What you need
 
 - [ ] Your OS disk from [Booting your own code](/os/boot/), and its boot entry.
-- [ ] A [redstone card](/devices/redstone-card/) in the computer, and a redstone lamp on the case's north side.
+- [ ] A [redstone card](/devices/redstone-card/) in the computer, and a redstone lamp on the case's front.
 
 ## The whole thing
 

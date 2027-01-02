@@ -4,10 +4,10 @@
 -- A sticky robotic piston holds the door's block: extend pushes it out into the doorway (closed),
 -- retract pulls it back (open). The lever's signal comes in on a redstone card, whose event waits
 -- for the next thing that happens on it. Each move is waited for, whatever came of it.
--- "front" is the face away from the piston's cable, so the program works however it's turned.
+-- "front" is the piston's face with the status panel: turn it to the doorway as you place it.
 local devices = require("devices")
 
-local LEVER = "west"   -- the face the lever's signal comes in on
+local LEVER = "right"   -- the face the lever's signal comes in on
 local FACE = "front"   -- the piston's face that holds the door's block
 
 local redstone = assert(devices.open("redstone0"))

@@ -38,27 +38,15 @@ public class Card implements Device {
 		return id.get();
 	}
 
-	/** Where its block's front is (null: the block has none), read when asked: the block can turn. */
-	private java.util.function.Supplier<Face> front = () -> null;
-
-	public void frontFrom(java.util.function.Supplier<Face> front) {
-		this.front = front;
-	}
-
-	/** Where its block's front is, now (null: none). */
-	public Face front() {
-		return front.get();
-	}
-
-	/** The face a program named (the world's name, or one relative to its block's front: {@link Face}). */
+	/** The face a program named, of what holds the card (it has none of its own: {@link Face}). */
 	protected Face face(Object name) {
 		if (!(name instanceof String text)) {
 			throw new com.payonel.modularcomputers.runtime.Arguments.ArgumentError(1, name, "face"); // (a face is named in its first argument, or as its table's key)
 		}
 		try {
-			return Face.named(text, front.get());
+			return Face.named(text);
 		} catch (IllegalArgumentException e) {
-			throw new com.payonel.modularcomputers.runtime.Arguments.ArgumentError(1, text, "face"); // (no such face, or none from this front)
+			throw new com.payonel.modularcomputers.runtime.Arguments.ArgumentError(1, text, "face"); // (no such face)
 		}
 	}
 

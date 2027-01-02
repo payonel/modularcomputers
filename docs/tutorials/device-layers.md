@@ -5,15 +5,15 @@ order: 7
 ---
 
 One job, done at each of the three layers a program can reach a device from (see
-[Three ways to reach a device](/concepts/device-layers/)): **when the lever on the computer's west
-side flips, the lamp on its east side follows**, and the screen says so. The same redstone card, the
+[Three ways to reach a device](/concepts/device-layers/)): **when the lever on the computer's right
+side flips, the lamp on its left side follows**, and the screen says so. The same redstone card, the
 same [queues](/concepts/queues/); only the code around them changes. Then the same three ways for a robot's walk.
 
 ## What you need
 
 - [ ] A computer with mcos (see [Your first computer](/tutorials/first-computer/)), with a
   [redstone card](/devices/redstone-card/) in it (`ls /dev` lists `redstone0`).
-- [ ] A lever on the case's west side and a redstone lamp on its east side. (Other sides: change
+- [ ] A lever on the case's right side and a redstone lamp on its left side. (Other sides: change
   `LEVER` and `LAMP` at the top of each program.)
 - [ ] For layer 1, a second disk for an OS of its own (see [Booting your own code](/os/boot/)), in place
   of the first, or beside it with a [tier 2 CPU](/hardware/cpu/): a tier 1's bus holds four devices, and
@@ -65,7 +65,7 @@ Your OS is the only code running, so it does everything a driver would.
    never wait, so the inner loop reads until `nil`: then that queue's interrupt is down, and the next
    wait sleeps. (Interrupts are level-triggered: a change that comes while the OS is busy keeps it up, so
    the next wait returns at once. Nothing is missed.)
-4. **Act.** `board.invoke(card, "set", {east = {powered = 15}})` lights the lamp. Its result comes in the
+4. **Act.** `board.invoke(card, "set", {left = {powered = 15}})` lights the lamp. Its result comes in the
    card's other queue, `actions` (`{event = "set", ok = true, ...}`, no face); the program reads it too,
    to know the card is free, and as a card with its results unread would in the end refuse more. (A
    second `set` before the first's result answers `false, {why = "busy", id, queue = "actions"}`: the
@@ -80,7 +80,7 @@ Under mcos the kernel owns the card; the program asks for it by its file.
 2. **Take what happens.** `sys.ioctl(fd, "next")` waits for the next thing that happens on the card, and gives it: its
    `event` is `"change"` for a face the world changed, or `"set"` for how a set went. The kernel does layer 1's
    wait and read for the program, which is blocked meanwhile while other programs run.
-3. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
+3. **Act.** `sys.ioctl(fd, "set", {left = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
    the arguments given; `next` is the kernel's. While the card is still doing the last `set`, this one
    waits its turn: layer 1's `busy` is the kernel's to deal with.
 
@@ -89,9 +89,9 @@ A program that has more than one thing to wait for asks [`sys.poll`](/mcos/sys-g
 At the shell, the card's state is in `/sys`, a file a value, and its `powered` files can be written:
 
 ```
-$ cat /sys/class/redstone/redstone0/west/level
+$ cat /sys/class/redstone/redstone0/right/level
 15
-$ echo 0 > /sys/class/redstone/redstone0/east/powered
+$ echo 0 > /sys/class/redstone/redstone0/left/powered
 ```
 
 ## Layer 3: `devices`, step by step
@@ -104,7 +104,7 @@ The same file and the same calls, as plain functions.
 2. **Take what happens**: `card.event()` waits for the next thing that happens on the card, and its `event` says what
    it is: `"change"` for a signal, `"set"` for how a set went. `card.event(5)` gives up after 5 seconds with
    `nil, "timed out"`.
-3. **Act**: `card.set({east = {powered = 15}})`, the file's ioctl, once the card can take it.
+3. **Act**: `card.set({left = {powered = 15}})`, the file's ioctl, once the card can take it.
 
 Learn a device from its table: `for name, method in pairs(card) do print(method) end` prints each
 method's description, its arguments first (from `/sys/class/redstone/redstone0/methods`).
@@ -150,11 +150,11 @@ never gets between a program and its results.
 
 ## When it goes wrong
 
-- **Nothing happens when you flip the lever:** check the sides (`cat /sys/class/redstone/redstone0/west/level` shows the west
+- **Nothing happens when you flip the lever:** check the sides (`cat /sys/class/redstone/redstone0/right/level` shows the right
   face's), and that the program's still running (`ps`).
 - **`no redstone card`** (layer 1), **`No such file or directory`** (layer 2), or nothing said at all
   (layer 3 waits for a card to come): the card isn't in the computer, or its bus is full (`lsdev`).
 - **The lamp stays lit after the program ends:** a card's signal stays as it was set. `echo 0 >
-  /sys/class/redstone/redstone0/east/powered` turns it off.
+  /sys/class/redstone/redstone0/left/powered` turns it off.
 
 Next: [Coming from OpenComputers](/tutorials/from-opencomputers/).

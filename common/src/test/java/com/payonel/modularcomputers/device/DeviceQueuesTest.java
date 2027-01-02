@@ -271,8 +271,8 @@ class DeviceQueuesTest {
 	/** A result holds its call's arguments in the server's memory till it's read, so only as much of them as any action takes. */
 	@Test
 	void aCallsArgumentsAreKeptOnlySoFar() {
-		assertThat(DeviceQueues.given(java.util.Arrays.asList(3L, null, "north", Map.of("a", List.of(1.5, true)), null)))
-			.as("an action's own, whole").isEqualTo(java.util.Arrays.asList(3L, null, "north", Map.of("a", List.of(1.5, true))));
+		assertThat(DeviceQueues.given(java.util.Arrays.asList(3L, null, "front", Map.of("a", List.of(1.5, true)), null)))
+			.as("an action's own, whole").isEqualTo(java.util.Arrays.asList(3L, null, "front", Map.of("a", List.of(1.5, true))));
 		String huge = "x".repeat(1 << 20);
 		List<Object> kept = DeviceQueues.given(List.of("walk", huge, List.of(huge, Map.of("deep", huge)), huge));
 		assertThat(kept).first().isEqualTo("walk");

@@ -30,23 +30,23 @@ class RedstoneCardTest {
 	void everyFaceHasItsLevelAndWhatItPutsOut() {
 		card.sense(NORTH, 6);
 		var sides = sides(card.get(args()).first());
-		assertThat(sides.keySet()).containsExactly("north", "south", "east", "west", "up", "down");
-		assertThat(sides.get("north")).containsEntry("level", 6L).containsEntry("powered", 0L);
+		assertThat(sides.keySet()).containsExactly("front", "back", "left", "right", "up", "down");
+		assertThat(sides.get("front")).containsEntry("level", 6L).containsEntry("powered", 0L);
 	}
 
 	@Test
 	void setPoweredPutsOutASignalAndItsLevelIsTheStrongestThere() {
 		card.accepting(true); // (a set is applied while its program runs)
-		assertThat(card.set(args(Map.of("north", Map.of("powered", 9L)))).first()).as("a command: true at once").isInstanceOf(Long.class);
+		assertThat(card.set(args(Map.of("front", Map.of("powered", 9L)))).first()).as("a command: true at once").isInstanceOf(Long.class);
 		assertThat(card.output(NORTH)).as("applied at its next tick").isZero();
 		card.tick();
 		assertThat(card.output(NORTH)).isEqualTo(9);
 		var sides = sides(card.get(args()).first());
-		assertThat(sides.get("north")).containsEntry("powered", 9L).as("its own signal is the level there").containsEntry("level", 9L);
+		assertThat(sides.get("front")).containsEntry("powered", 9L).as("its own signal is the level there").containsEntry("level", 9L);
 		assertThat(sides).hasSize(6);
 		card.sense(NORTH, 12);
-		assertThat(sides(card.get(args()).first()).get("north")).containsEntry("level", 12L).containsEntry("powered", 9L);
-		card.set(args(Map.of("north", Map.of("powered", 99L))));
+		assertThat(sides(card.get(args()).first()).get("front")).containsEntry("level", 12L).containsEntry("powered", 9L);
+		card.set(args(Map.of("front", Map.of("powered", 99L))));
 		card.tick();
 		assertThat(card.output(NORTH)).as("15 at most").isEqualTo(RedstoneCard.MAX_SIGNAL);
 	}
@@ -59,7 +59,7 @@ class RedstoneCardTest {
 
 	@Test
 	void setIgnoresALevelItIsWhatsDetected() {
-		card.set(args(Map.of("north", Map.of("level", 9L))));
+		card.set(args(Map.of("front", Map.of("level", 9L))));
 		card.tick();
 		assertThat(card.output(NORTH)).isZero();
 	}
@@ -67,22 +67,22 @@ class RedstoneCardTest {
 	@Test
 	void getTakesTheFacesToAskAboutAsKeysOrAList() {
 		Map<Object, Object> keyed = new LinkedHashMap<>();
-		keyed.put("north", Map.of("powered", 3L)); // its fields aren't filters
-		assertThat(sides(card.get(args(keyed)).first()).keySet()).containsExactly("north");
-		assertThat(sides(card.get(args(List.of("up", "west"))).first()).keySet()).containsExactly("up", "west");
+		keyed.put("front", Map.of("powered", 3L)); // its fields aren't filters
+		assertThat(sides(card.get(args(keyed)).first()).keySet()).containsExactly("front");
+		assertThat(sides(card.get(args(List.of("up", "right"))).first()).keySet()).containsExactly("up", "right");
 	}
 
 	@Test
 	void aBadTableChangesNothing() {
-		assertThatThrownBy(() -> card.set(args(Map.of("north", Map.of("powered", 3L), "sideways", Map.of("powered", 1L)))))
+		assertThatThrownBy(() -> card.set(args(Map.of("front", Map.of("powered", 3L), "sideways", Map.of("powered", 1L)))))
 			.hasMessageContaining("value=sideways, expected=face");
-		assertThatThrownBy(() -> card.set(args(Map.of("north", Map.of("powered", 2.5))))).hasMessageContaining("value=2.5, expected=integer");
+		assertThatThrownBy(() -> card.set(args(Map.of("front", Map.of("powered", 2.5))))).hasMessageContaining("value=2.5, expected=integer");
 		assertThat(card.output(NORTH)).isZero();
 	}
 
 	@Test
 	void withoutPowerItPutsOutNothing() {
-		card.set(args(Map.of("north", Map.of("powered", 12L))));
+		card.set(args(Map.of("front", Map.of("powered", 12L))));
 		card.powerOff();
 		assertThat(card.output(NORTH)).isZero();
 	}
@@ -95,7 +95,7 @@ class RedstoneCardTest {
 		card.sense(NORTH, 7);
 		@SuppressWarnings("unchecked")
 		Map<String, Object> event = (Map<String, Object>) Reads.any(card);
-		assertThat(event).isEqualTo(Map.of("event", "change", "face", "north", "level", 7L, "powered", 0L));
+		assertThat(event).isEqualTo(Map.of("event", "change", "face", "front", "level", 7L, "powered", 0L));
 	}
 
 	@Test
@@ -103,12 +103,12 @@ class RedstoneCardTest {
 		card.accepting(true);
 		int[] block = {0};
 		card.block(side -> side == DOWN ? block[0] : 0);
-		card.set(args(Map.of("north", Map.of("powered", 5L))));
+		card.set(args(Map.of("front", Map.of("powered", 5L))));
 		card.tick();
 		@SuppressWarnings("unchecked")
 		Map<String, Object> set = (Map<String, Object>) Reads.any(card);
 		assertThat(set).as("its own set: its command's end, no face's change").containsEntry("event", "set").containsEntry("ok", true);
-		assertThat(sides(set.get("result")).get("north")).containsEntry("level", 5L).containsEntry("powered", 5L);
+		assertThat(sides(set.get("result")).get("front")).containsEntry("level", 5L).containsEntry("powered", 5L);
 		block[0] = 12; // another card in the block puts out 12 below
 		card.report();
 		assertThat(Reads.event(card)).as("another card's").isEqualTo(Map.of("event", "change", "face", "down", "level", 12L, "powered", 0L));
@@ -116,16 +116,12 @@ class RedstoneCardTest {
 		assertThat(Reads.any(card)).isNull();
 	}
 
+	/** A face is its holder's: the world's directions are no faces (the user's, 2027-01-02). */
 	@Test
-	void aFaceIsNamedByTheWorldsNameOrByItsBlocksFront() {
-		card.accepting(true); // (a set is applied while its program runs)
-		card.frontFrom(() -> Face.EAST); // (its case faces east: its own left is north)
-		card.set(args(Map.of("front", Map.of("powered", 4L), "left", Map.of("powered", 2L))));
-		card.tick();
-		assertThat(card.output(2)).as("east, its front").isEqualTo(4);
-		assertThat(card.output(0)).as("north, its left").isEqualTo(2);
-		assertThat(sides(card.get(args(List.of("front"))).first()).keySet()).as("answered by the world's names").containsExactly("east");
-		card.frontFrom(() -> null); // (no block has said where its front is)
-		assertThatThrownBy(() -> card.set(args(Map.of("back", Map.of("powered", 1L))))).hasMessageContaining("value=back, expected=face");
+	void theWorldsDirectionsAreNoFaces() {
+		for (String name : List.of("north", "south", "east", "west")) {
+			assertThatThrownBy(() -> card.set(args(Map.of(name, Map.of("powered", 1L))))).hasMessageContaining("value=" + name + ", expected=face");
+			assertThatThrownBy(() -> card.get(args(List.of(name)))).hasMessageContaining("value=" + name + ", expected=face");
+		}
 	}
 }

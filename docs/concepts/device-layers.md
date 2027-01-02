@@ -73,7 +73,7 @@ is made of.
 ```lua
 board.waitForInterrupt(nil, {card, "events"})    -- sleep until a face changes
 local ok, change = board.read(card, "events")    -- take it (nil: nothing left)
-board.invoke(card, "set", {east = {powered = 15}})
+board.invoke(card, "set", {left = {powered = 15}})
 ```
 
 ## Layer 2: mcos's `sys`
@@ -84,7 +84,7 @@ file in [/dev](/mcos/dev/), as Linux does. Many programs can share a device this
 ```lua
 local fd = assert(sys.open("/dev/redstone0"))
 local item = sys.ioctl(fd, "next")           -- the next thing that happened, waited for
-sys.ioctl(fd, "set", {east = {powered = 15}})
+sys.ioctl(fd, "set", {left = {powered = 15}})
 ```
 
 A file's ioctls are its device's methods by name, and one of the kernel's, `next`. `sys.read` and
@@ -101,7 +101,7 @@ libudev is on Linux. It makes nothing new possible, only shorter to write and ea
 ```lua
 local card = assert(devices.open("redstone0"))
 local change = card.event()   -- the next thing that happens on it, waited for
-card.set({east = {powered = 15}})
+card.set({left = {powered = 15}})
 ```
 
 ## Which to use

@@ -65,7 +65,7 @@ reads from top to bottom:
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("redstone0"))
-card.wait(card.set({north = {powered = 15}}))  -- sets it, and waits until it's done
+card.wait(card.set({front = {powered = 15}}))  -- sets it, and waits until it's done
 local item = card.event()                      -- waits for the next thing that happens on it
 ```
 
@@ -76,8 +76,8 @@ written as any file. From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text
 
 ```sh
 lsdev -i
-cat /sys/class/redstone/redstone0/north/level
-echo 15 > /sys/class/redstone/redstone0/north/powered
+cat /sys/class/redstone/redstone0/front/level
+echo 15 > /sys/class/redstone/redstone0/front/powered
 evtest redstone0
 ```
 
@@ -188,11 +188,9 @@ tell), and `debug.thaw(co)` goes on with it.
 
 ## Faces
 
-A device that takes a face takes it as a string. Either a world name (`north`, `south`, `east`,
-`west`, `up`, `down`), or a name relative to the front of the block the device is in (`front`,
-`back`, `left`, `right`, left and right the block's own, as if it faced out of its front). A program written
-with relative names works however the block is turned. Devices answer with world names. See
-[Faces](/concepts/faces/).
+A device that takes a face takes it as a string: `front`, `back`, `left`, `right`, `up` or `down`, and answers
+with the same names. They're the faces of what holds the device (a case, a hub, a robot), left and right its own, as
+if it faced out of its front, so a program works however it's turned. See [Faces](/concepts/faces/).
 
 ## Interrupts
 

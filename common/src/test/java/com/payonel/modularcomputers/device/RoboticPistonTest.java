@@ -85,8 +85,8 @@ class RoboticPistonTest {
 			.isEqualTo(Map.of("event", "extend", "ok", false, "why", "blocked", "name", "minecraft:obsidian", "face", "up",
 				"call", Map.of("args", List.of(), "progress", 0L)));
 		piston.blockedBy(side -> null, side -> "modularcomputers:cable"); // (more than it moves: no one block)
-		piston.push(new Arguments(List.of("north")));
-		assertThat(Reads.action(piston)).isEqualTo(Map.of("event", "push", "ok", false, "why", "blocked", "name", "", "face", "north",
+		piston.push(new Arguments(List.of("front")));
+		assertThat(Reads.action(piston)).isEqualTo(Map.of("event", "push", "ok", false, "why", "blocked", "name", "", "face", "front",
 			"call", Map.of("args", List.of(), "progress", 0L)));
 	}
 }

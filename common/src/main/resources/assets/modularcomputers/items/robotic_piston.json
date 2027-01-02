@@ -1,6 +1,6 @@
 {
 	"model": {
 		"type": "minecraft:model",
-		"model": "modularcomputers:block/robotic_piston"
+		"model": "modularcomputers:block/robotic_piston_port_back"
 	}
 }

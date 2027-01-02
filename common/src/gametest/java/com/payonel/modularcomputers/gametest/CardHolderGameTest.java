@@ -44,7 +44,7 @@ public class CardHolderGameTest {
 	}
 
 	private static RoboticPistonBlockEntity piston(GameTestHelper helper, BlockPos pos, Direction port) {
-		helper.setBlock(pos, ModBlocks.ROBOTIC_PISTON.defaultBlockState().setValue(RoboticPistonBlock.FACING, port));
+		helper.setBlock(pos, ModBlocks.ROBOTIC_PISTON.defaultBlockState().setValue(RoboticPistonBlock.PORT, port));
 		return helper.getBlockEntity(pos, RoboticPistonBlockEntity.class);
 	}
 

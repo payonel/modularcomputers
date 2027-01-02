@@ -12,8 +12,8 @@ pages say so; where it takes a shortcut, they say that too.
 
 - [The bus](/concepts/bus/): how a computer sees its parts, cards and cabled blocks, and why a
   device can be on only one computer at a time.
-- [Faces](/concepts/faces/): how a program names a side of a block, by the world's names or by the
-  block's front.
+- [Faces](/concepts/faces/): how a program names a side of a case, a hub, a piston or a robot, from
+  its front.
 - [Power](/concepts/power/): what draws power, what stores it, and how watts are shown.
 - [Interrupts](/concepts/interrupts/): how a computer waits for a key, a frame or a sound without
   checking again and again.

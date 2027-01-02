@@ -83,7 +83,7 @@ class SavedStateTest {
 	void aRedstoneCardKeepsItsEventsItsOutputsAndWhatItSaw() {
 		RedstoneCard card = new RedstoneCard();
 		card.accepting(true); // on a running board\'s bus
-		card.set(args(Map.of("north", Map.of("powered", 7L))));
+		card.set(args(Map.of("front", Map.of("powered", 7L))));
 		card.sense(5, 9);
 		RedstoneCard loaded = new RedstoneCard();
 		loaded.restore(card.saved());
@@ -105,7 +105,7 @@ class SavedStateTest {
 	void aRedstoneSetRestoredWaitsForItsProgramToEndWhereItHears() {
 		RedstoneCard card = new RedstoneCard();
 		card.accepting(true);
-		card.set(args(Map.of("north", Map.of("powered", 7L))));
+		card.set(args(Map.of("front", Map.of("powered", 7L))));
 		RedstoneCard loaded = new RedstoneCard();
 		loaded.restore(card.saved());
 		loaded.tick(); // (ticked before its program resumes: it takes no data yet)
@@ -125,7 +125,7 @@ class SavedStateTest {
 		RedstoneCard card = new RedstoneCard();
 		card.accepting(true);
 		card.sense(5, 9);
-		card.set(args(Map.of("north", Map.of("powered", 7L))));
+		card.set(args(Map.of("front", Map.of("powered", 7L))));
 		RedstoneCard loaded = new RedstoneCard();
 		loaded.restore(card.saved());
 		assertThat(loaded.kept()).isTrue();
@@ -186,7 +186,7 @@ class SavedStateTest {
 		piston.onChange(() -> marked[0]++);
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.DONE);
 		piston.accepting(true);
-		Object number = piston.extend(args("north")).first();
+		Object number = piston.extend(args("front")).first();
 		assertThat(marked[0]).as("its block saves the move under way").isPositive();
 		piston.suspend();
 		for (int tick = 0; tick < RoboticPiston.MOVE_TICKS; tick++) {
@@ -247,7 +247,7 @@ class SavedStateTest {
 		RoboticPiston piston = new RoboticPiston();
 		piston.moveWith((side, motion) -> RoboticPiston.Moved.DONE);
 		piston.accepting(true);
-		assertThat(piston.extend(args("north")).first()).isInstanceOf(Long.class);
+		assertThat(piston.extend(args("front")).first()).isInstanceOf(Long.class);
 		RoboticPiston loaded = new RoboticPiston();
 		loaded.restore(piston.saved());
 		loaded.accepting(true);

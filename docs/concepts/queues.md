@@ -195,9 +195,9 @@ stops reading. This program stops by itself in the end:
 -- WRONG: the file is open to read, so it's given each set's result, and never reads one
 local card = assert(devices.open("redstone0"))
 while true do
-  card.set({north = {powered = 15}})
+  card.set({front = {powered = 15}})
   sys.sleep(1)
-  card.set({north = {powered = 0}})
+  card.set({front = {powered = 0}})
   sys.sleep(1)
 end
 ```
@@ -214,8 +214,8 @@ There are three ways to put it right, and which to use depends on what the progr
 local card = assert(devices.open("redstone0"))
 while true do
   local item = card.event()
-  if item.event == "change" and item.face == "west" then
-    card.set({east = {powered = item.level}})
+  if item.event == "change" and item.face == "right" then
+    card.set({left = {powered = item.level}})
   end
 end
 ```

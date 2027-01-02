@@ -4,9 +4,10 @@
 # in their tier's era, matching the cases (scripts/art/case_tier_textures.py; user's pick,
 # 2026-10-12): an 80s beige terminal with green-phosphor glass, a 90s platinum color monitor
 # with an RGB badge, a modern graphite flat panel. The PNGs are
-# committed; rerun after editing this to regenerate them, then check the preview.
+# committed, and so are the robotic pistons' models and blockstates it writes; rerun after editing this to regenerate them, then check the preview.
 #   scripts/art/cabled_block_textures.py common/src/main/resources/assets/modularcomputers/textures/block preview.png
-import random, sys
+import json, random, sys
+from pathlib import Path
 from PIL import Image
 
 OUT = sys.argv[1]
@@ -151,11 +152,25 @@ def robotic_sticky_piston_plate():
 		im.putpixel((i, 4), (168, 232, 150))  # its sheen
 	return im
 
+def robotic_piston_front(plate):
+	"""Its front (it faces the player who placed it; a program names its faces from it): the plate with
+	a small status panel let into it, a redstone light and its grille."""
+	im = plate()
+	rect(im, 3, 6, 12, 10, (40, 40, 46))
+	for i in range(3, 13):
+		im.putpixel((i, 11), (214, 216, 222))  # its lower edge, lit
+	rect(im, 4, 7, 5, 9, (196, 40, 32)); im.putpixel((4, 7), (255, 120, 100))
+	for x in (7, 9, 11):
+		rect(im, x, 7, x, 9, (112, 116, 126))
+	return im
+
 textures = [(f"tier{t}_screen_{face}", (lambda t=t, fn=fn: fn(t))) for t in (1, 2, 3)
 	for face, fn in (("front", tier_screen_front), ("side", screen_side), ("back", screen_back), ("top", screen_top))] + [
 	("cable", cable), ("expansion_hub_front", expansion_hub_front), ("expansion_hub_side", expansion_hub_side),
 	("robotic_piston_port", robotic_piston_port), ("robotic_piston_plate", robotic_piston_plate),
-	("robotic_sticky_piston_plate", robotic_sticky_piston_plate)]
+	("robotic_sticky_piston_plate", robotic_sticky_piston_plate),
+	("robotic_piston_front", lambda: robotic_piston_front(robotic_piston_plate)),
+	("robotic_sticky_piston_front", lambda: robotic_piston_front(robotic_sticky_piston_plate))]
 for name, fn in textures:
 	fn().save(f"{OUT}/{name}.png")
 
@@ -164,3 +179,24 @@ sheet = Image.new("RGB", (20 * len(textures) + 4, 24), (40, 40, 40))
 for i, (name, _) in enumerate(textures):
 	sheet.paste(Image.open(f"{OUT}/{name}.png"), (4 + i * 20, 4))
 sheet.resize((sheet.width * 8, sheet.height * 8), Image.NEAREST).save(sys.argv[2])
+
+# The robotic pistons' models: one for each side the cable port is on, from its front (the model's north), turned with its front.
+ASSETS = Path(OUT).parent.parent
+SIDES = {"front": "north", "back": "south", "left": "west", "right": "east", "up": "up", "down": "down"}
+RING = ["north", "east", "south", "west"]  # a model's quarter turns
+
+def write(path, data):
+	(ASSETS / path).write_text(json.dumps(data, indent="\t") + "\n")
+
+for kind in ("robotic_piston", "robotic_sticky_piston"):
+	block = f"modularcomputers:block/{kind}"
+	write(f"models/block/{kind}.json", {"parent": "minecraft:block/cube", "textures": {"particle": f"{block}_plate", "north": f"{block}_front",
+		**{side: f"{block}_plate" for side in ("south", "east", "west", "up", "down")}}})
+	variants = {}
+	for name, side in SIDES.items():
+		write(f"models/block/{kind}_port_{name}.json", {"parent": block, "textures": {side: "modularcomputers:block/robotic_piston_port"}})
+		for turns, front in enumerate(RING):
+			port = RING[(RING.index(side) + turns) % 4] if side in RING else side
+			variants[f"facing={front},port={port}"] = {"model": f"{block}_port_{name}", **({"y": 90 * turns} if turns else {})}
+	write(f"blockstates/{kind}.json", {"variants": variants})
+	write(f"items/{kind}.json", {"model": {"type": "minecraft:model", "model": f"{block}_port_back"}})

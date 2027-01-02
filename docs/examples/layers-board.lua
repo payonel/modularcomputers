@@ -1,5 +1,5 @@
 -- /init.lua: layer 1, the board. An operating system of its own (no mcos): when the lever on the
--- computer's west side flips, the lamp on its east side follows, and the screen says so. It talks
+-- computer's right side flips, the lamp on its left side follows, and the screen says so. It talks
 -- to the redstone card as any OS's driver does: board.list to find it, board.waitForInterrupt to
 -- sleep until one of its queues has something, board.read to take it, and board.invoke to call its
 -- methods (set its output). The card has two queues: events, what the world changed, and actions, how
@@ -7,8 +7,8 @@
 -- then takes everything. The card does one action at a time, so a set given before the last one's
 -- result answers false, {why = "busy", id, queue = "actions"}: the OS keeps what it wants the lamp to
 -- be, and sets it once that result has come.
-local LEVER = "west" -- where the lever is (a face, as the card names them)
-local LAMP = "east"  -- where the lamp is
+local LEVER = "right" -- where the lever is (a face, as the card names them)
+local LAMP = "left"   -- where the lamp is
 local ON = 15        -- the lamp's signal while the lever's on
 
 local function write(text)

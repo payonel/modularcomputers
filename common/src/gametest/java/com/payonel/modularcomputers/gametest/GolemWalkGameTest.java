@@ -512,7 +512,7 @@ public class GolemWalkGameTest {
 			.thenExecute(() -> {
 				same(helper, golem.blockPosition(), stood[0], "where it set it");
 				events.clear();
-				golem.robotics().turn(args("north"));
+				golem.robotics().turnTo(args(180L));
 			})
 			.thenWaitUntil(() -> helper.assertTrue(!events.isEmpty(), "turned"))
 			.thenExecute(() -> {
@@ -598,10 +598,10 @@ public class GolemWalkGameTest {
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
 				helper.setBlock(piston, com.payonel.modularcomputers.block.ModBlocks.ROBOTIC_PISTON.defaultBlockState()
-					.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.FACING, net.minecraft.core.Direction.DOWN)); // (its cable below)
+					.setValue(com.payonel.modularcomputers.block.RoboticPistonBlock.PORT, net.minecraft.core.Direction.DOWN)); // (its cable below)
 				from[0] = golem.getX();
 				var arm = helper.getBlockEntity(piston, com.payonel.modularcomputers.block.RoboticPistonBlockEntity.class);
-				helper.assertTrue(!arm.device().push(args("east")).failed(), "it pushes");
+				helper.assertTrue(!arm.device().push(args("right")).failed(), "it pushes");
 			})
 			.thenWaitUntil(() -> helper.assertTrue(golem.getX() - from[0] > 0.9, "shoved a block: " + (golem.getX() - from[0])))
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().anyMatch(e -> e instanceof Map<?, ?> m && "notice".equals(m.get("event")) && "shove".equals(m.get("why"))),

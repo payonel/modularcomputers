@@ -1,4 +1,4 @@
--- Count the pulses that come in on the west face (a button, a hopper clock, a daylight sensor) and
+-- Count the pulses that come in on the right face (a button, a hopper clock, a daylight sensor) and
 -- log how many came each minute, a line a minute: "Day 3 08:12:00 4".
 --
 -- It asks the card's get for a face's level now, and its event, given no time to wait, for each
@@ -8,7 +8,7 @@
 local sys = require("sys")
 local devices = require("devices")
 
-local FACE = "west"            -- where the pulses come in
+local FACE = "right"            -- where the pulses come in
 local PERIOD = 60              -- seconds between counts
 local LOG = "/home/pulses.log" -- a line a count, appended
 

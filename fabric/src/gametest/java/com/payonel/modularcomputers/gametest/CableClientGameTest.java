@@ -514,12 +514,12 @@ public class CableClientGameTest implements FabricClientGameTest {
 					&& CaseClientGameTest.green(rgb) < 140);
 			check(board > 40, "the broken computer's board shows through, found " + board);
 
-			// A robotic sticky piston, its cable away from us, pushing to the side: its arm comes out, and goes back.
-			setblock(singleplayer, screen, "robotic_sticky_piston[facing=north]");
+			// A robotic sticky piston, its front to us, its cable away, pushing to its left: its arm comes out, and goes back.
+			setblock(singleplayer, screen, "robotic_sticky_piston[facing=south,port=north]");
 			context.waitTicks(3);
 			BufferedImage before = read(context.takeScreenshot("robotic-piston-in"));
 			String refused = singleplayer.getServer().computeOnServer(server -> String.valueOf(((com.payonel.modularcomputers.block.RoboticPistonBlockEntity) server.overworld().getBlockEntity(screen))
-				.device().push(new com.payonel.modularcomputers.runtime.Arguments(List.of("east"))).failure()));
+				.device().push(new com.payonel.modularcomputers.runtime.Arguments(List.of("left"))).failure()));
 			check(refused.equals("null"), "pushed: " + refused);
 			context.waitFor(client -> client.level.getBlockState(screen.east()).is(com.payonel.modularcomputers.block.ModBlocks.ROBOTIC_PISTON_ARM));
 			context.waitTicks(2);

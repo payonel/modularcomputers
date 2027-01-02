@@ -19,7 +19,7 @@ public class RoboticPistonGameTest {
 	private static final BlockPos PISTON = new BlockPos(2, 2, 2);
 
 	private static RoboticPistonBlockEntity piston(GameTestHelper helper, Block block) {
-		helper.setBlock(PISTON, block.defaultBlockState().setValue(RoboticPistonBlock.FACING, Direction.DOWN)); // its cable below
+		helper.setBlock(PISTON, block.defaultBlockState().setValue(RoboticPistonBlock.PORT, Direction.DOWN)); // its cable below, its front north
 		return helper.getBlockEntity(PISTON, RoboticPistonBlockEntity.class);
 	}
 
@@ -38,7 +38,7 @@ public class RoboticPistonGameTest {
 		return GameTests.withoutCall(Queued.next(piston.device()));
 	}
 
-	/** A blocked end (the user's: one shape): the block that won't move (null: none to name), its face the world's way. */
+	/** A blocked end (the user's: one shape): the block that won't move (null: none to name), its face. */
 	private static Map<String, Object> blocked(String method, String block, String face) {
 		return Map.of("event", method, "ok", false, "why", "blocked", "name", block == null ? "" : block, "face", face);
 	}
@@ -47,7 +47,7 @@ public class RoboticPistonGameTest {
 	public void itPushesABlockAndItsArmComesOutAndGoesBack(GameTestHelper helper) {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
 		helper.setBlock(PISTON.east(), Blocks.STONE);
-		Result pushed = push(piston, "east");
+		Result pushed = push(piston, "right");
 		helper.assertTrue(Queued.started(pushed), "a push: true");
 		helper.startSequence()
 			.thenWaitUntil(() -> {
@@ -67,8 +67,8 @@ public class RoboticPistonGameTest {
 		helper.assertTrue(Queued.started(push(piston, "down")), "the cable's side: a command too");
 		Object cable = next(piston);
 		helper.assertTrue(java.util.Objects.equals(cable, blocked("push", "minecraft:air", "down")), "blocked by what's on it (no cable here): " + cable);
-		helper.assertTrue(Queued.started(push(piston, "west")), "a command: true, its end says how");
-		helper.assertTrue(java.util.Objects.equals(next(piston), blocked("push", "minecraft:obsidian", "west")), "blocked by the obsidian, west");
+		helper.assertTrue(Queued.started(push(piston, "left")), "a command: true, its end says how");
+		helper.assertTrue(java.util.Objects.equals(next(piston), blocked("push", "minecraft:obsidian", "left")), "blocked by the obsidian, on its left (west)");
 		helper.assertBlockPresent(Blocks.OBSIDIAN, PISTON.west());
 		helper.assertTrue(push(piston, "sideways").failed(), "no such side");
 		helper.succeed();
@@ -82,9 +82,9 @@ public class RoboticPistonGameTest {
 		helper.setBlock(PISTON.east(), Blocks.STONE);
 		helper.setBlock(PISTON.east(2), Blocks.DIRT);
 		helper.setBlock(PISTON.east(3), Blocks.OBSIDIAN);
-		piston.device().extend(new Arguments(List.of("east")));
+		piston.device().extend(new Arguments(List.of("right")));
 		Object end = next(piston);
-		helper.assertTrue(java.util.Objects.equals(end, blocked("extend", "minecraft:obsidian", "east")), "the obsidian three along: " + end);
+		helper.assertTrue(java.util.Objects.equals(end, blocked("extend", "minecraft:obsidian", "right")), "the obsidian three along: " + end);
 		helper.assertBlockPresent(Blocks.STONE, PISTON.east());
 		helper.succeed();
 	}
@@ -113,11 +113,11 @@ public class RoboticPistonGameTest {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_STICKY_PISTON);
 		helper.setBlock(PISTON.north(), Blocks.STONE);
 		ends(piston);
-		helper.assertTrue(Queued.started(move(piston, "retract", "north")), "nothing out to retract: nothing to do, true (the user's: a lit lamp lit again)");
+		helper.assertTrue(Queued.started(move(piston, "retract", "front")), "nothing out to retract: nothing to do, true (the user's: a lit lamp lit again)");
 		helper.assertTrue(java.util.Objects.equals(next(piston), Map.of("event", "retract", "ok", true)), "and its end, ok");
-		helper.assertTrue(!move(piston, "extend", "north").failed(), "extend");
-		helper.assertTrue(!move(piston, "extend", "north").failed(), "extend again: it's out, true");
-		helper.assertTrue(Queued.started(push(piston, "north")), "a push with its arm out: it's out, true");
+		helper.assertTrue(!move(piston, "extend", "front").failed(), "extend");
+		helper.assertTrue(!move(piston, "extend", "front").failed(), "extend again: it's out, true");
+		helper.assertTrue(Queued.started(push(piston, "front")), "a push with its arm out: it's out, true");
 		var registries = helper.getLevel().registryAccess();
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.north()))
@@ -134,7 +134,7 @@ public class RoboticPistonGameTest {
 			.thenExecute(() -> {
 				helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.north());
 				RoboticPistonBlockEntity loaded = helper.getBlockEntity(PISTON, RoboticPistonBlockEntity.class);
-				helper.assertTrue(!move(loaded, "retract", "north").failed(), "retract");
+				helper.assertTrue(!move(loaded, "retract", "front").failed(), "retract");
 			})
 			.thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, PISTON.north())) // a sticky one pulls it back
 			.thenExecute(() -> helper.assertBlockPresent(Blocks.AIR, PISTON.north(2)))
@@ -160,10 +160,10 @@ public class RoboticPistonGameTest {
 	/** A piston with two arms held out, then {@code broken}, and what's left once it has been. */
 	private static void withTwoArmsOut(GameTestHelper helper, Runnable broken, int drops) {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
-		piston.device().extend(new Arguments(List.of("north")));
+		piston.device().extend(new Arguments(List.of("front")));
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.north()))
-			.thenExecute(() -> piston.device().extend(new Arguments(List.of("east"))))
+			.thenExecute(() -> piston.device().extend(new Arguments(List.of("right"))))
 			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.east()))
 			.thenExecute(broken)
 			.thenIdle(2)
@@ -204,12 +204,36 @@ public class RoboticPistonGameTest {
 	@GameTest(maxTicks = 60)
 	public void aPistonBrokenAsItsArmSlidesOutLeavesNone(GameTestHelper helper) {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);
-		piston.device().extend(new Arguments(List.of("north")));
+		piston.device().extend(new Arguments(List.of("front")));
 		helper.assertBlockPresent(Blocks.MOVING_PISTON, PISTON.north());
 		helper.getLevel().destroyBlock(helper.absolutePos(PISTON), true);
 		helper.startSequence()
 			.thenIdle(10)
 			.thenExecute(() -> helper.assertBlockPresent(Blocks.AIR, PISTON.north()))
+			.thenSucceed();
+	}
+
+	/** Its front faces the player who placed it, its port what it was placed on (the user's): every face has a name, standing on its cable too. */
+	@GameTest(maxTicks = 40)
+	public void placedOnACableItsFrontFacesThePlayerAndItsSidesAreItsOwn(GameTestHelper helper) {
+		helper.setBlock(PISTON.below(), ModBlocks.CABLE);
+		var player = GameTests.serverPlayer(helper);
+		player.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+		player.setYRot(Direction.WEST.toYRot()); // (looking west: its front east)
+		var item = new net.minecraft.world.item.ItemStack(ModBlocks.ROBOTIC_PISTON);
+		player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, item);
+		BlockPos cable = helper.absolutePos(PISTON.below());
+		player.gameMode.useItemOn(player, helper.getLevel(), item, net.minecraft.world.InteractionHand.MAIN_HAND,
+			new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(cable).add(0, 0.5, 0), Direction.UP, cable, false));
+		helper.assertBlockProperty(PISTON, RoboticPistonBlock.FACING, Direction.EAST);
+		helper.assertBlockProperty(PISTON, RoboticPistonBlock.PORT, Direction.DOWN);
+		RoboticPistonBlockEntity piston = helper.getBlockEntity(PISTON, RoboticPistonBlockEntity.class);
+		piston.device().extend(new Arguments(List.of("front")));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.east()))
+			.thenWaitUntil(() -> helper.assertTrue(!piston.device().busy(), "out"))
+			.thenExecute(() -> piston.device().extend(new Arguments(List.of("left"))))
+			.thenWaitUntil(() -> helper.assertBlockPresent(ModBlocks.ROBOTIC_PISTON_ARM, PISTON.north()))
 			.thenSucceed();
 	}
 }

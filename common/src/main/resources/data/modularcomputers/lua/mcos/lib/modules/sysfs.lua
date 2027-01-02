@@ -5,7 +5,7 @@
 --   /sys/class/robotics/robotics0/state, position...        (its own, by its type's driver, lib/modules/drivers)
 --   /sys/class/robotics/robotics0/methods/walk
 --   /sys/class/robotics/robotics0/queues/actions/lossless, capacity, used, doc
--- A file is one value; one that can be set is set by writing it (echo 15 > .../redstone0/north/powered), any
+-- A file is one value; one that can be set is set by writing it (echo 15 > .../redstone0/front/powered), any
 -- other's open to write is EACCES. Each read or write is the device's own method called, which the device takes
 -- or refuses (EINVAL; EIO: a fault), waiting its turn where the method does, unless the file is set O_NONBLOCK.
 -- A value's read once, at an open file's first read, and again from its start (lseek 0). There being
@@ -172,7 +172,7 @@ local function command(device, now, method, line)
 end
 
 -- A device's own files, its type's driver's (lib/modules/drivers/<type>.lua), loaded when one is first looked
--- for: by path under its directory ("north/level"), each {get, text, set, line}. get: the method it's read by;
+-- for: by path under its directory ("front/level"), each {get, text, set, line}. get: the method it's read by;
 -- text: what it says, from what that answers (without one, the first thing it answers); set, for one that can
 -- be written: the method the line's words are given to, or a function of its one word giving the method and
 -- its arguments; line: the whole line is one argument.
@@ -212,7 +212,7 @@ local function attribute(device, about)
   return node
 end
 
--- What's in a directory of a device's own files ('at': "", or "north/"), each once.
+-- What's in a directory of a device's own files ('at': "", or "front/"), each once.
 local function entriesof(device, at)
   local entries, seen = {}, {}
   for path in pairs(filesof(device)) do

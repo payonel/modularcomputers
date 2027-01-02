@@ -1,6 +1,6 @@
 -- /main.lua: the tiny kernel's first program. It starts /blink.lua, which goes on by itself, and says
 -- back each line typed, until off. The computer turns off once both have ended.
-sys.spawn("/blink.lua", "north", 3)
+sys.spawn("/blink.lua", "front", 3)
 sys.write(1, "Type something. Type off to end.\n")
 while true do
   sys.write(1, "> ")

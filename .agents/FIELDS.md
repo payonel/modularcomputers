@@ -141,7 +141,7 @@ reads this table and the Fields below and checks the code against them.
 | `entries` | the boot entries | list | EEPROM's `getBoot` |
 | `event` | what an event is (rule 5) | word | every event |
 | `expected` | the word for what it needs (a type, a state) | word | `bad_argument`, `bad_state` |
-| `face` | a side, as `Face` names it (the world's, or front/back/left/right) | word | redstone, `blocked`, robotics, pistons |
+| `face` | a side, as `Face` names it: what holds the device's (front, back, left, right, up, down) | word | redstone, `blocked`, robotics, pistons |
 | `fluid` | a waterlogged block's fluid (registry id) | string | a scan's block |
 | `forward`, `right`, `up` | the three parts of an `at`: distances from the computer itself, in its own frame (blocks) | number | inside those tables |
 | `from` | where a frame came from (an address); a rename's old path | string | received frames, disk's `rename` |

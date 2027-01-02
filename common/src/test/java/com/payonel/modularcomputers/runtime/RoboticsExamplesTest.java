@@ -63,7 +63,7 @@ class RoboticsExamplesTest extends McosHarness {
 			@Override
 			public Result scan(String face) {
 				java.util.Map<String, Object> around = new java.util.LinkedHashMap<>();
-				for (String each : RoboticsDevice.FACES) {
+				for (String each : com.payonel.modularcomputers.device.Face.NAMES) {
 					around.put(each, space(each));
 				}
 				return Result.ok(face == null ? around : around.get(face));

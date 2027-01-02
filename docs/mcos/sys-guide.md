@@ -75,7 +75,7 @@ if not done.ok then
 end
 ```
 
-- **Arguments and answers are Lua's own values**, tables too: `sys.ioctl(card, "set", {north = {powered = 15}})`.
+- **Arguments and answers are Lua's own values**, tables too: `sys.ioctl(card, "set", {front = {powered = 15}})`.
 - **A command waits its turn, not its end.** `walk` answers as soon as the robot has begun. Until then, the robot may have been
   finishing something else, and the call waited. How the walk went is an *item*, later, in the robot's `actions` queue.
 - **`next` takes the next item** of a [queue](/concepts/queues/), and waits for one. It's the kernel's own ioctl, beside the

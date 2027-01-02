@@ -1,11 +1,11 @@
--- Copy the signal coming in on the west face out of the east face, and keep doing it.
+-- Copy the signal coming in on the right face out of the left face, and keep doing it.
 --
 -- The card's get says each face's signal: its level there, and how much of it is this card's own. Its
 -- event waits for the next thing that happens on it, so the program uses no time while nothing does.
 local devices = require("devices")
 
-local FROM = "west"
-local TO = "east"
+local FROM = "right"
+local TO = "left"
 
 local card = assert(devices.open("redstone0"))
 

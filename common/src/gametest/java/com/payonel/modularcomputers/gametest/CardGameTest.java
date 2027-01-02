@@ -81,10 +81,10 @@ public class CardGameTest {
 			.thenExecute(() -> {
 				second[0] = computer.machine().board().bus().devices().stream().filter(RedstoneCard.class::isInstance)
 					.map(RedstoneCard.class::cast).filter(card -> card != first).findFirst().orElseThrow();
-				first.set(args(Map.of("east", Map.of("powered", 15L)))); // (applied at its next tick)
+				first.set(args(Map.of("left", Map.of("powered", 15L)))); // (applied at its next tick)
 			})
-			.thenWaitUntil(() -> helper.assertValueEqual(level(second[0], "east"), 15L, "the other card reads the first's signal"))
-			.thenExecute(() -> helper.assertValueEqual(field(second[0], "east", "powered"), 0L, "but puts out none"))
+			.thenWaitUntil(() -> helper.assertValueEqual(level(second[0], "left"), 15L, "the other card reads the first's signal"))
+			.thenExecute(() -> helper.assertValueEqual(field(second[0], "left", "powered"), 0L, "but puts out none"))
 			.thenWaitUntil(() -> helper.assertBlockProperty(POS.east(), RedstoneLampBlock.LIT, true))
 			.thenSucceed();
 	}
@@ -93,11 +93,11 @@ public class CardGameTest {
 	public void aRedstoneCardSetsAndReadsRedstoneOnItsBlocksFaces(GameTestHelper helper) {
 		RedstoneCard card = computerWith(helper, ModItems.REDSTONE_CARD, RedstoneCard.class);
 		helper.setBlock(POS.east(), Blocks.REDSTONE_LAMP);
-		helper.assertTrue(!card.set(args(Map.of("east", Map.of("powered", 15L)))).failed(), "set east to 15");
+		helper.assertTrue(!card.set(args(Map.of("left", Map.of("powered", 15L)))).failed(), "set its left (east: it faces south) to 15");
 		helper.setBlock(POS.west(), Blocks.REDSTONE_BLOCK);
 		helper.startSequence()
 			.thenWaitUntil(() -> helper.assertBlockProperty(POS.east(), RedstoneLampBlock.LIT, true))
-			.thenWaitUntil(() -> helper.assertValueEqual(level(card, "west"), 15L, "west reads 15"))
+			.thenWaitUntil(() -> helper.assertValueEqual(level(card, "right"), 15L, "its right (west) reads 15"))
 			.thenExecute(() -> {
 				helper.assertTrue(Queued.waiting(card), "a change is an interrupt");
 				List<Map<?, ?>> events = new ArrayList<>();
@@ -105,11 +105,11 @@ public class CardGameTest {
 				while ((event = Queued.next(card)) != null) {
 					events.add((Map<?, ?>) event);
 				}
-				helper.assertTrue(events.stream().anyMatch(e -> "west".equals(e.get("face")) && Long.valueOf(15).equals(e.get("level"))), "the change, as an event: " + events);
+				helper.assertTrue(events.stream().anyMatch(e -> "right".equals(e.get("face")) && Long.valueOf(15).equals(e.get("level"))), "the change, as an event: " + events);
 				helper.assertTrue(events.stream().anyMatch(e -> "set".equals(e.get("event")) && e.get("result") instanceof Map<?, ?> faces
-					&& faces.get("east") instanceof Map<?, ?> east && Long.valueOf(15).equals(east.get("powered"))), "its own change: its set's end: " + events);
-				helper.assertTrue(events.stream().noneMatch(e -> "east".equals(e.get("face"))), "and no face's event for it: " + events);
-				card.set(args(Map.of("east", Map.of("powered", 0L))));
+					&& faces.get("left") instanceof Map<?, ?> left && Long.valueOf(15).equals(left.get("powered"))), "its own change: its set's end: " + events);
+				helper.assertTrue(events.stream().noneMatch(e -> "left".equals(e.get("face"))), "and no face's event for it: " + events);
+				card.set(args(Map.of("left", Map.of("powered", 0L))));
 			})
 			.thenWaitUntil(() -> helper.assertBlockProperty(POS.east(), RedstoneLampBlock.LIT, false))
 			.thenSucceed();
@@ -118,11 +118,11 @@ public class CardGameTest {
 	@GameTest(maxTicks = 60)
 	public void aCardsEventsAndOutputsOutlastASave(GameTestHelper helper) {
 		RedstoneCard card = computerWith(helper, ModItems.REDSTONE_CARD, RedstoneCard.class);
-		card.set(args(Map.of("east", Map.of("powered", 9L))));
+		card.set(args(Map.of("left", Map.of("powered", 9L))));
 		helper.setBlock(POS.west(), Blocks.REDSTONE_BLOCK);
 		var registries = helper.getLevel().registryAccess();
 		helper.startSequence()
-			.thenWaitUntil(() -> helper.assertValueEqual(level(card, "west"), 15L, "the signal came in"))
+			.thenWaitUntil(() -> helper.assertValueEqual(level(card, "right"), 15L, "the signal came in"))
 			.thenExecute(() -> {
 				helper.assertTrue(Queued.waiting(card), "the changes wait for the program");
 				// Saved as the world is, then gone, and loaded again: a save isn't a power cut.
@@ -134,13 +134,13 @@ public class CardGameTest {
 				RedstoneCard loaded = again.machine().board().bus().devices().stream()
 					.filter(RedstoneCard.class::isInstance).map(RedstoneCard.class::cast).findFirst().orElseThrow();
 				helper.assertTrue(loaded != card, "a new card device, from the save");
-				helper.assertValueEqual(field(loaded, "east", "powered"), 9L, "what it put out");
+				helper.assertValueEqual(field(loaded, "left", "powered"), 9L, "what it put out");
 				List<Map<?, ?>> events = new ArrayList<>();
 				Object event;
 				while ((event = Queued.next(loaded)) != null) {
 					events.add((Map<?, ?>) event);
 				}
-				helper.assertTrue(events.stream().anyMatch(e -> "west".equals(e.get("face")) && Long.valueOf(15).equals(e.get("level"))),
+				helper.assertTrue(events.stream().anyMatch(e -> "right".equals(e.get("face")) && Long.valueOf(15).equals(e.get("level"))),
 					"the events that waited: " + events);
 			})
 			.thenSucceed();
@@ -157,8 +157,10 @@ public class CardGameTest {
 		card.accepting(true);
 		card.set(args(Map.of("front", Map.of("powered", 6L), "left", Map.of("powered", 2L))));
 		helper.succeedWhen(() -> {
-			helper.assertValueEqual(field(card, "east", "powered"), 6L, "its front: east, the way the hub faces");
-			helper.assertValueEqual(field(card, "north", "powered"), 2L, "its own left, facing east: north");
+			helper.assertValueEqual(field(card, "front", "powered"), 6L, "answered as it's named");
+			helper.assertValueEqual(hub.redstoneOut(Direction.WEST), 6, "its front: east, the way the hub faces");
+			helper.assertValueEqual(hub.redstoneOut(Direction.SOUTH), 2, "its own left, facing east: north");
+			helper.assertValueEqual(hub.redstoneOut(Direction.EAST), 0, "nothing behind it");
 		});
 	}
 
@@ -264,7 +266,7 @@ public class CardGameTest {
 			.thenWaitUntil(() -> helper.assertValueEqual(events.size(), 1, "walked"))
 			.thenExecute(() -> {
 				same(helper, golem.robotics().position(args()).first(), card[0].get(args()).first(), "its position after a walk");
-				golem.robotics().turn(args("north"));
+				golem.robotics().turnTo(args(180L));
 			})
 			.thenWaitUntil(() -> helper.assertValueEqual(events.size(), 2, "turned"))
 			.thenExecute(() -> {
@@ -404,20 +406,20 @@ public class CardGameTest {
 		});
 		helper.startSequence()
 			.thenIdle(3)
-			.thenExecute(() -> card.set(args(Map.of("north", Map.of("powered", 15L)))))
+			.thenExecute(() -> card.set(args(Map.of("back", Map.of("powered", 15L)))))
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().anyMatch(e -> "set".equals(e.get("event"))), "on: " + events))
 			.thenIdle(3)
 			.thenExecute(() -> {
 				events.clear();
-				card.set(args(Map.of("north", Map.of("powered", 0L))));
+				card.set(args(Map.of("back", Map.of("powered", 0L))));
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.stream().anyMatch(e -> "set".equals(e.get("event"))), "off: " + events))
 			.thenIdle(3)
 			.thenExecute(() -> {
 				Map<?, ?> end = events.stream().filter(e -> "set".equals(e.get("event"))).findFirst().orElseThrow();
-				Map<?, ?> north = (Map<?, ?>) ((Map<?, ?>) end.get("result")).get("north");
-				same(helper, north.get("level"), 0L, "its end says the face as it is then: the dust's dark too");
-				helper.assertTrue(events.stream().noneMatch(e -> "north".equals(e.get("face"))), "no news for its own change: " + events);
+				Map<?, ?> back = (Map<?, ?>) ((Map<?, ?>) end.get("result")).get("back");
+				same(helper, back.get("level"), 0L, "its end says the face as it is then: the dust's dark too");
+				helper.assertTrue(events.stream().noneMatch(e -> "back".equals(e.get("face"))), "no news for its own change: " + events);
 			})
 			.thenSucceed();
 	}

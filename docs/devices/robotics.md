@@ -262,11 +262,16 @@ Walks, as `walk` does, to the block at `x`, `y`, `z`: whole numbers, as `positio
 ### turn(way) → action
 
 Turns a right angle in place: `"left"` or `"right"`, or two, `"around"`, from the heading its last
-command left it; or to face `"north"`, `"south"`, `"east"` or `"west"`, by its own heading (`position`'s:
-180, 0, -90 and 90; facing it already, it doesn't turn, and its result comes all the same). That's the
-world's north once it's been told [the way it faces](#where-it-is-its-position). How fast it turns is a server setting
-(see [Settings](/settings/#robot)).
+command left it. How fast it turns is a server setting (see [Settings](/settings/#robot)).
 Its result: `turn`. It fails with `bad_argument` (`expected = "way"`) for anything else.
+
+### turnTo(heading) → action
+
+Turns in place, the shorter way, to face a heading: a right angle in degrees, as `position` gives it (`0`, `90`,
+`180`, `-90`; `270` is `-90`). It's the robot's own heading, so it's the world's once it's been told
+[the way it faces](#where-it-is-its-position): `turnTo(180)` is then north. Facing it already, it doesn't turn, and its
+result comes all the same. Its result: `turnTo`. It fails with `bad_argument` (`expected = "right_angle"`) for any
+other angle.
 
 ### stop() → {x, y, z, heading}
 
@@ -465,7 +470,7 @@ faces, in degrees.
 It's what the robot believes, as a real robot's odometry is: what it does itself (walking, flying,
 turning) moves it, and nothing else does. Set down, a robot believes it's at 0, 0, 0 with heading 0,
 whichever way it really faces. So until it's told better, its `z` is how far forward it is from where
-it was set down, and its "north" is behind the way it faced then. That's enough to work from home and back.
+it was set down, and heading 180 is behind the way it faced then. That's enough to work from home and back.
 
 To work in the world's coordinates, tell it where it is and the way it faces, with `setPosition`. The
 numbers are the debug screen's "Block" line as you stand where it does, with the heading from the table
@@ -475,7 +480,7 @@ above, or all four are a [GPS card](/devices/gps-card/)'s:
 local at = gps.get()
 robot.setPosition(at.x, at.y, at.z, at.heading)
 robot.wait(robot.walkTo(120, 64, -300))   -- the world's 120, 64, -300
-robot.wait(robot.turn("north"))           -- the world's north
+robot.wait(robot.turnTo(180))             -- to face the world's north
 ```
 
 - **Its origin** is the place its position is 0, 0, 0. It's where the golem was set down (on its
@@ -650,6 +655,7 @@ how far it got, in their terms:
 | `walk`, `fly` | `{forward, right, up}` done, from where its last command left it, in its own frame as it began |
 | `walkTo`, `flyTo` | where it got to, `{x, y, z}` |
 | `turn` | degrees turned |
+| `turnTo` | the heading it's at |
 | `land` | blocks come down |
 | `swing` | how far the block's break got, 0 to 1 |
 
@@ -660,7 +666,7 @@ was going.
 
 | `event` | Other fields | When |
 |---|---|---|
-| `walk`, `walkTo`, `fly`, `flyTo`, `turn`, `land`, `swing` | `ok`, `why` (`blocked`: and `name`, `face`; `lost` and `unbreakable`: and `name`, `id`, `at`; `drifted`: and `drift`; `fault`: and `condition`, `part`, `message`; `stopped`; `interrupted`; every one with its `call`), `result` | that action ended: `ok`, or not and why (`stopped` when a `stop` cut it short; `interrupted` when a world's save cut it short and it couldn't go on after the load); a swing's `result` is `{kind, name, id, kept, dropped}` |
+| `walk`, `walkTo`, `fly`, `flyTo`, `turn`, `turnTo`, `land`, `swing` | `ok`, `why` (`blocked`: and `name`, `face`; `lost` and `unbreakable`: and `name`, `id`, `at`; `drifted`: and `drift`; `fault`: and `condition`, `part`, `message`; `stopped`; `interrupted`; every one with its `call`), `result` | that action ended: `ok`, or not and why (`stopped` when a `stop` cut it short; `interrupted` when a world's save cut it short and it couldn't go on after the load); a swing's `result` is `{kind, name, id, kept, dropped}` |
 
 ## Notices
 

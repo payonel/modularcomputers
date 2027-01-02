@@ -1,27 +1,94 @@
 {
 	"variants": {
-		"facing=north": {
-			"model": "modularcomputers:block/robotic_sticky_piston"
+		"facing=north,port=north": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_front"
 		},
-		"facing=south": {
-			"model": "modularcomputers:block/robotic_sticky_piston",
-			"y": 180
-		},
-		"facing=east": {
-			"model": "modularcomputers:block/robotic_sticky_piston",
+		"facing=east,port=east": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_front",
 			"y": 90
 		},
-		"facing=west": {
-			"model": "modularcomputers:block/robotic_sticky_piston",
+		"facing=south,port=south": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_front",
+			"y": 180
+		},
+		"facing=west,port=west": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_front",
 			"y": 270
 		},
-		"facing=up": {
-			"model": "modularcomputers:block/robotic_sticky_piston",
-			"x": 270
+		"facing=north,port=south": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_back"
 		},
-		"facing=down": {
-			"model": "modularcomputers:block/robotic_sticky_piston",
-			"x": 90
+		"facing=east,port=west": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_back",
+			"y": 90
+		},
+		"facing=south,port=north": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_back",
+			"y": 180
+		},
+		"facing=west,port=east": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_back",
+			"y": 270
+		},
+		"facing=north,port=west": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_left"
+		},
+		"facing=east,port=north": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_left",
+			"y": 90
+		},
+		"facing=south,port=east": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_left",
+			"y": 180
+		},
+		"facing=west,port=south": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_left",
+			"y": 270
+		},
+		"facing=north,port=east": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_right"
+		},
+		"facing=east,port=south": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_right",
+			"y": 90
+		},
+		"facing=south,port=west": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_right",
+			"y": 180
+		},
+		"facing=west,port=north": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_right",
+			"y": 270
+		},
+		"facing=north,port=up": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_up"
+		},
+		"facing=east,port=up": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_up",
+			"y": 90
+		},
+		"facing=south,port=up": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_up",
+			"y": 180
+		},
+		"facing=west,port=up": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_up",
+			"y": 270
+		},
+		"facing=north,port=down": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_down"
+		},
+		"facing=east,port=down": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_down",
+			"y": 90
+		},
+		"facing=south,port=down": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_down",
+			"y": 180
+		},
+		"facing=west,port=down": {
+			"model": "modularcomputers:block/robotic_sticky_piston_port_down",
+			"y": 270
 		}
 	}
 }

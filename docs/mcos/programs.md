@@ -65,7 +65,7 @@ signal is steady:
 ```
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
-Power the west face of the case and the east face follows it.
+Power the right face of the case and the left face follows it.
 
 ## Waiting for an event
 
@@ -99,8 +99,8 @@ ready, so one loop can serve a sensor and the keyboard together.
 | `event.pull()` in a loop | The device's own `event`, or `sys.poll` for several things |
 | `os.sleep(t)` | `sys.sleep(t)` |
 | A program that does not yield for a while is killed | No such limit: a busy program is frozen and thawed |
-| `component.redstone.setOutput(sides.north, 15)` | `devices.open("redstone0").set({north = {powered = 15}})` |
-| `sides.north` | the string `"north"`: faces are strings |
+| `component.redstone.setOutput(sides.front, 15)` | `devices.open("redstone0").set({front = {powered = 15}})` |
+| `sides.front` | the string `"front"`: faces are strings |
 | Components found by address | Devices found by [their names](/concepts/names/) |
 
 The [tutorials](/tutorials/) use these programs step by step.

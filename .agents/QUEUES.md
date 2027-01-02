@@ -34,7 +34,7 @@ found and changed.
 
 | Device | Queue | Lossless | Holds |
 |---|---|---|---|
-| robotics | `actions` | yes | results: walk, walkTo, fly, flyTo, turn, land, swing |
+| robotics | `actions` | yes | results: walk, walkTo, fly, flyTo, turn, turnTo, land, swing |
 | | `events` | no | notices: shove, fall, held, its way blocked |
 | redstone card | `actions` | yes | results: set |
 | | `events` | no | a face the world changed |

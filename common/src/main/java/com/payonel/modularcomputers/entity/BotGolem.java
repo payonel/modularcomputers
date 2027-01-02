@@ -142,6 +142,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private final RoboticsDevice robotics = new RoboticsDevice();
 	/** Its senses and its hand, in the world. */
 	private final GolemHands hands = new GolemHands(this);
+	/** What its redstone cards put out, in the world where it is. */
+	private final GolemRedstone redstone = new GolemRedstone(this);
 	/** A walk under way, stepped across the world (null: none, or a pathfinding walk searching): a straight line between each of its points. */
 	private GolemStride stride;
 	/** Where a walk is going (null: none): its target block's middle. */
@@ -353,7 +355,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 
 		@Override
 		public void redstoneChanged() {
-			level().updateNeighborsAt(blockPosition(), level().getBlockState(blockPosition()).getBlock());
+			redstone.update();
 		}
 
 		@Override
@@ -431,8 +433,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		}
 
 		@Override
-		public double toward(com.payonel.modularcomputers.device.Face way) {
-			return Mth.wrapDegrees(Direction.valueOf(way.name()).toYRot() - origin().heading()); // (by its own heading, the user's: a belief)
+		public double toward(int heading) {
+			return Mth.wrapDegrees(heading - origin().heading()); // (by its own heading, the user's: a belief)
 		}
 
 		@Override
@@ -829,6 +831,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			if (!frozen) {
 				hands.tick(); // (held, its hand pauses: a break goes on once it's let go)
 			}
+			redstone.update(); // (it moved, or turned: what its redstone cards put out did too)
 			board.tick();
 		}
 	}
@@ -2002,6 +2005,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			board.removed(); // picked up, or gone: a power cut (an unload only freezes it)
 		}
 		board.unloaded();
+		redstone.gone(reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER);
 	}
 
 	/** A player who starts seeing it gets its board's state and its whole screen. */

@@ -16,7 +16,7 @@ A robotic piston is a piston a computer can push with.
 | Stack | 64 |
 | Slots | 1, for a Bluetooth card |
 | Power | Each push costs power, from the bus (a server setting: see [Settings](/settings/#power-cost)) |
-| Faces | Its front is opposite its cable port |
+| Faces | Its front, the one with a status panel, faces the player who placed it; its cable port is on the side it was placed against |
 
 </div>
 
@@ -26,7 +26,8 @@ A robotic piston is a piston a computer can push with.
 ## Use
 
 Place a robotic piston and join it to a computer: a [cable](/hardware/cable/) goes on its one cable
-port, the face it was placed against. It can push on every other face, when a program says so. See
+port, the face it was placed against. It can push on every other face, when a program says so, naming them from its front (the one with a
+status panel, which faces you as you place it). See
 [Robotic Piston](/devices/robotic-piston/).
 
 It moves blocks as a piston does: the blocks in front move (the game's own piston rules, so it

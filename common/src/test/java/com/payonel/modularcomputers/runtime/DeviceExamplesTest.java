@@ -92,7 +92,7 @@ class DeviceExamplesTest extends McosHarness {
 		settle(() -> card.format().equals(chimeFormat)); // (set by OSS's ioctls)
 		int chime = 2 * 4410 * 2; // two tones of 0.4 s at 11025 a second, two bytes a sample
 		assertThat(speaker.size()).as("quiet until pressed").isZero();
-		server.add(() -> button.sense(0, 15)); // north: pressed
+		server.add(() -> button.sense(0, 15)); // front: pressed
 		settle(() -> speaker.size() == chime && !card.playing());
 		server.add(() -> button.sense(0, 0));
 		heard(button);
@@ -194,7 +194,7 @@ class DeviceExamplesTest extends McosHarness {
 	/** The manual's lines of evtest at a piston (docs/devices/robotic-piston.md). */
 	@Test
 	void evtestSaysAPistonsMoves() {
-		piston("piston", Face.NORTH, Collections.synchronizedList(new ArrayList<>()));
+		piston("piston", Collections.synchronizedList(new ArrayList<>()));
 		boot();
 		type("evtest actuator0 | head -n 4 > /out &\r");
 		untilIdle();
@@ -302,7 +302,7 @@ class DeviceExamplesTest extends McosHarness {
 		file("greet.lua", example("operator-greeter"));
 		type("lua /greet.lua 2> /tmp/err &\r");
 		untilIdle();
-		server.add(() -> plate.sense(1, 15)); // south: stepped on
+		server.add(() -> plate.sense(1, 15)); // back: stepped on
 		settle(() -> Files.isRegularFile(root().resolve("home/visitors.log"))
 			&& read(root().resolve("home/visitors.log")).contains("visitor: Showing new title for payonel\n"));
 		assertThat(ran).containsExactly("title @a[distance=..5] title \"Welcome home!\"");
@@ -320,15 +320,14 @@ class DeviceExamplesTest extends McosHarness {
 	}
 
 	/**
-	 * A piston whose front faces {@code front}, keeping each move it's asked for: its arms move as a
+	 * A piston, keeping each move it's asked for: its arms move as a
 	 * block's do (an arm out stays out until retracted; extending one out is free).
 	 */
-	private RoboticPiston piston(String name, Face front, List<Move> moves) {
+	private RoboticPiston piston(String name, List<Move> moves) {
 		RoboticPiston piston = new RoboticPiston();
-		piston.frontFrom(() -> front);
-		Set<String> out = new HashSet<>();
+		Set<Face> out = new HashSet<>();
 		piston.moveWith((side, motion) -> {
-			moves.add(new Move(name, side, motion));
+			moves.add(new Move(name, side.id(), motion));
 			return switch (motion) {
 				case PUSH -> RoboticPiston.Moved.DONE;
 				case EXTEND -> out.add(side) ? RoboticPiston.Moved.DONE : RoboticPiston.Moved.ALREADY;
@@ -344,39 +343,39 @@ class DeviceExamplesTest extends McosHarness {
 		List<Move> moves = Collections.synchronizedList(new ArrayList<>());
 		RedstoneCard lever = new RedstoneCard();
 		devices.put(Motherboard.exp(0), lever);
-		piston("door", Face.NORTH, moves);
+		piston("door", moves);
 		boot();
 		file("door.lua", example("piston-door"));
 		type("lua /door.lua 2> /tmp/err &\r");
 		settle(() -> moves.size() == 1);
 		untilIdle();
-		assertThat(moves).as("closed at the start: its front is north").containsExactly(new Move("door", "north", RoboticPiston.Motion.EXTEND));
-		server.add(() -> lever.sense(3, 15)); // west: the lever on
+		assertThat(moves).as("closed at the start: on its front").containsExactly(new Move("door", "front", RoboticPiston.Motion.EXTEND));
+		server.add(() -> lever.sense(3, 15)); // right: the lever on
 		settle(() -> moves.size() == 2);
-		assertThat(moves.get(1)).isEqualTo(new Move("door", "north", RoboticPiston.Motion.RETRACT));
+		assertThat(moves.get(1)).isEqualTo(new Move("door", "front", RoboticPiston.Motion.RETRACT));
 		untilIdle();
 		server.add(() -> lever.sense(3, 0));
 		settle(() -> moves.size() == 3);
-		assertThat(moves.get(2)).isEqualTo(new Move("door", "north", RoboticPiston.Motion.EXTEND));
+		assertThat(moves.get(2)).isEqualTo(new Move("door", "front", RoboticPiston.Motion.EXTEND));
 	}
 
 	@Test
 	void thePusherPushesEveryPeriodAndLogsWhenItIsBlockedAndMovesAgain() {
 		List<Move> moves = Collections.synchronizedList(new ArrayList<>());
-		RoboticPiston pusher = piston("pusher", Face.EAST, moves);
+		RoboticPiston pusher = piston("pusher", moves);
 		boolean[] blocked = {false};
 		pusher.moveWith((side, motion) -> {
-			moves.add(new Move("pusher", side, motion));
+			moves.add(new Move("pusher", side.id(), motion));
 			return blocked[0] ? RoboticPiston.Moved.CANNOT_PUSH : RoboticPiston.Moved.DONE;
 		});
 		boot();
 		file("push.lua", example("piston-pusher").replace("local PERIOD = 2 ", "local PERIOD = 0.1 ").replace("local BLOCKED = 10 ", "local BLOCKED = 0.2 "));
 		type("lua /push.lua 2> /tmp/err &\r");
 		settle(() -> moves.size() >= 3);
-		assertThat(moves.getFirst()).as("its front is east").isEqualTo(new Move("pusher", "east", RoboticPiston.Motion.PUSH));
+		assertThat(moves.getFirst()).as("on its front").isEqualTo(new Move("pusher", "front", RoboticPiston.Motion.PUSH));
 		server.add(() -> blocked[0] = true);
 		java.nio.file.Path log = root().resolve("home/pusher.log");
-		settle(() -> Files.isRegularFile(log) && read(log).contains("blocked - east\n"));
+		settle(() -> Files.isRegularFile(log) && read(log).contains("blocked - front\n"));
 		int now = moves.size();
 		settle(() -> moves.size() >= now + 2); // (it tries again)
 		server.add(() -> blocked[0] = false);
@@ -387,8 +386,8 @@ class DeviceExamplesTest extends McosHarness {
 	@Test
 	void theWavePushesEveryPistonInTurnForEachRound() {
 		List<Move> moves = Collections.synchronizedList(new ArrayList<>());
-		piston("first", Face.NORTH, moves);
-		piston("second", Face.EAST, moves);
+		piston("first", moves);
+		piston("second", moves);
 		boot();
 		file("wave.lua", example("piston-wave"));
 		type("lua /wave.lua front 2 2> /err; touch /done\r");
@@ -398,6 +397,6 @@ class DeviceExamplesTest extends McosHarness {
 		assertThat(moves.get(0).piston()).isNotEqualTo(moves.get(1).piston());
 		assertThat(moves.subList(2, 4)).as("the same order each round").isEqualTo(moves.subList(0, 2));
 		assertThat(moves).allMatch(move -> move.motion() == RoboticPiston.Motion.PUSH)
-			.allMatch(move -> move.side().equals(move.piston().equals("first") ? "north" : "east"));
+			.allMatch(move -> move.side().equals("front"));
 	}
 }

@@ -286,21 +286,21 @@ class McosTest extends McosHarness {
 			local sys = require("sys")
 			local out = io.open("/codes", "w")
 			for _, line in ipairs({"", "x", "3 4"}) do
-			  local fd = assert(sys.open("/sys/class/redstone/redstone0/south/powered", "w"))
+			  local fd = assert(sys.open("/sys/class/redstone/redstone0/back/powered", "w"))
 			  local errno = select(3, sys.write(fd, line .. "\\n"))
 			  sys.close(fd)
 			  out:write("[", line, "] ", tostring(errno or "ok"), "\\n")
 			end
-			out:write("level ", select(3, sys.open("/sys/class/redstone/redstone0/south/level", "w")), "\\n")
+			out:write("level ", select(3, sys.open("/sys/class/redstone/redstone0/back/level", "w")), "\\n")
 			out:close()
 			""");
-		type("cd /sys/class/redstone/redstone0; echo 11 > north/powered; echo 4 > east/powered; ls > /ls; ls north > /n; "
-			+ "cat north/powered north/level east/level south/level > /r; lua /codes.lua 2> /err; touch /done\r");
+		type("cd /sys/class/redstone/redstone0; echo 11 > front/powered; echo 4 > left/powered; ls > /ls; ls front > /n; "
+			+ "cat front/powered front/level left/level back/level > /r; lua /codes.lua 2> /err; touch /done\r");
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("err"))).isEmpty();
-		assertThat(card.output(0)).as("north, as written").isEqualTo(11);
-		assertThat(card.output(2)).as("east").isEqualTo(4);
-		assertThat(read(root().resolve("ls"))).as("a directory a face").contains("north\n", "south\n", "east\n", "west\n", "up\n", "down\n", "methods\n");
+		assertThat(card.output(0)).as("front, as written").isEqualTo(11);
+		assertThat(card.output(2)).as("left").isEqualTo(4);
+		assertThat(read(root().resolve("ls"))).as("a directory a face").contains("front\n", "back\n", "left\n", "right\n", "up\n", "down\n", "methods\n");
 		assertThat(read(root().resolve("n"))).isEqualTo("level\npowered\n");
 		assertThat(read(root().resolve("r"))).as("read after the writes, as they left it").isEqualTo("11\n11\n4\n0\n");
 		assertThat(read(root().resolve("codes"))).as("what isn't one signal is refused, and level is only read")
@@ -622,9 +622,9 @@ class McosTest extends McosHarness {
 		settle(() -> Files.exists(root().resolve("ready")) || Files.exists(root().resolve("err")) && !read(root().resolve("err")).isEmpty());
 		assertThat(Files.exists(root().resolve("err")) ? read(root().resolve("err")) : "").isEmpty();
 		untilIdle();
-		server.add(() -> card.sense(3, 9)); // west: 9 comes in
+		server.add(() -> card.sense(3, 9)); // right: 9 comes in
 		settle(() -> Files.exists(root().resolve("got")) && read(root().resolve("got")).endsWith("\n") && read(root().resolve("got")).split("\n").length == 3);
-		assertThat(read(root().resolve("got"))).isEqualTo("nil timed out\nnil\nwest 9\n");
+		assertThat(read(root().resolve("got"))).isEqualTo("nil timed out\nnil\nright 9\n");
 	}
 
 	/** The computer's power as Linux's power_supply class: its case's store (a UPS) and a battery a bay, in Linux's units. */
@@ -1106,21 +1106,21 @@ class McosTest extends McosHarness {
 			local hup = sys.poll({[r] = IN}, 0.1)
 			put("/pipe", tostring(next(empty) == nil) .. " " .. tostring(data[r].IN) .. " " .. tostring(hup[r].HUP))
 			local fd = assert(sys.open("/dev/redstone0"))
-			local attribute = assert(sys.open("/sys/class/redstone/redstone0/west/level"))
-			local function west()
+			local attribute = assert(sys.open("/sys/class/redstone/redstone0/right/level"))
+			local function right()
 			  sys.lseek(attribute, 0)
 			  return sys.read(attribute):match("%d+")
 			end
-			local before = west()
+			local before = right()
 			local always = sys.poll({[attribute] = IN}, 0) -- an attribute: always readable
 			local quiet = sys.poll({[fd] = {PRI = true}}, 0.1) -- nothing changed
 			put("/started", "")
 			local changed = sys.poll({[fd] = {PRI = true}})
-			put("/polled", before .. " " .. west() .. " " .. tostring(always[attribute].IN) .. " " .. tostring(next(quiet) == nil) .. " " .. tostring(changed[fd].PRI))
+			put("/polled", before .. " " .. right() .. " " .. tostring(always[attribute].IN) .. " " .. tostring(next(quiet) == nil) .. " " .. tostring(changed[fd].PRI))
 			""");
 		type("lua /p.lua; touch /done\r");
 		settle(() -> Files.isRegularFile(root().resolve("started")));
-		server.add(() -> card.sense(3, 9)); // west: 9 comes in
+		server.add(() -> card.sense(3, 9)); // right: 9 comes in
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("pipe"))).as("nothing, then the pipe's data, then its writer gone").isEqualTo("true true true");
 		assertThat(read(root().resolve("polled"))).as("readable at once; PRI waited for the change, which the attribute read from its start shows")
@@ -1134,7 +1134,7 @@ class McosTest extends McosHarness {
 		boot();
 		file("pulse.lua", """
 			local sys = require("sys")
-			local f = io.open("/sys/class/redstone/redstone0/north/powered", "w")
+			local f = io.open("/sys/class/redstone/redstone0/front/powered", "w")
 			f:write("15\\n")
 			f:flush()
 			local started = io.open("/started", "w")

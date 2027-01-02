@@ -24,7 +24,8 @@ import org.junit.jupiter.api.Test;
 class SensorExamplesTest extends McosHarness {
 	/** The redstone card's faces, as its {@code SIDES}. */
 	private static final int NORTH = 0;
-	private static final int WEST = 3;
+	private static final int BACK = 1;
+	private static final int RIGHT = 3;
 	private static final int UP = 4;
 
 	private final RedstoneCard redstone = new RedstoneCard();
@@ -42,10 +43,10 @@ class SensorExamplesTest extends McosHarness {
 		type("lua /counter.lua &\r");
 		untilIdle();
 		server.add(() -> {
-			redstone.sense(WEST, 15);
-			redstone.sense(WEST, 0);
-			redstone.sense(WEST, 9);
-			redstone.sense(WEST, 0);
+			redstone.sense(RIGHT, 15);
+			redstone.sense(RIGHT, 0);
+			redstone.sense(RIGHT, 9);
+			redstone.sense(RIGHT, 0);
 			redstone.sense(NORTH, 15); // (another face: not counted)
 		});
 		Path log = root().resolve("home/pulses.log");
@@ -66,11 +67,11 @@ class SensorExamplesTest extends McosHarness {
 		type("lua /door.lua &\r");
 		untilIdle();
 		assertThat(redstone.output(NORTH)).as("closed until pressed").isZero();
-		server.add(() -> redstone.sense(WEST, 15));
+		server.add(() -> redstone.sense(RIGHT, 15));
 		settle(() -> redstone.output(NORTH) == 15);
-		server.add(() -> redstone.sense(WEST, 0));
+		server.add(() -> redstone.sense(RIGHT, 0));
 		settle(() -> redstone.output(NORTH) == 0);
-		server.add(() -> redstone.sense(WEST, 15)); // (and again)
+		server.add(() -> redstone.sense(RIGHT, 15)); // (and again)
 		settle(() -> redstone.output(NORTH) == 15);
 	}
 
@@ -187,16 +188,15 @@ class SensorExamplesTest extends McosHarness {
 	void thePointerLightsTheFaceTowardTheLastSound() {
 		AudioSensorCard audio = new AudioSensorCard();
 		devices.put(Motherboard.exp(0), audio);
-		redstone.frontFrom(() -> com.payonel.modularcomputers.device.Face.EAST); // (its block faces east: back is west)
 		devices.put(Motherboard.exp(1), redstone);
 		boot();
 		file("pointer.lua", example("audio-pointer"));
 		type("lua /pointer.lua &\r");
 		untilIdle();
 		server.add(() -> audio.hear(Map.of("event", "sound", "name", "minecraft:entity.cow.ambient", "at", Map.of("forward", -3.0, "right", 1.0, "up", 0.0))));
-		settle(() -> redstone.output(WEST) == 15);
+		settle(() -> redstone.output(BACK) == 15);
 		server.add(() -> audio.hear(Map.of("event", "sound", "name", "minecraft:entity.bat.ambient", "at", Map.of("forward", 1.0, "right", 0.0, "up", 5.0))));
-		settle(() -> redstone.output(UP) == 15 && redstone.output(WEST) == 0);
+		settle(() -> redstone.output(UP) == 15 && redstone.output(BACK) == 0);
 	}
 
 	@Test

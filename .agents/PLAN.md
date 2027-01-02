@@ -108,11 +108,6 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   Maybe an animation on the chest on its back while one runs. The hint says nothing of what runs
   side by side (the user's: it only confuses).
 - **The energy field, maybe buttons** one day: a field never blocks.
-- **A golem's faces in the world's names** (the user's, 2026-10-29: it may know north; `turn` takes
-  `north`, `south`, `east`, `west` already): its faces (`scan`, `use`, `swing`, its cards') taking
-  the world's names through `Face` as every other device's do, its relative names its own (`Face`'s
-  left and right are a block's own now, as a robot's). Robots would then be no exception to the
-  Faces rule but for `up` and `down` being relative names too.
 
 ## Getting started in the world
 

@@ -1,11 +1,11 @@
--- Sound an alarm (a redstone signal on the north face) whenever the motion sensor sees something move.
+-- Sound an alarm (a redstone signal on the front face) whenever the motion sensor sees something move.
 --
 -- The sensor's event waits until something moves, so the loop below is a plain while loop, with no
 -- event.pull and no yield.
 local devices = require("devices")
 local sys = require("sys")
 
-local ALARM = "north"
+local ALARM = "front"
 local PULSE = 1  -- seconds the alarm stays on
 
 local motion = assert(devices.open("motion0"))

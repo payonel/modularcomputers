@@ -1,13 +1,13 @@
--- A door that opens when a button on the west face is pressed, and closes by itself once nothing
+-- A door that opens when a button on the right face is pressed, and closes by itself once nothing
 -- has changed for a few seconds (a pressure plate or a button held keeps it open).
 --
--- The door (an iron door, a piston) is on the north face. The card's get reads the button, its set
+-- The door (an iron door, a piston) is on the front face. The card's get reads the button, its set
 -- powers the door, and its events say when a signal changes: event waits for the next thing that
 -- happens on the card, for only so long when it's given a time.
 local devices = require("devices")
 
-local BUTTON = "west"
-local DOOR = "north"
+local BUTTON = "right"
+local DOOR = "front"
 local HOLD = 3 -- seconds the door stays open after the last change
 
 local card = assert(devices.open("redstone0"))

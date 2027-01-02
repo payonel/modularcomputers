@@ -70,10 +70,22 @@ public final class FieldProjector implements FieldCard.Projector {
 			return r >= 0 ? "right" : "left";
 		}
 
-		/** A block's frame: its center, its front, its own right (as every face is). */
+		/** The world's way a face of the holder is, its heading taken to the nearest right angle (a robot's, as it turns). */
+		public Direction side(Face face) {
+			Direction front = Direction.getApproximateNearest(forward.x, 0, forward.z);
+			return switch (face) {
+				case FRONT -> front;
+				case BACK -> front.getOpposite();
+				case LEFT -> front.getCounterClockWise();
+				case RIGHT -> front.getClockWise();
+				case UP -> Direction.UP;
+				case DOWN -> Direction.DOWN;
+			};
+		}
+
+		/** A block's frame: its center, its front (a level one: every block's that has faces is), its own right. */
 		public static Frame of(Vec3 center, Direction front) {
-			Direction right = Direction.valueOf(Face.named("right", Face.of(front.getName())).name());
-			return new Frame(center, Vec3.atLowerCornerOf(front.getUnitVec3i()), Vec3.atLowerCornerOf(right.getUnitVec3i()));
+			return new Frame(center, Vec3.atLowerCornerOf(front.getUnitVec3i()), Vec3.atLowerCornerOf(front.getClockWise().getUnitVec3i()));
 		}
 
 		/** A robot's frame: its middle, its heading, its own right. */

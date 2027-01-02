@@ -3,7 +3,7 @@
 --
 -- push is a pulse: the arm goes out and comes back by itself. When nothing will move (the line
 -- of blocks is too long, or something immovable is in the way) its result says so (blocked, the block
--- that won't move, or - when no one block is to blame, and the face: "blocked - east"):
+-- that won't move, or - when no one block is to blame, and the face: "blocked - front"):
 -- the program says so once, waits longer, and tries again, so it costs little while blocked.
 -- Every push costs power, moved or not.
 local sys = require("sys")

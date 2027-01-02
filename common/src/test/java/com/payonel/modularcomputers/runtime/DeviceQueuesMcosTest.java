@@ -238,7 +238,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local fd = assert(sys.open("/dev/redstone0", "w"))
 			local writes = 0
 			for i = 1, %d do
-			  assert(sys.ioctl(fd, "set", {north = {powered = i %% 16}}))
+			  assert(sys.ioctl(fd, "set", {front = {powered = i %% 16}}))
 			  writes = writes + 1
 			end
 			assert(sys.ioctl(fd, "sync"))

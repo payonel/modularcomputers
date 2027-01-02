@@ -1,10 +1,10 @@
--- Waits for whichever comes first: the lever on the computer's west side, a line typed, or the time running
+-- Waits for whichever comes first: the lever on the computer's right side, a line typed, or the time running
 -- out. One sys.poll waits for them all.
 --
 -- usage: lua sys-either.lua [SECONDS]
 local sys = require("sys")
 
-local LEVER = "west"
+local LEVER = "right"
 local STDIN = 0
 
 local seconds = tonumber(arg[1]) or 10

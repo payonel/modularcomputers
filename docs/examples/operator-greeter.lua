@@ -7,7 +7,7 @@
 -- in the log with the world's date and time.
 local devices = require("devices")
 
-local PLATE = "south"                  -- the face the plate's signal comes in on
+local PLATE = "back"                  -- the face the plate's signal comes in on
 -- The command run for each visitor: a title on the screens of the players within 5 blocks of the
 -- card (a command runs at its block). The server answers "Showing new title for <player>".
 local GREETING = 'title @a[distance=..5] title "Welcome home!"'

@@ -130,13 +130,13 @@ class SysMcosTest extends McosHarness {
 		devices.put(Motherboard.exp(0), card);
 		boot();
 		run("again", """
-			local north = assert(sys.open("/sys/class/redstone/redstone0/north/powered", "r+"))
-			local before, over = sys.read(north), sys.read(north)
-			assert(sys.write(north, "7"))
-			local still = sys.read(north)
-			assert(sys.lseek(north, 0))
-			out(before:sub(1, -2), #over, #still, sys.read(north):sub(1, -2), sys.stat("/sys/class/redstone/redstone0/north/powered").size,
-			  errno(sys.open("/sys/class/redstone/redstone0/north/level", "w")))
+			local front = assert(sys.open("/sys/class/redstone/redstone0/front/powered", "r+"))
+			local before, over = sys.read(front), sys.read(front)
+			assert(sys.write(front, "7"))
+			local still = sys.read(front)
+			assert(sys.lseek(front, 0))
+			out(before:sub(1, -2), #over, #still, sys.read(front):sub(1, -2), sys.stat("/sys/class/redstone/redstone0/front/powered").size,
+			  errno(sys.open("/sys/class/redstone/redstone0/front/level", "w")))
 			""");
 		says("0 0 0 7 4096 EACCES");
 	}

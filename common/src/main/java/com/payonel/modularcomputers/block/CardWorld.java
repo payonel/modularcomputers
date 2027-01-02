@@ -40,9 +40,6 @@ public final class CardWorld {
 	/** An audio sensor's event: a sound heard, {event = "sound", name, at}. */
 	public static final String SOUND = "sound";
 
-	/** A redstone card's faces as world directions, in its order ({@link RedstoneCard#SIDES}). */
-	public static final java.util.List<Direction> REDSTONE_FACES = java.util.List.of(Direction.NORTH, Direction.SOUTH, Direction.EAST,
-		Direction.WEST, Direction.UP, Direction.DOWN);
 	/** Motion sensors at work: where each is, and what it saw last. */
 	private static final Map<MotionSensorCard, Watch> WATCHING = new WeakHashMap<>();
 	/** How far from a Sound Card players are sent what it plays, in blocks: past where they can hear it ({@code sound_card}'s attenuation, 32). */
@@ -84,8 +81,8 @@ public final class CardWorld {
 		switch (card) {
 			case RedstoneCard redstone -> {
 				Runnable sense = () -> {
-					for (int face = 0; face < REDSTONE_FACES.size(); face++) {
-						Direction side = REDSTONE_FACES.get(face);
+					for (int face = 0; face < RedstoneCard.SIDES.size(); face++) {
+						Direction side = frame.side(RedstoneCard.SIDES.get(face));
 						redstone.sense(face, level.getSignal(pos.relative(side), side));
 					}
 				};
@@ -102,7 +99,7 @@ public final class CardWorld {
 			case SoundCard sound -> {
 				byte[] played = sound.play(now);
 				if (played != null && sound.volume() > 0) {
-					sendSound(sound, level, pos, played);
+					sendSound(sound, level, pos, frame, played);
 					if (sound.begins()) {
 						// It starts: audio sensors hear it as players' subtitles show it, once a start.
 						heard(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, com.payonel.modularcomputers.sound.ModSounds.SOUND_CARD, 2);
@@ -132,12 +129,9 @@ public final class CardWorld {
 	}
 
 	/** What a Sound Card played this tick, to the players near it, with where its left speaker is. */
-	private static void sendSound(SoundCard sound, ServerLevel level, BlockPos pos, byte[] played) {
-		int left = -1;
-		if (sound.front() != null && sound.front() != com.payonel.modularcomputers.device.Face.UP && sound.front() != com.payonel.modularcomputers.device.Face.DOWN) {
-			// Its left speaker on the left of a listener facing its front, as a pair of speakers is: the block's own right.
-			left = Direction.valueOf(com.payonel.modularcomputers.device.Face.named("right", sound.front()).name()).ordinal();
-		}
+	private static void sendSound(SoundCard sound, ServerLevel level, BlockPos pos, Frame frame, byte[] played) {
+		// Its left speaker on the left of a listener facing its holder's front, as a pair of speakers is: the holder's own right.
+		int left = frame.side(com.payonel.modularcomputers.device.Face.RIGHT).ordinal();
 		UUID card = sound.id() != null ? sound.id() : new UUID(pos.asLong(), 0); // (a card without a serial: by its block)
 		var payload = new com.payonel.modularcomputers.network.SoundCardPayload(card, pos.immutable(), left, sound.format(), (float) sound.volume(), played);
 		for (var player : level.players()) {
@@ -164,12 +158,20 @@ public final class CardWorld {
 		}
 	}
 
-	/** The signal the redstone cards in a block put out toward a neighbour: the strongest. {@code direction} is from the neighbour to the block. */
-	public static int redstone(Iterable<? extends Card> cards, Direction direction) {
-		return redstone(cards, REDSTONE_FACES.indexOf(direction.getOpposite())); // the block's face toward that neighbour
+	/**
+	 * The signal the redstone cards in a holder put out toward a neighbour: the strongest. {@code frame} is the
+	 * holder's; {@code direction} is from the neighbour to the holder.
+	 */
+	public static int redstone(Iterable<? extends Card> cards, Frame frame, Direction direction) {
+		for (int side = 0; side < RedstoneCard.SIDES.size(); side++) {
+			if (frame.side(RedstoneCard.SIDES.get(side)) == direction.getOpposite()) { // (the holder's face toward that neighbour)
+				return redstone(cards, side);
+			}
+		}
+		return 0;
 	}
 
-	/** The strongest signal the redstone cards in a block put out on one of its faces (as {@link RedstoneCard#SIDES}). */
+	/** The strongest signal the redstone cards in a holder put out on one of its faces (as {@link RedstoneCard#SIDES}). */
 	public static int redstone(Iterable<? extends Card> cards, int side) {
 		int strongest = 0;
 		for (Card card : cards) {

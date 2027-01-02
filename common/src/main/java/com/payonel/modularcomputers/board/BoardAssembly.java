@@ -751,7 +751,6 @@ public final class BoardAssembly {
 				: null); // (no world: the card says it's the host's bug)
 		}
 		card.onChange(host::markChanged);
-		card.frontFrom(() -> com.payonel.modularcomputers.device.Face.of(host.front().getName()));
 		if (card instanceof com.payonel.modularcomputers.device.GpsCard gps) {
 			gps.placeFrom(() -> com.payonel.modularcomputers.device.GpsCard.Place.facing(host.pos().getX(), host.pos().getY(), host.pos().getZ(),
 				host.robot() != null ? host.robot().getYRot() : host.front().toYRot()));
@@ -778,7 +777,7 @@ public final class BoardAssembly {
 
 	/** The redstone its cards put out toward a neighbour ({@code direction}: from the neighbour to it). */
 	public int redstoneOut(net.minecraft.core.Direction direction) {
-		return CardWorld.redstone(cards(), direction);
+		return CardWorld.redstone(cards(), frame(), direction);
 	}
 
 	private void retireDisk(int lane) {

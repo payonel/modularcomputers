@@ -26,21 +26,18 @@ public final class RoboticPistonBlockEntity extends CardHolderBlockEntity {
 	public RoboticPistonBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlocks.ROBOTIC_PISTON_ENTITY, pos, state, 1);
 		device.onChange(() -> ChunkMarks.changed(level, worldPosition));
-		// Its front is opposite its cable port (its block's facing).
-		device.frontFrom(() -> com.payonel.modularcomputers.device.Face.of(getBlockState().getValue(RoboticPistonBlock.FACING).getOpposite().getName()));
-		device.blockedBy(side -> level == null || net.minecraft.core.Direction.byName(side) == null ? null
-			: RoboticPistonBlock.blocker(level, worldPosition, net.minecraft.core.Direction.byName(side)),
-			side -> level == null || net.minecraft.core.Direction.byName(side) == null ? null
-				: net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(worldPosition.relative(net.minecraft.core.Direction.byName(side))).getBlock()).toString());
+		device.blockedBy(face -> level == null ? null : RoboticPistonBlock.blocker(level, worldPosition, side(face)),
+			face -> level == null ? null
+				: net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(level.getBlockState(worldPosition.relative(side(face))).getBlock()).toString());
 		// Device calls come on the server thread: its arms move in the world right then.
-		device.moveWith((side, motion) -> {
-			net.minecraft.core.Direction direction = net.minecraft.core.Direction.byName(side);
+		device.moveWith((face, motion) -> {
+			net.minecraft.core.Direction direction = side(face);
 			boolean retracting = motion == RoboticPiston.Motion.RETRACT;
 			RoboticPiston.Moved failed = retracting ? RoboticPiston.Moved.ALREADY : RoboticPiston.Moved.CANNOT_PUSH;
-			if (level == null || level.isClientSide() || direction == null) {
+			if (level == null || level.isClientSide()) {
 				return failed;
 			}
-			if (direction == getBlockState().getValue(RoboticPistonBlock.FACING)) {
+			if (direction == getBlockState().getValue(RoboticPistonBlock.PORT)) {
 				return RoboticPiston.Moved.CABLE; // (its cable port's side: no arm there)
 			}
 			boolean out = armsOut.containsKey(direction) && armOut(direction);
@@ -68,6 +65,12 @@ public final class RoboticPistonBlockEntity extends CardHolderBlockEntity {
 			setChanged();
 			return RoboticPiston.Moved.DONE;
 		});
+	}
+
+	/** The world's side a face of its own is (its front as its block faces). */
+	private net.minecraft.core.Direction side(com.payonel.modularcomputers.device.Face face) {
+		return com.payonel.modularcomputers.entity.FieldProjector.Frame.of(net.minecraft.world.phys.Vec3.atCenterOf(worldPosition),
+			getBlockState().getValue(RoboticPistonBlock.FACING)).side(face);
 	}
 
 	/** Server, every tick: arms whose push is over go back (an arm found out with no time, after a load, goes back too). */

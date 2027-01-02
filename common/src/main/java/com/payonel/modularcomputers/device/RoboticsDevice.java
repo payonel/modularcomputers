@@ -15,8 +15,7 @@ import java.util.Map;
  * the only way it moves (a robot never acts on its own). It walks to a point given relative to
  * itself, in its own frame (forward, right, up), or to a place (x, y, z, by the position it believes:
  * {@code setPosition} makes that the world's), turns in place, and stops. It senses the six spaces round it, named in its own
- * frame ({@link #FACES}; it can turn to face north, south, east or west, but names no face by
- * them), and works with what's in its hand: uses it on a space
+ * frame ({@link Face}), and works with what's in its hand: uses it on a space
  * (places a block, opens a door, presses a button), breaks a block with it (in a player's time), and
  * moves it in and out of a container. It flies on its thrusters (the user's design, 2026-10-25):
  * {@code fly} leaves its legs standing where it is and fires beams from their sockets (it walks
@@ -62,11 +61,9 @@ public final class RoboticsDevice implements Device, Buffered {
 	 */
 	private static final java.util.Set<String> POSITIONAL = java.util.Set.of("use", "scan", "contents", "store", "take", "drop", "pickup");
 	/** The commands over time, taken while held (they wait in stasis till it's let go); every other is refused held then. */
-	private static final java.util.Set<String> OVER_TIME = java.util.Set.of("walk", "walkTo", "fly", "flyTo", "turn", "land");
+	private static final java.util.Set<String> OVER_TIME = java.util.Set.of("walk", "walkTo", "fly", "flyTo", "turn", "turnTo", "land");
 	/** The commands that act there over time without moving it: given off its spot, each starts and ends at once, drifted. */
-	private static final java.util.Set<String> POSITIONAL_OVER_TIME = java.util.Set.of("turn", "swing");
-	/** The spaces round it, in its own frame: its left and right its own, as it turns and walks. */
-	public static final java.util.List<String> FACES = java.util.List.of("front", "back", "left", "right", "up", "down");
+	private static final java.util.Set<String> POSITIONAL_OVER_TIME = java.util.Set.of("turn", "turnTo", "swing");
 	/** Where a container is when no face is given: in front of it. */
 	public static final String CONTAINER_FACE = "front";
 
@@ -83,16 +80,16 @@ public final class RoboticsDevice implements Device, Buffered {
 
 		/**
 		 * The degrees to turn (to its right; negative: its left) from the heading its last command left
-		 * it to face {@code way} (north, south, east, west), by its own heading (0 is south); NaN when it can't tell.
+		 * it to face {@code heading}, by its own heading, the shorter way.
 		 */
-		default double toward(Face way) {
-			return Double.NaN;
+		default double toward(int heading) {
+			return 0;
 		}
 
 		/** Stops at once, where it is, no centering (a block it was breaking left as it is). */
 		void stop();
 
-		/** What's in the space at {@code face} (one of {@link #FACES}), or in all six by face (null). */
+		/** What's in the space at {@code face} (one of {@link Face#NAMES}), or in all six by face (null). */
 		default Result scan(String face) {
 			return Buffered.missing("body");
 		}
@@ -481,7 +478,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	/**
 	 * The command running's call: {args, progress}, its arguments as given and how far it got, in
 	 * their terms (the user's): a walk's or a flight's {forward, right, up} done, in its own frame
-	 * as it began; a walkTo's or flyTo's where it is, {x, y, z} from its origin; a turn's degrees turned; a
+	 * as it began; a walkTo's or flyTo's where it is, {x, y, z} from its origin; a turn's degrees turned; a turnTo's heading now; a
 	 * landing's blocks come down; a swing's break so far, 0 to 1.
 	 */
 	private Map<String, Object> call() {
@@ -497,6 +494,7 @@ public final class RoboticsDevice implements Device, Buffered {
 					tidy(-dx * Math.cos(heading) - dz * Math.sin(heading)), tidy(dy));
 				case "walkTo", "flyTo" -> java.util.List.of(tidy(number(at.get("x"))), tidy(number(at.get("y"))), tidy(number(at.get("z"))));
 				case "turn" -> tidy(net.minecraft.util.Mth.wrapDegrees(number(at.get("heading")) - number(startedAt.get("heading"))));
+				case "turnTo" -> tidy(number(at.get("heading")));
 				case "land" -> tidy(-dy);
 				case "swing" -> tidy(body.breaking());
 				default -> 0L;
@@ -592,11 +590,11 @@ public final class RoboticsDevice implements Device, Buffered {
 			return Result.fail(given.why());
 		}
 		long[] at = {(long) given.by()[0], (long) given.by()[1], (long) given.by()[2]};
-		double heading = args.count() > 3 && args.get(3) != null ? args.checkNumber(3) : 0;
-		if (heading != Math.rint(heading) || Math.floorMod((long) heading, 90) != 0) {
+		int heading = args.count() > 3 && args.get(3) != null ? rightAngle(args, 3) : 0;
+		if (heading < 0) {
 			return Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(4, args.get(3), "right_angle"));
 		}
-		String why = body.setPosition(at[0], at[1], at[2], (int) Math.floorMod((long) heading, 360));
+		String why = body.setPosition(at[0], at[1], at[2], heading);
 		return why == null ? Result.ok() : answer(why);
 	}
 
@@ -606,34 +604,46 @@ public final class RoboticsDevice implements Device, Buffered {
 		return Result.ok();
 	}
 
-	/** The ways a turn can face by its own heading (the user's: what it believes, as its position). */
-	private static final java.util.Set<String> CARDINALS = java.util.Set.of("north", "south", "east", "west");
-
-	@Method(doc = "turn(way): turns a right angle in place, \"left\" or \"right\", or two, \"around\"; or to face \"north\", \"south\", \"east\" or \"west\" by its own heading (position's: 180, 0, -90, 90; facing it already: no turn, its result all the same). An action: its number at once (its result: turn), or false and why")
+	@Method(doc = "turn(way): turns a right angle in place, \"left\" or \"right\", or two, \"around\". An action: its number at once (its result: turn), or false and why")
 	public Result turn(Arguments args) {
-		double degrees;
 		Object way = args.get(0);
-		if (way instanceof String name) {
-			degrees = switch (name) {
-				case "left" -> -90;
-				case "right" -> 90;
-				case "around" -> 180;
-				default -> CARDINALS.contains(name) ? body.toward(Face.of(name)) : Double.NaN;
-			};
-		} else {
-			degrees = Double.NaN;
-		}
+		double degrees = switch (way instanceof String name ? name : "") {
+			case "left" -> -90;
+			case "right" -> 90;
+			case "around" -> 180;
+			default -> Double.NaN;
+		};
 		if (Double.isNaN(degrees)) {
 			return Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, com.payonel.modularcomputers.runtime.Arguments.given(way), "way"));
 		}
-		Result waits = waitsHeld("turn", args);
+		return turned("turn", args, () -> degrees);
+	}
+
+	@Method(doc = "turnTo(heading): turns in place, the shorter way, to face a heading, a right angle, by its own heading, as position says it (0 south, 90 west, 180 north, -90 east, once it's told the world's); facing it already, no turn, its result all the same. An action: its number at once (its result: turnTo), or false and why")
+	public Result turnTo(Arguments args) {
+		int heading = rightAngle(args, 0);
+		if (heading < 0) {
+			return Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, args.get(0), "right_angle"));
+		}
+		return turned("turnTo", args, () -> body.toward(heading));
+	}
+
+	/** A heading given as argument {@code n}, as one from 0 to 270; -1 when it's no right angle. */
+	private static int rightAngle(Arguments args, int n) {
+		double heading = args.checkNumber(n);
+		return heading != Math.rint(heading) || Math.floorMod((long) heading, 90) != 0 ? -1 : (int) Math.floorMod((long) heading, 360);
+	}
+
+	/** Starts a turn ({@code degrees}, to its right, asked as it starts: from where its last command left it). */
+	private Result turned(String method, Arguments args, java.util.function.DoubleSupplier degrees) {
+		Result waits = waitsHeld(method, args);
 		if (waits != null) {
 			return waits;
 		}
 		if (body.offSpot()) {
-			return drifted("turn");
+			return drifted(method);
 		}
-		Result started = start("turn", body.turn(degrees));
+		Result started = start(method, body.turn(degrees.getAsDouble()));
 		if (!started.failed()) {
 			power.charge(com.payonel.modularcomputers.config.ModConfig.costs().turn());
 		}
@@ -730,10 +740,10 @@ public final class RoboticsDevice implements Device, Buffered {
 		return power.paid(body.take(face, slot, count), com.payonel.modularcomputers.config.ModConfig.costs().hand());
 	}
 
-	/** The face named by argument {@code n}: one of {@link #FACES}. */
+	/** The face named by argument {@code n}: one of {@link Face#NAMES}. */
 	private static String face(Arguments args, int n) {
 		Object name = args.get(n);
-		if (!(name instanceof String face) || !FACES.contains(face)) {
+		if (!(name instanceof String face) || !Face.NAMES.contains(face)) {
 			throw new Arguments.ArgumentError(n + 1, name, "face");
 		}
 		return face;
@@ -965,7 +975,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return switch (active) {
 			case "walk", "walkTo" -> WALKING;
 			case "fly", "flyTo" -> FLYING;
-			case "turn" -> TURNING;
+			case "turn", "turnTo" -> TURNING;
 			case "land" -> LANDING;
 			case "swing" -> BREAKING;
 			default -> active; // (no other runs over time)
@@ -993,7 +1003,7 @@ public final class RoboticsDevice implements Device, Buffered {
 
 	@Override
 	public java.util.Set<String> actions() {
-		return java.util.Set.of("walk", "walkTo", "fly", "flyTo", "turn", "land", "swing");
+		return java.util.Set.of("walk", "walkTo", "fly", "flyTo", "turn", "turnTo", "land", "swing");
 	}
 
 	@Override

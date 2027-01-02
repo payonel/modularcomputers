@@ -1,0 +1,6 @@
+{
+	"parent": "modularcomputers:block/robotic_piston",
+	"textures": {
+		"east": "modularcomputers:block/robotic_piston_port"
+	}
+}

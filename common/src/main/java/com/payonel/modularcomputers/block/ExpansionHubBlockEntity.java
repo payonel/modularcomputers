@@ -103,7 +103,6 @@ public final class ExpansionHubBlockEntity extends CardHolderBlockEntity {
 		}
 		// Minecraft writes only chunks marked changed: its cards' events and settings change as they're used.
 		card.onChange(() -> ChunkMarks.changed(level, worldPosition));
-		card.frontFrom(() -> com.payonel.modularcomputers.device.Face.of(getBlockState().getValue(ExpansionHubBlock.FACING).getName()));
 		if (card instanceof com.payonel.modularcomputers.device.GpsCard gps) {
 			gps.placeFrom(() -> com.payonel.modularcomputers.device.GpsCard.Place.facing(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
 				getBlockState().getValue(ExpansionHubBlock.FACING).toYRot()));
@@ -164,7 +163,7 @@ public final class ExpansionHubBlockEntity extends CardHolderBlockEntity {
 
 	/** The redstone the hub's cards put out toward a neighbour ({@code direction}: from the neighbour to the hub). */
 	public int redstoneOut(net.minecraft.core.Direction direction) {
-		return CardWorld.redstone(java.util.Arrays.stream(devices).filter(java.util.Objects::nonNull).toList(), direction);
+		return CardWorld.redstone(java.util.Arrays.stream(devices).filter(java.util.Objects::nonNull).toList(), frame(), direction);
 	}
 
 	/** Server, every tick: its cards work where they are. */

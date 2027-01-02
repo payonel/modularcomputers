@@ -1,7 +1,7 @@
--- blink.lua: a program for the tiny OS (run /blink.lua 3): blinks the redstone card's north
+-- blink.lua: a program for the tiny OS (run /blink.lua 3): blinks the redstone card's front
 -- face on and off as many times as asked, then returns to the shell. It uses the board as the
 -- OS does, and the OS's print.
-local FACE = "north"
+local FACE = "front"
 local HALF = 0.5 -- seconds on, and seconds off
 
 local times = tonumber(arg[1]) or 1

@@ -55,7 +55,7 @@ public final class RoboticPistonArmBlock extends DirectionalBlock {
 	/** Whether {@code base} is a piston this arm can be of: of its kind, its cable port on another side. */
 	private static boolean fits(BlockState arm, BlockState base) {
 		return base.getBlock() instanceof RoboticPistonBlock piston && piston.sticky() == arm.getValue(STICKY)
-			&& base.getValue(RoboticPistonBlock.FACING) != arm.getValue(FACING);
+			&& base.getValue(RoboticPistonBlock.PORT) != arm.getValue(FACING);
 	}
 
 	/** Broken by a player whose blocks drop nothing (creative), its piston drops nothing either. */

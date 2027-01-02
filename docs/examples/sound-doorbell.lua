@@ -6,7 +6,7 @@
 -- until it has played out, so a second press while it rings does not pile up rings.
 local devices = require("devices")
 
-local BUTTON = "north"   -- the face the button's signal comes in on
+local BUTTON = "front"   -- the face the button's signal comes in on
 local RATE = 11025       -- samples a second
 local DING, DONG = 660, 520  -- the two tones' pitches, in Hz
 local TONE = 0.4         -- seconds each tone lasts
