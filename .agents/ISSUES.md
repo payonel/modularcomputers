@@ -7,7 +7,10 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-None known.
+- **A robot's swing at a block doesn't hit it as a player's does.** A player's first hit calls the block's
+  own `attack` (the game's `ServerPlayerGameMode.handleBlockBreakAction`, with the held item's
+  `onHitBlock` enchantments): a note block plays, a dragon egg jumps away, redstone ore lights.
+  `GolemHands.swing` goes straight to breaking, so a robot mines a dragon egg into its hand.
 
 ## Gaps
 
@@ -35,7 +38,7 @@ None known.
 - **RAM sizes.** The tiers' sizes (and their ring sizes), once the VM and mcos are finished, with
   OC's values as a reference.
 - **OC's methods with no answer yet.** From `.agents/OC-DEVICES.md`: whether robots or drones get a piston
-  upgrade; whether robotics gets OC's `name()`; whether a swing puts out fire; whether `scan` covers OC's `getInventoryName`.
+  upgrade; whether robotics gets OC's `name()`; whether `scan` covers OC's `getInventoryName`.
 
 ## Unknowns
 

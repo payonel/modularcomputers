@@ -184,6 +184,21 @@ public class GolemHandsGameTest {
 		});
 	}
 
+	/** A swing puts out fire, as a player's does: it's a block that breaks at once and drops nothing. */
+	@GameTest(maxTicks = 200)
+	public void aSwingPutsOutFire(GameTestHelper helper) {
+		helper.setBlock(FRONT.below(), Blocks.NETHERRACK); // (fire on it never goes out by itself)
+		helper.setBlock(FRONT, Blocks.FIRE);
+		List<Object> answers = new ArrayList<>();
+		start(helper, answers, call("swing", "front"));
+		helper.succeedWhen(() -> {
+			List<Object> got = copy(answers);
+			same(helper, got.size() > 1 ? got.get(1) : null, Map.of("event", "swing", "ok", true, "result", Map.of("kind", "block", "name", "minecraft:fire", "id", "", "kept", 0L, "dropped", 0L)),
+				"its event: " + got);
+			helper.assertBlockPresent(Blocks.AIR, FRONT);
+		});
+	}
+
 	/** What no player breaks (bedrock) isn't refused at the call (the user's: a call fails only when it can't be given): its end says unbreakable, at once. */
 	@GameTest(maxTicks = 200)
 	public void bedrockIsUnbreakableAndItsSwingsEndSaysSo(GameTestHelper helper) {

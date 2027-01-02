@@ -353,7 +353,7 @@ stone, as a player's click does nothing); fails with
 Swings what it holds at a face, as a player's left click (in the air, as a player off the ground):
 an action, and every swing ends in its result, whatever it met. A creature there is
 hit, and it ends at once; air (or a fluid) there, there's nothing to hit, and it ends
-at once too. Else the block there breaks, the action running till it's broken. It breaks a place, as a player's swing does: another block pushed into it, the break goes
+at once too. Else the block there breaks, the action running till it's broken. Fire is put out. It breaks a place, as a player's swing does: another block pushed into it, the break goes
 on into that block at its own pace; another item put in its hand, the break starts again with it;
 held in a field, it pauses, and goes on once let go. Its result, `swing`: `ok`, and its `result`,
 `{kind, name, id, kept, dropped}`: what it met, as a scan names a thing (`kind` `entity`, `block`,
