@@ -17,7 +17,7 @@ class LabelTest {
 	/** A label's length is in characters: neither the program's UTF-8 bytes nor Java's UTF-16 units. */
 	@Test
 	void aLabelsLengthIsInCharacters() {
-		assertThat(invalid(FLOPPY.repeat(Label.MAX))).as("32 characters: 128 bytes, 64 UTF-16 units").isNull();
+		assertThat(invalid(FLOPPY.repeat(Label.MAX))).as("counted neither in bytes nor in UTF-16 units").isNull();
 		assertThat(invalid("é".repeat(Label.MAX))).isNull();
 		assertThat(invalid(FLOPPY.repeat(Label.MAX + 1)).table()).containsEntry("why", "limit");
 		assertThat(invalid("x".repeat(Label.MAX + 1)).table()).containsEntry("why", "limit");

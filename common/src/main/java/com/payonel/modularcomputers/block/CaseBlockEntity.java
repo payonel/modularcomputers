@@ -439,9 +439,12 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 		return result;
 	}
 
+	/** Its name, an anvil's: its window's title (a computer is no device, so it's no label). */
+	private final BlockName name = new BlockName(this);
+
 	@Override
 	public Component getDisplayName() {
-		return getBlockState().getBlock().getName();
+		return name.shown();
 	}
 
 	@Override
@@ -467,6 +470,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 			components.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items));
 		}
 		components.set(ModComponents.SERIAL, board.boardId());
+		name.collect(components);
 		if (!busOrder().external().isEmpty() || !busOrder().disconnected().isEmpty()) {
 			components.set(ModComponents.BUS_ORDER, new ModComponents.SavedBusOrder(busOrder().external(), busOrder().disconnected()));
 		}
@@ -482,6 +486,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 		if (serial != null) {
 			board.restoreBoardId(serial);
 		}
+		name.apply(components);
 		ModComponents.SavedBusOrder order = components.get(ModComponents.BUS_ORDER);
 		if (order != null) {
 			busOrder().restore(order.external(), order.disconnected());
@@ -496,6 +501,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 	public void removeComponentsFromTag(ValueOutput output) {
 		super.removeComponentsFromTag(output);
 		output.discard(BoardAssembly.BOARD_ID);
+		BlockName.discard(output);
 		output.discard("Items");
 		output.discard(BUS_EXTERNAL);
 		output.discard(BUS_DISCONNECTED);
@@ -506,11 +512,13 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		board.save(output, syncing);
+		name.save(output);
 	}
 
 	@Override
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
+		name.load(input);
 		board.load(input);
 	}
 

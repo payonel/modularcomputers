@@ -36,6 +36,7 @@ public final class PistonCard extends Card implements Pushing {
 		this.robot = robot;
 		moves.arms = arms;
 		moves.blocker = blocker;
+		moves.flying = () -> robot.get() != null && robot.get().flying();
 	}
 
 	@Override

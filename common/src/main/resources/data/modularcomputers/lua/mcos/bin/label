@@ -1,8 +1,10 @@
 -- label device [label]: a device's label (as lsdev names devices: storage0, eeprom; or its id;
 -- /dev/ before it is allowed); with label, sets it ("" clears it), as e2label names a disk. The
--- label is kept on the device's item (shown in its details), so it goes where the device goes.
--- At most 32 printable characters; a device with no item (a cabled block's) can't have one.
+-- label is the device's item's name, as an anvil gives one, so it goes where the device goes. At most
+-- 50 printable characters.
 local sys = require("sys")
+
+local NONE = "-" -- what /sys says of a device with no label
 
 local name, label = arg[1], arg[2]
 if not name or arg[3] or name:sub(1, 1) == "-" then
@@ -14,7 +16,7 @@ if label then
   local fd, why = sys.open("/dev/" .. name)
   local ok = fd and true
   if fd then
-    ok, why = sys.ioctl(fd, "setLabel", label) -- (the device file's: the label on its item)
+    ok, why = sys.ioctl(fd, "setLabel", label) -- (the device file's: its item's name)
     sys.close(fd)
   end
   if not ok then
@@ -25,8 +27,11 @@ if label then
 end
 for _, device in ipairs(sys.devices()) do
   if device.name == name or device.id == name or device.id == "id:" .. name then
-    if device.label then
-      print(device.label)
+    local file = assert(io.open("/sys/class/" .. device.type .. "/" .. device.name .. "/label")) -- (what it is now)
+    local now = file:read("l")
+    file:close()
+    if now ~= NONE then
+      print(now)
     end
     return 0
   end

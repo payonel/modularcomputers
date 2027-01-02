@@ -107,7 +107,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - none in OC. modcomp adds its `events` queue: a change an item, `{event, path}` (modify, create, remove, rename with `from`, format), raising its interrupt.
 **API:**
 - `getLabel(): string`: no Disk method: `board.info(address).label` (from the item), `""` with none (OC nil); mcos's `label`.
-- `setLabel(value): string`: no Disk method: `board.setLabel(address, label)`: answers nothing, refuses over 32 characters (text, UTF-8, counted in characters) or unprintable ones (`Label.invalid`) instead of cutting; nil or "" clears.
+- `setLabel(value): string`: no Disk method: `board.setLabel(address, label)`: answers nothing, refuses over 50 characters (text, UTF-8, counted in characters) or unprintable ones (`Label.invalid`) instead of cutting; nil or "" clears.
 - `isReadOnly(): boolean`: **missing** as a method (a Disk Station's source is read-only, its writes refused `denied`, `reason = "read_only"`; `info()` gives only `tier`, `capacity`, `mode`).
 - `spaceTotal(): number`: `getCapacity()` (the tier's bytes; never infinite).
 - `spaceUsed(): number`: `getUsed()` (512 bytes an entry, plus open handles' uncommitted writes).
@@ -149,7 +149,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - `get(): string`: `get()` (from the item).
 - `set(data)`: `set(data)`: takes effect at the next power-on; no size limit (OC's eepromSize), no read-only refusal, no energy cost, no pause (OC's 2 s).
 - `getLabel(): string`: `board.info(address).label`, `""` when none (OC "EEPROM").
-- `setLabel(data): string`: `board.setLabel(address, label)`: 32 printable characters at most, refused not cut; nil or "" clears (OC trims to 24, falls back to "EEPROM", answers the label).
+- `setLabel(data): string`: `board.setLabel(address, label)`: 50 printable characters at most, refused not cut; nil or "" clears (OC trims to 24, falls back to "EEPROM", answers the label).
 - `getSize(): number`: **missing** (no limit, an open decision in ISSUES.md; `board.info(address).used` the bytes in use).
 - `getChecksum(): string`: **missing**.
 - `makeReadonly(checksum): boolean`: **missing** (no read-only EEPROM).
@@ -377,7 +377,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - `inventory_changed(slot)` (common/tileentity/Robot.scala: a main inventory slot filled or emptied): **missing** (no event for its hand or storage changing).
 - modcomp only: its actions' results, in `actions` (`walk`, `walkTo`, `fly`, `flyTo`, `turn`, `turnTo`, `land`, `swing`), and notices of what no program asked for: `{event = "notice", why = "shove", drift}`, `why = "fall"` (`drift`, `below`; as a fall begins and as it lands), `why = "held"` (`id`: the field's as it takes hold, `""` as it lets go), `why = "blocked"` (`name`, `face`, `position`: a pathfinding walk's way met what it didn't expect).
 **API:**
-- `name(): string`: `getLabel()`, its label (text, `""` for none), set by `setLabel([label])`: kept on the robot and its item, as a disk's; an anvil's name is only the item's.
+- `name(): string`: `getLabel()`, its label (text, `""` for none), set by `setLabel([label])`: its name in the world, a name tag's or an anvil's, and its item's.
 - `swing(side[, face[, sneaky]]): boolean, string`: `swing(face)`: an action, its number at once; its result `{event = "swing", ok, result = {kind, name, id, kept, dropped}}` (what it met, as a scan's thing, and how many of what it broke it caught and left in the world): a creature hit or air there ends at once, a block once it's broken, as a player breaks it (its tool matters; another block pushed in, it goes on; another item in hand, it starts again); or not ok: `lost` (air there now) or `unbreakable` (bedrock, a protected place), each `{why, name, id = "", at, call}`, `stopped`, `drifted`. OC blocks for the break and answers true and `entity`/`block`/`fire`, or false and `air`. No `face`/`sneaky`. Fire is a block that breaks at once: put out, `kind = "block"`, `name = "minecraft:fire"`, nothing kept.
 - `use(side[, face[, sneaky[, duration]]]): boolean, string`: `use(face)`: `"placed"`, `"used"` or `"nothing"` (the game did nothing with it: no failure), or `false, {why = "not_found", kind = "block", value = face}` (nothing to place against). OC answers `block_activated`, `item_placed`, `item_used`, `item_interacted`. No `face`, `sneaky`, `duration` (holding right click).
 - `place(side[, face[, sneaky]]): boolean`: no method of its own: `use(face)` places (`"placed"`); no equivalent of OC's placing in the air.

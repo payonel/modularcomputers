@@ -100,6 +100,7 @@ public final class ChargingPadBlockEntity extends CardHolderBlockEntity {
 
 	public ChargingPadBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlocks.CHARGING_PAD_ENTITY, pos, state, SLOTS);
+		device.labelIn(name.label());
 		device.onChange(() -> ChunkMarks.changed(level, worldPosition));
 	}
 

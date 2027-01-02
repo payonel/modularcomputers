@@ -33,6 +33,8 @@ final class PistonMoves {
 	RoboticPiston.Arms arms = (face, motion) -> motion == RoboticPiston.Motion.RETRACT ? RoboticPiston.Moved.ALREADY : RoboticPiston.Moved.CANNOT_PUSH;
 	/** The block keeping a push on a side from moving (null: none to name), in the world. */
 	Function<Face, String> blocker = face -> null;
+	/** Whether its holder is in the air, with no ground to push from. */
+	BooleanSupplier flying = () -> false;
 	/** The block next to it on a side (a block's cable port's: what blocks a move there), in the world. */
 	Function<Face, String> neighbor = face -> null;
 
@@ -69,6 +71,14 @@ final class PistonMoves {
 		return motion.name().toLowerCase(Locale.ROOT);
 	}
 
+	/**
+	 * What a move costs: a push's cost for each block it moves, or tried to (the user's, 2027-01-02: a push that fails
+	 * was made all the same), one for its arm alone; more in the air.
+	 */
+	private int cost(int blocks) {
+		return (int) Math.ceil(ModConfig.costs().pistonPush() * Math.max(1, blocks) * (flying.getAsBoolean() ? ModConfig.costs().pistonFlying() : 1));
+	}
+
 	/** Starts a move, its number, or why it can't be given; one that moves nothing ends at once. */
 	Result move(Arguments args, RoboticPiston.Motion motion) {
 		Face face = face(args);
@@ -76,12 +86,12 @@ final class PistonMoves {
 			return noSuchFace(args);
 		}
 		RoboticPiston.Moved moved = arms.move(face, motion);
-		if (moved != RoboticPiston.Moved.ALREADY) {
-			power.charge(ModConfig.costs().pistonPush()); // (moved or not)
+		if (moved.how() != RoboticPiston.How.ALREADY) {
+			power.charge(cost(moved.blocks()));
 		}
 		String method = method(motion);
 		long number = queues.begin();
-		switch (moved) {
+		switch (moved.how()) {
 			case DONE -> {
 				moving = method;
 				left = motion == RoboticPiston.Motion.PUSH ? RoboticPiston.PUSH_TICKS : RoboticPiston.MOVE_TICKS;

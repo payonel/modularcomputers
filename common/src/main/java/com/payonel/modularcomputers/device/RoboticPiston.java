@@ -40,8 +40,28 @@ public final class RoboticPiston implements Device, Pushing {
 		RETRACT
 	}
 
-	/** What a move came to. */
-	public enum Moved {
+	/** How a move began: what it came to, and how many blocks it moved, or tried to. */
+	public record Moved(How how, int blocks) {
+		/** It moved, its arm alone. */
+		public static final Moved DONE = done(0);
+		public static final Moved ALREADY = new Moved(How.ALREADY, 0);
+		/** It couldn't push, and what wouldn't move was right in front of it. */
+		public static final Moved CANNOT_PUSH = cannotPush(0);
+		public static final Moved CABLE = new Moved(How.CABLE, 0);
+
+		/** It moved, with {@code blocks} blocks. */
+		public static Moved done(int blocks) {
+			return new Moved(How.DONE, blocks);
+		}
+
+		/** It couldn't move the {@code blocks} blocks it pushed on. */
+		public static Moved cannotPush(int blocks) {
+			return new Moved(How.CANNOT_PUSH, blocks);
+		}
+	}
+
+	/** What a move came to, as it began. */
+	public enum How {
 		/** It moved. */
 		DONE,
 		/** Extend or push: the arm was out already; retract: it was in (nothing moved, nothing to pay: not a failure, as a lit lamp lit again). */
@@ -55,6 +75,19 @@ public final class RoboticPiston implements Device, Pushing {
 	/** Moves an arm in the world. */
 	public interface Arms {
 		Moved move(Face face, Motion motion);
+	}
+
+	/** Where its label lives (its block's name). */
+	private com.payonel.modularcomputers.bus.Label label = com.payonel.modularcomputers.bus.Label.NONE;
+
+	/** Where its label lives. */
+	public void labelIn(com.payonel.modularcomputers.bus.Label label) {
+		this.label = label;
+	}
+
+	@Override
+	public com.payonel.modularcomputers.bus.Label labelHome() {
+		return label;
 	}
 
 	@Override

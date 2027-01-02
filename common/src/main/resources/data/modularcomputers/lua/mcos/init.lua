@@ -36,10 +36,9 @@ local MODULES = "/lib/modules/" -- the kernel's own parts
 -- When init can't be started (its file missing or broken), how long before the kernel tries again.
 local RESPAWN_RETRY_TICKS = 100 -- 5 seconds
 local READ_SIZE = 4096 -- the most one read(2) of a file takes (a disk's most)
--- File descriptors a process may hold: its RLIMIT_NOFILE, fixed. Linux's soft limit is 1024 by
--- default (the kernel's, as systemd keeps it); mcos's is smaller, as each open file costs some of a
--- computer's RAM, a few MiB in all.
-local MAX_FDS = 64
+-- File descriptors a process may hold: its RLIMIT_NOFILE, fixed, Linux's default soft limit. Each open
+-- file costs some of its computer's RAM.
+local MAX_FDS = 1024
 local TICKS_PER_SECOND = 20
 local MOUNT_BASE = "/mnt" -- where disks found on the bus are mounted (sata:1 at /mnt/sata/1, id:x at /mnt/id/x)
 
@@ -1461,9 +1460,20 @@ function syscalls.uptime()
   return board.uptime() / TICKS_PER_SECOND
 end
 
--- A device's label (an entry of k.devices): on its item, set by the board; "" or nil for none
+-- A device's label now (an entry of k.devices), nil for none: asked of the board, as it can change with no
+-- program doing it (a name tag names a robot while it runs).
+function k.label(device)
+  local info = board.info(device.id)
+  if info then
+    device.label = info.label ~= "" and info.label or nil
+    described[device.id].label = device.label
+  end
+  return device.label
+end
+
+-- A device's label (an entry of k.devices), its item's name, set by the board; "" or nil for none
 -- (a device file's setLabel ioctl). EINVAL for one that can't be (too long, not printable), EPERM
--- for a device that can't have one (no item to keep it on).
+-- for a device that can't have one (no home for it).
 function k.setlabel(device, label)
   if label ~= nil and type(label) ~= "string" then
     return fail("EINVAL")

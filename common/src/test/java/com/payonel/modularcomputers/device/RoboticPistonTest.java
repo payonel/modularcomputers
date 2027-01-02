@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Every move costs a push's power, moved or not; extending an arm that's out already is free (user, 2026-10-13). */
+/** Every move costs a push's power for each block it moves or tries to; extending an arm that's out already is free (user, 2026-10-13). */
 class RoboticPistonTest {
 	private final RoboticPiston piston = new RoboticPiston();
 
@@ -50,6 +50,21 @@ class RoboticPistonTest {
 			piston.tick();
 		}
 		assertThat(Reads.waiting(piston)).isFalse();
+	}
+
+	/** Each block is paid for, in full when the push fails too: it was made all the same (the user's, 2027-01-02). */
+	@Test
+	void aMoveCostsByTheBlocksItMovesOrTriesTo() {
+		int push = com.payonel.modularcomputers.config.ModConfig.costs().pistonPush();
+		piston.moveWith((side, motion) -> RoboticPiston.Moved.done(3));
+		piston.push(new Arguments(List.of("up")));
+		assertThat(owed()).isEqualTo(3L * push);
+		piston.moveWith((side, motion) -> RoboticPiston.Moved.cannotPush(12));
+		piston.push(new Arguments(List.of("up")));
+		assertThat(owed()).isEqualTo(12L * push);
+		piston.moveWith((side, motion) -> RoboticPiston.Moved.done(1));
+		piston.retract(new Arguments(List.of("up")));
+		assertThat(owed()).as("one pulled").isEqualTo(push);
 	}
 
 	@Test

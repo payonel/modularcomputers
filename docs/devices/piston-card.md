@@ -16,7 +16,7 @@ A piston card gives a robot a [robotic piston](/devices/robotic-piston/): it pus
 | Where | A [Bot Golem](/hardware/bot-golem/)'s card slots (in a case or a hub its moves fail) |
 | Faces | The robot's, all six |
 | Queues | `actions` (how each move went; lossless) |
-| Power | Nothing at rest; every push, extend or retract costs power (a server setting: see [Settings](/settings/#power-cost)) |
+| Power | Nothing at rest; every push, extend or retract costs power, more the more blocks it moves, and more in the air (a server setting: see [Settings](/settings/#power-cost)) |
 | Recipe | Two pistons with a chip between them, over three copper nuggets over three gold nuggets |
 | Sticky Piston Card | A slime ball above a piston card |
 
@@ -45,7 +45,13 @@ An arm is out only while the robot stays where it is. A robot that walks, flies 
 else, takes its arms in first, and so does one whose card is taken out. An arm that comes in this way pulls nothing, a
 sticky one neither. An arm broken is only that arm: the robot is as it was, and can put it out again.
 
-A robot isn't moved by its own arms.
+A robot isn't moved by its own arms: a push on something that won't move only fails, `blocked`, in the air too.
+
+## Power
+
+A move costs what a [robotic piston](/devices/robotic-piston/)'s does: each block it moves is paid for, and a push that
+fails pays in full for the blocks it pushed on. On its thrusters a robot has nothing to push against but their thrust,
+so each move costs more ([`power.cost.robotic_piston.flying`](/settings/#power-cost)).
 
 ## In mcos
 

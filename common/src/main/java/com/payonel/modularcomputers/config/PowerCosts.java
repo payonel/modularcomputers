@@ -8,7 +8,7 @@ import com.payonel.modularcomputers.power.PowerUnits;
  * cost is a whole number of units; a cost by the block ({@link #walk}, {@link #wirelessSendPerBlock})
  * stays exact, its total rounded up as it's charged.
  */
-public record PowerCosts(double walk, int turn, int hand, int thrusters, int redstoneChange, int pistonPush, int fieldHold,
+public record PowerCosts(double walk, int turn, int hand, int thrusters, int redstoneChange, int pistonPush, double pistonFlying, int fieldHold,
 	int fieldMove, int craft, int craftingMove, int diskStationAction, int wiredSend, double wirelessSendPerBlock, int internetRequest,
 	int internetData, int terminalWrite, int chargingPadRate, int photomaskTurn) {
 	/** Running CPUs' ticks as whole power units, to the nearest. */

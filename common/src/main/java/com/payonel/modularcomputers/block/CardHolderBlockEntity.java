@@ -145,9 +145,26 @@ public abstract class CardHolderBlockEntity extends BlockEntity implements MenuP
 		updateBluetooth();
 	}
 
+	/** Its name, and its device's label. */
+	protected final BlockName name = new BlockName(this);
+
 	@Override
 	public Component getDisplayName() {
-		return getBlockState().getBlock().getName();
+		return name.shown();
+	}
+
+	/**
+	 * What a device of this block is called on a bus: {@code key}, its id's address. A card's or a disk's in it is
+	 * its item's name, the block's own the block's; null for one that's in it no more.
+	 */
+	public Component nameOf(String key) {
+		for (ItemStack card : cards.getItems()) {
+			UUID serial = card.get(ModComponents.SERIAL);
+			if (serial != null && com.payonel.modularcomputers.machine.Motherboard.id(serial).equals(key)) {
+				return card.getHoverName();
+			}
+		}
+		return com.payonel.modularcomputers.machine.Motherboard.id(id).equals(key) ? name.shown() : null;
 	}
 
 
@@ -194,6 +211,7 @@ public abstract class CardHolderBlockEntity extends BlockEntity implements MenuP
 			components.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(cards.getItems()));
 		}
 		components.set(ModComponents.SERIAL, id);
+		name.collect(components);
 	}
 
 	@Override
@@ -203,6 +221,7 @@ public abstract class CardHolderBlockEntity extends BlockEntity implements MenuP
 		if (serial != null) {
 			id = serial;
 		}
+		name.apply(components);
 		cards.getItems().clear();
 		components.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(cards.getItems());
 		cardsChanged();
@@ -214,6 +233,7 @@ public abstract class CardHolderBlockEntity extends BlockEntity implements MenuP
 	public void removeComponentsFromTag(ValueOutput output) {
 		super.removeComponentsFromTag(output);
 		output.discard(ID);
+		BlockName.discard(output);
 		output.discard("Items");
 	}
 
@@ -221,6 +241,7 @@ public abstract class CardHolderBlockEntity extends BlockEntity implements MenuP
 	protected void saveAdditional(ValueOutput output) {
 		super.saveAdditional(output);
 		output.store(ID, UUIDUtil.CODEC, id);
+		name.save(output);
 		ContainerHelper.saveAllItems(output, cards.getItems());
 	}
 
@@ -228,6 +249,7 @@ public abstract class CardHolderBlockEntity extends BlockEntity implements MenuP
 	protected void loadAdditional(ValueInput input) {
 		super.loadAdditional(input);
 		input.read(ID, UUIDUtil.CODEC).ifPresent(saved -> id = saved);
+		name.load(input);
 		cards.getItems().clear(); // not clearContent(): that would fire change handling mid-load
 		ContainerHelper.loadAllItems(input, cards.getItems());
 		cardsChanged();

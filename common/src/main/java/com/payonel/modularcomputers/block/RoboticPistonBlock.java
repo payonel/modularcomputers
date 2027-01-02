@@ -1,6 +1,7 @@
 package com.payonel.modularcomputers.block;
 
 import com.payonel.modularcomputers.item.ModItems;
+import com.payonel.modularcomputers.device.RoboticPiston;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -82,33 +83,22 @@ public final class RoboticPistonBlock extends HorizontalDirectionalBlock impleme
 		return null; // (more than a piston moves)
 	}
 
-	/**
-	 * Pushes on {@code side}, as a piston extending: false on its cable's side, when its arm is out
-	 * there already, or when what's in front won't move (obsidian, too many blocks, the world's edge).
-	 */
-	public static boolean push(Level level, BlockPos pos, Direction side) {
-		BlockState state = level.getBlockState(pos);
-		if (!(state.getBlock() instanceof RoboticPistonBlock piston) || side == state.getValue(PORT)) {
-			return false;
-		}
-		return push(level, pos, side, piston.sticky);
-	}
-
-	/** Pushes on {@code side} of {@code pos}, whatever's there (this block, or a robot with a piston card): false when what's in front won't move. */
-	static boolean push(Level level, BlockPos pos, Direction side, boolean sticky) {
+	/** Pushes on {@code side} of {@code pos}, whatever's there (this block, or a robot with a piston card): the blocks moved, or those it pushed on when what's in front won't move. */
+	static RoboticPiston.Moved push(Level level, BlockPos pos, Direction side, boolean sticky) {
 		PistonStructureResolver resolver = new PistonStructureResolver(level, pos, side, true);
 		if (!resolver.resolve()) {
-			return false;
+			return RoboticPiston.Moved.cannotPush(resolver.getToPush().size());
 		}
+		int blocks = resolver.getToPush().size();
 		BlockState arm = ModBlocks.ROBOTIC_PISTON_ARM.defaultBlockState().setValue(RoboticPistonArmBlock.FACING, side)
 			.setValue(RoboticPistonArmBlock.STICKY, sticky);
 		move(level, pos, side, true, resolver, arm);
 		level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.5f, level.getRandom().nextFloat() * 0.25f + 0.6f);
-		return true;
+		return RoboticPiston.Moved.done(blocks);
 	}
 
-	/** Takes the arm out of {@code pos} on {@code side} back; a sticky one pulls back what's in front of it, if it's to ({@code pull}). */
-	static void retract(Level level, BlockPos pos, Direction side, boolean pull) {
+	/** Takes the arm out of {@code pos} on {@code side} back; a sticky one pulls back what's in front of it, if it's to ({@code pull}): how many blocks it pulled, or tried to. */
+	static int retract(Level level, BlockPos pos, Direction side, boolean pull) {
 		BlockPos armPos = pos.relative(side);
 		if (level.getBlockEntity(armPos) instanceof PistonMovingBlockEntity sliding && sliding.isExtending()
 			&& sliding.getMovedState().is(ModBlocks.ROBOTIC_PISTON_ARM)) {
@@ -116,17 +106,23 @@ public final class RoboticPistonBlock extends HorizontalDirectionalBlock impleme
 		}
 		BlockState arm = level.getBlockState(armPos);
 		if (!arm.is(ModBlocks.ROBOTIC_PISTON_ARM) || arm.getValue(RoboticPistonArmBlock.FACING) != side) {
-			return;
+			return 0;
 		}
 		level.setBlock(armPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_MOVE_BY_PISTON); // (taken back, not broken: it's the arm's to know)
+		int blocks = 0;
 		if (pull && arm.getValue(RoboticPistonArmBlock.STICKY)) {
 			PistonStructureResolver resolver = new PistonStructureResolver(level, pos, side, false);
 			BlockState pulled = level.getBlockState(armPos.relative(side));
-			if (!pulled.isAir() && !pulled.is(Blocks.MOVING_PISTON) && resolver.resolve()) {
-				move(level, pos, side, false, resolver, null);
+			if (!pulled.isAir() && !pulled.is(Blocks.MOVING_PISTON)) {
+				boolean comes = resolver.resolve();
+				blocks = resolver.getToPush().size();
+				if (comes) {
+					move(level, pos, side, false, resolver, null);
+				}
 			}
 		}
 		level.playSound(null, pos, SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 0.5f, level.getRandom().nextFloat() * 0.15f + 0.6f);
+		return blocks;
 	}
 
 	/** Moves the blocks the resolver found, as vanilla's piston does ({@code PistonBaseBlock.moveBlocks}), with our arm as its head. */

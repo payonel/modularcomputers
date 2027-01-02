@@ -103,7 +103,8 @@ What devices' actions cost, in running CPU ticks.
 | `power.cost.robot.thrusters` | `5` | The bot golem: each tick its thrusters fire, flying or hovering. | a number, 0 or more |
 | `power.cost.photomask.turn` | `1` | A [photomask](/hardware/photomask/): each turn of its work, on a computer's power or its own. A turn of its crank by hand charges a turn of work and its idle draw till its next turn (`power.draw.photomask`), and its buffer holds four cranks. | a number, 0 or more |
 | `power.cost.redstone.change` | `1` | A [redstone card](/devices/redstone-card/): each change of an output. | a number, 0 or more |
-| `power.cost.robotic_piston.push` | `5` | A [robotic piston](/devices/robotic-piston/) or a [piston card](/devices/piston-card/): each push, extend or retract, whether it moved anything or not. | a number, 0 or more |
+| `power.cost.robotic_piston.push` | `5` | A [robotic piston](/devices/robotic-piston/) or a [piston card](/devices/piston-card/): each push, extend or retract, for each block it moves, or tried to if the move fails; one block's cost for an arm that moves alone. | a number, 0 or more |
+| `power.cost.robotic_piston.flying` | `2` | A piston card in a robot on its thrusters: how many times as much each move costs. | a number, 0 or more |
 | `power.cost.field.hold` | `2` | An [energy field card](/devices/energy-field-card/): each tick it holds something. | a number, 0 or more |
 | `power.cost.field.move` | `1` | An energy field card: each block it moves what it holds. | a number, 0 or more |
 | `power.cost.crafting.craft` | `1` | A [crafting card](/devices/crafting-card/): each craft. | a number, 0 or more |
@@ -121,7 +122,7 @@ What devices' actions cost, in running CPU ticks.
 |---|---|---|---|
 | `device.ring_depth.all` | `512` | How many items each of a device's [queues](/concepts/queues/) holds, its `capacity`. A lossy queue (what the world does, a log) keeps all that comes within a tick, then drops its oldest down to this, and the next one read says how many went (`lost`): raise it if programs lose too many; a lossless one (the results of a program's actions, a network card's frames) then refuses more until a program reads some. | a whole number, 1 or more |
 | `device.ring_depth.<type>` | not set | One type's own ring depth, in place of `device.ring_depth.all` (see below). | a whole number, 1 or more |
-| `device.disk.open_files` | `64` | How many files a [disk](/devices/disk/) has open at once, all its computer's programs together. Each costs the server a little memory; none is a file the server itself holds open. | a whole number, 0 or more; 0 is no limit |
+| `device.disk.open_files` | `1024` | How many files a [disk](/devices/disk/) has open at once, all its computer's programs together. Each costs the server a little memory; none is a file the server itself holds open. | a whole number, 0 or more; 0 is no limit |
 | `device.motion_sensor.interval` | `5` | How often a [motion sensor](/devices/motion-sensor/) looks for creatures that moved, in ticks (a tick is a twentieth of a second). | a whole number, 1 or more |
 | `device.motion_sensor.threshold` | `0.1` | How far a creature must have moved since a motion sensor's last look to be an event, in blocks along any one way (north and south, east and west, up and down). A creature it didn't see at its last look is always one. | a number, 0 or more; 0 makes every creature it sees at each look an event, moved or not |
 

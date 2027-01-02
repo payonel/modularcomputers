@@ -94,6 +94,7 @@ public final class ModConfig {
 	public static final Setting PHOTOMASK_TURN = new Setting("power.cost.photomask.turn", Defaults.Power.Cost.Photomask.TURN);
 	public static final Setting REDSTONE_CHANGE = new Setting("power.cost.redstone.change", Defaults.Power.Cost.Redstone.CHANGE);
 	public static final Setting PISTON_PUSH = new Setting("power.cost.robotic_piston.push", Defaults.Power.Cost.RoboticPiston.PUSH);
+	public static final Setting PISTON_FLYING = new Setting("power.cost.robotic_piston.flying", Defaults.Power.Cost.RoboticPiston.FLYING);
 	public static final Setting FIELD_HOLD = new Setting("power.cost.field.hold", Defaults.Power.Cost.Field.HOLD);
 	public static final Setting FIELD_MOVE = new Setting("power.cost.field.move", Defaults.Power.Cost.Field.MOVE);
 	public static final Setting CRAFT = new Setting("power.cost.crafting.craft", Defaults.Power.Cost.Crafting.CRAFT);
@@ -209,8 +210,9 @@ public final class ModConfig {
 				# A redstone card: each change of an output.
 				""", List.of(REDSTONE_CHANGE)),
 			new Block("""
-				# A robotic piston: each push, extend or retract, whether it moved anything or not.
-				""", List.of(PISTON_PUSH)),
+				# A robotic piston and a piston card: each push, extend or retract, for each block it moves or
+				# tries to (one, for the arm alone); and how many times as much it costs a flying robot's card.
+				""", List.of(PISTON_PUSH, PISTON_FLYING)),
 			new Block("""
 				# An energy field card: each tick it holds something, and each block it moves it.
 				""", List.of(FIELD_HOLD, FIELD_MOVE)),
@@ -474,6 +476,7 @@ public final class ModConfig {
 	private static PowerCosts costs(Values values) {
 		return new PowerCosts(PowerCosts.exact(values.cost(WALK)), PowerCosts.units(values.cost(TURN)), PowerCosts.units(values.cost(HAND)),
 			PowerCosts.units(values.cost(THRUSTERS)), PowerCosts.units(values.cost(REDSTONE_CHANGE)), PowerCosts.units(values.cost(PISTON_PUSH)),
+			values.number(PISTON_FLYING, "how many times as much, a number, 0 or more"),
 			PowerCosts.units(values.cost(FIELD_HOLD)), PowerCosts.units(values.cost(FIELD_MOVE)), PowerCosts.units(values.cost(CRAFT)),
 			PowerCosts.units(values.cost(CRAFTING_MOVE)), PowerCosts.units(values.cost(DISK_STATION_ACTION)), PowerCosts.units(values.cost(WIRED_SEND)),
 			PowerCosts.exact(values.cost(WIRELESS_SEND)), PowerCosts.units(values.cost(INTERNET_REQUEST)), PowerCosts.units(values.cost(INTERNET_DATA)),

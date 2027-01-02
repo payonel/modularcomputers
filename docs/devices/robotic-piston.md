@@ -16,7 +16,7 @@ moves blocks.
 | Address | Cabled: it is known by its `id:` name |
 | Faces | Every side but the one with its cable port |
 | Queues | `actions` (how each move went; lossless) |
-| Power | Nothing at rest; every push, extend or retract costs power (a server setting: see [Settings](/settings/#power-cost)) |
+| Power | Nothing at rest; every push, extend or retract costs power, more the more blocks it moves (a server setting: see [Settings](/settings/#power-cost)) |
 | Info | none beyond the common ones |
 
 </div>
@@ -35,7 +35,9 @@ A piston has a **front**, the side with a status panel, facing the player who pl
 there: `front`, `back`, `left`, `right`, `up` and `down`, whichever side its cable port is on. See
 [Faces](/concepts/faces/). It can take a Bluetooth card in its card slot instead of a cable.
 
-Every move costs power, whether or not it moved anything. An arm already where it's asked to be
+Every move costs power, for each block it moves: a push of three blocks costs three times a push of one, and a retract
+of a sticky piston pays for what it pulls. An arm moving alone costs what one block does. A push that fails pays in
+full, for the blocks it pushed on. An arm going back by itself after a push is free. An arm already where it's asked to be
 (extended, or pushed, when it's out; retracted when it's in) is no failure: nothing moves, it's
 free, and its result is `ok`, as a lamp switched on that's already on.
 

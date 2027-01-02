@@ -200,10 +200,12 @@ view, the parts view, a robot's hands, the cards' tabs; a view a block lacks is 
 ### Items
 
 Items stack to 64, except what holds data (EEPROMs, disks). A part that's been in a machine carries
-its id and stacks only with identical ones; crafting it alone clears it (a new device). A device's label is on its item (`ModComponents.LABEL`, shown in its details), set by programs
-(`setLabel`, mcos's `label`), not its anvil name (that's only the item's name); crafting it alone
-clears it with its id. A robot's label is its robotics device's (the user's, 2027-01-02: a label, as a disk's, never a
-name), on the robot and its item, with a `getLabel` and a `setLabel` of its own beside `board`'s. Every disk
+its id and stacks only with identical ones; crafting it alone clears it (a new device). **A device's label and the game's name of it are one thing** (the user's, 2027-01-02), with one home, the game's own: an
+item's custom name (an anvil's), a placed block's (`BlockName`, as a named chest's), a robot's (the entity's, a name tag's). So
+`setLabel` (mcos's `label`) names the item, naming it on an anvil labels the device, and nothing keeps a copy (`ModComponents.labelIn`);
+a program's is as long as an anvil's at most. It can change with no program doing it, so mcos asks the board as it's read (`k.label`).
+Crafting it alone clears it with its id. It's called a label everywhere, a robot's too, which has a `getLabel` and a `setLabel`
+of its own beside `board`'s. Every disk
 tier comes with mcos (its files are made when the disk is first installed); crafted alone it's
 blank, and its files leave the world save when the player takes it.
 
@@ -623,7 +625,10 @@ the block is. One API in code too: `Pushing` is the methods, `PistonMoves` the m
 world, for the block and the card alike. An arm is the block's own arm block, out of the space the robot stands in,
 only while it stays there: it comes in, pulling nothing, as the robot moves, turns, is moved or goes, or its card does
 (`BotGolem.tickArms`). An arm of its own doesn't push the robot (`getPistonPushReaction`), and broken, it's only the
-arm. Its moves come after the robot's and are positional (`drifted`), and the robot is free while an arm moves.
+arm. Its moves come after the robot's and are positional (`drifted`), and the robot is free while an arm moves. A push that
+can't go is `blocked` and nothing more: no drift, no recoil. **A move costs by the block** (the user's, 2027-01-02; the block's as the
+card's): those it moves, or in full those it pushed on when it fails; an arm alone costs one; on the robot's thrusters twice as much
+(`power.cost.robotic_piston.flying`).
 
 ### The GPS card
 
@@ -1195,7 +1200,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   a result or a notice), every field required (there's no other way: `Result.fail` takes only a `Failure`).
 - **A new word in an answer or event** (a field, an own-news `event`) goes in `.agents/FIELDS.md`
   with its meaning: `FieldDictionaryTest` scans the devices' sources and fails until it's there.
-- **A new cabled block's entity** holds `CablePorts`, and `Cabling` learns its ports and kind.
+- **A new cabled block's entity** holds `CablePorts`, and `Cabling` learns its ports and kind; a `BlockName`, its device's label (`labelIn`), and `minecraft:custom_name` in its loot table.
 - **A new device with something to give** says its queues (`Device.queues`: a `DeviceQueues`, each lossless
   or lossy, with its doc) and their `lastBus`, a row in the queues' table (`docs/concepts/queues.md`), a stimulus in `DeviceInterruptsTest`; **a device with a
   state** gets a driver (`lib/modules/drivers/<type>.lua`): its files in `/sys`, those that are settings writable.

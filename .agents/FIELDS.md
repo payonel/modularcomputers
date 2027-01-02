@@ -156,7 +156,7 @@ reads this table and the Fields below and checks the code against them.
 | `kept` | how many of what a broken block dropped a swing caught | number | a swing's `result` |
 | `key` | a Minecraft message's translation key | string | operator card |
 | `kind` | what sort of thing (`entity`, `item`, `block`, `fluid`, `air`; `not_found`'s `device`, `file`...) | word | things, `not_found` |
-| `label` | a device's or entry's label | string | device info, boot entries, items |
+| `label` | a device's label (its item's, block's or robot's name) or a boot entry's | string | device info, boot entries, items |
 | `length` | how many bytes, from an `offset` | number | a raw disk's `write` change |
 | `legs` | whether the robot stands on its legs | boolean | robotics' `get` |
 | `level` | a redstone face's signal, 0 to 15 | number | redstone |

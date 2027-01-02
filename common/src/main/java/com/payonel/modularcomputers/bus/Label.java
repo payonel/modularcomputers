@@ -4,13 +4,14 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Where a device's label lives (its item's, the label's one home), read there and, when it can be
- * changed, written there: programs relabel a device through it, as OC's {@code setLabel} did.
+ * Where a device's label lives, read there and, when it can be changed, written there: programs relabel a
+ * device through it, as OC's {@code setLabel} did. In the world that's the game's own name of what the
+ * device is (its item's, an anvil's; its block's; its robot's, a name tag's), so the two are one thing.
  */
 public record Label(Supplier<String> read, Consumer<String> write) {
-	/** The longest label, in characters (code points): a disk label's, roughly (ext2's is 16, FAT's 11; a little more room). */
-	public static final int MAX = 32;
-	/** No label, and none to give: a device with no item to keep one on. */
+	/** The longest label a program gives, in characters (code points): an anvil's longest name. */
+	public static final int MAX = 50;
+	/** No label, and none to give: a device with no home for one. */
 	public static final Label NONE = new Label(() -> null, null);
 
 	public String get() {
@@ -33,7 +34,7 @@ public record Label(Supplier<String> read, Consumer<String> write) {
 	public static com.payonel.modularcomputers.runtime.Result give(Device device, String name, String given, int argument) {
 		String text = null;
 		if (given != null && !given.isEmpty()) {
-			text = com.payonel.modularcomputers.runtime.ProgramText.text(given); // (kept as text: shown in its item's details)
+			text = com.payonel.modularcomputers.runtime.ProgramText.text(given); // (kept as text: its item's name)
 			com.payonel.modularcomputers.runtime.Failure invalid = invalid(text, given, argument);
 			if (invalid != null) {
 				return com.payonel.modularcomputers.runtime.Result.fail(invalid);

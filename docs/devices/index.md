@@ -206,9 +206,19 @@ computer that is off, or a sensor's events while it is off, are dropped.
 
 ## Labels
 
-A device on an item can carry a label, which stays on the item. Programs set it with
-`board.setLabel(address, label)` or, in mcos, with the `label` program. A label is at most 32
-printable characters. A device with no item to keep it on cannot have one.
+A device's label is its item's name, the one an anvil gives. Name a disk `backups`
+on an anvil and programs read `backups`; a program that labels it names the item. They are one thing, so a label goes
+wherever the device goes.
+
+- **A part, a card or a disk**: the name of the item in the slot.
+- **A block**, such as a screen or a robotic piston: the block's name. It comes from the item you place and goes back
+  to it when the block is broken, and it's the title of the block's window.
+- **A robot**: the robot's own name, its `robotics0`'s label. A name tag gives it one too, and it shows over the robot
+  as you look at it, as any named creature's does.
+
+Programs set a label with `board.setLabel(address, label)` or, in mcos, with the [`label`](/programs/label/) program;
+`""` takes it off. A label a program sets is at most 50 printable characters, as an anvil's. An item crafted alone,
+a new device, has none.
 
 ## Every device
 

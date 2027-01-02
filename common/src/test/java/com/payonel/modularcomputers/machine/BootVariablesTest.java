@@ -30,7 +30,7 @@ class BootVariablesTest {
 		assertThat(refused(() -> vars.withEntry(0, DISK, "/my\tos.lua", null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 3L, "value", "/my\tos.lua", "expected", "printable"));
 		assertThat(refused(() -> vars.withEntry(0, DISK, "/" + "a".repeat(BootVariables.MAX_PATH), null)))
 			.isEqualTo(java.util.Map.of("why", "limit", "of", "path", "max", (long) BootVariables.MAX_PATH));
-		assertThat(refused(() -> vars.withEntry(0, DISK, null, "x".repeat(40))))
+		assertThat(refused(() -> vars.withEntry(0, DISK, null, "x".repeat(com.payonel.modularcomputers.bus.Label.MAX + 1))))
 			.isEqualTo(java.util.Map.of("why", "limit", "of", "label", "max", (long) com.payonel.modularcomputers.bus.Label.MAX));
 		assertThat(refused(() -> vars.withEntry(BootVariables.ENTRIES, DISK, null, null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 1L, "value", (long) BootVariables.ENTRIES, "expected", "entry"));
 		assertThat(refused(() -> vars.withEntry(-1, DISK, null, null))).isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 1L, "value", -1L, "expected", "entry"));

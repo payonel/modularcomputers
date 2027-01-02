@@ -65,6 +65,30 @@ class PistonCardTest {
 		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "extend", "ok", true));
 	}
 
+	/** On its robot's thrusters a move costs twice as much (the user's, 2027-01-02), one that fails too. */
+	@Test
+	void inTheAirItsMovesCostTwice() {
+		boolean[] flying = {false};
+		RoboticsDevice robot = new RoboticsDevice();
+		robot.moveWith(new RoboticsDeviceTest.Drifting() {
+			@Override
+			public boolean flying() {
+				return flying[0];
+			}
+		});
+		robot.accepting(true);
+		card.accepting(true);
+		card.power().supply(this);
+		card.power().collect(0);
+		card.robotIn(() -> robot, (face, motion) -> RoboticPiston.Moved.cannotPush(2), face -> null);
+		int push = com.payonel.modularcomputers.config.ModConfig.costs().pistonPush();
+		card.push(args("front"));
+		assertThat(card.power().collect(0)).isEqualTo(2L * push);
+		flying[0] = true;
+		card.push(args("front"));
+		assertThat(card.power().collect(0)).isEqualTo(4L * push);
+	}
+
 	@Test
 	void itWaitsForItsRobotAndForAFieldToLetItGo() {
 		RoboticsDevice robot = inARobot();

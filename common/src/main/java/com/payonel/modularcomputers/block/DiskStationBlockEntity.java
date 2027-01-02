@@ -112,6 +112,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 
 	public DiskStationBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlocks.DISK_STATION_ENTITY, pos, state, SLOTS);
+		device.labelIn(name.label());
 		device.onChange(() -> ChunkMarks.changed(level, worldPosition));
 	}
 
@@ -214,7 +215,7 @@ public final class DiskStationBlockEntity extends CardHolderBlockEntity {
 				disk.onChange(() -> ChunkMarks.changed(level, worldPosition));
 				disk.readOnly(slot == SOURCE);
 				int at = slot;
-				disk.labelIn(ModComponents.labelOn(() -> cards().getItem(at), () -> ChunkMarks.changed(level, worldPosition)));
+				disk.labelIn(ModComponents.labelOn(() -> cards().getItem(at), () -> BlockName.changed(this)));
 				disk.formatIn(() -> ModComponents.diskFormat(cards().getItem(at)), format -> ModComponents.diskFormat(cards().getItem(at), format));
 				if (restoring[slot] != null) {
 					DeviceSave.restore(restoring[slot], disk); // (its reports from the save, as a case's disks keep theirs)

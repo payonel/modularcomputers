@@ -64,7 +64,7 @@ local TICKS_PER_SECOND = 20
 local METHODS = "methods"
 local QUEUES = "queues"
 local QUEUE_FILES = {"lossless", "capacity", "used", "doc"}
-local ATTRIBUTES = {"type", "id", "path", "label"} -- a device's, from the kernel's view of the bus
+local ATTRIBUTES = {"type", "id", "path", "label"} -- a device's, from the kernel's view of the bus (its label asked of the board)
 local LABEL = "label" -- the one of them a program sets
 local NONE = "-" -- what a value that isn't there reads as
 local SIZE = 4096 -- what every file's stat says, a page, as Linux's: what it holds is known by reading it
@@ -524,7 +524,13 @@ local function find(path)
   elseif #parts == 4 then
     for _, attribute in ipairs(ATTRIBUTES) do
       if attribute == parts[4] then
-        return {file = function() return tostring(device[attribute] or NONE) .. "\n" end,
+        return {file = function()
+          local value = device[attribute]
+          if attribute == LABEL then
+            value = k.label(device)
+          end
+          return tostring(value or NONE) .. "\n"
+        end,
           write = attribute == LABEL and function(now, line)
             return call(device, now, "setLabel", chomp(line))
           end or nil}

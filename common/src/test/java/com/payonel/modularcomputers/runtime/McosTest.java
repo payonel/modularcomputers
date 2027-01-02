@@ -447,8 +447,8 @@ class McosTest extends McosHarness {
 
 	/**
 	 * A label is text: the program's UTF-8 decoded on its item (shown in its details), given back as
-	 * the same bytes, and at most 32 characters, however many bytes each takes (an
-	 * emoji is one of the 32, not four).
+	 * the same bytes, and at most so many characters, however many bytes each takes (an
+	 * emoji is one of them, not four).
 	 */
 	@Test
 	void aLabelIsTextOnItsHomeAndItsLimitIsInCharacters() {
@@ -460,7 +460,7 @@ class McosTest extends McosHarness {
 		type(com.payonel.modularcomputers.runtime.ProgramText.bytes("label storage1 " + floppies + " 2> /err; echo $? > /st; label /dev/storage1 > /l; touch /done\r"));
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("err"))).isEmpty();
-		assertThat(read(root().resolve("st"))).as("32 characters: 128 bytes").isEqualTo("0\n");
+		assertThat(read(root().resolve("st"))).as("four bytes a character").isEqualTo("0\n");
 		assertThat(home[0]).as("on its item, as text").isEqualTo(floppies);
 		assertThat(read(root().resolve("l"))).as("read back as its UTF-8").isEqualTo(floppies + "\n");
 	}
@@ -471,7 +471,7 @@ class McosTest extends McosHarness {
 		dataDisk();
 		((Disk) devices.get("sata:1")).labelIn(new com.payonel.modularcomputers.bus.Label(() -> home[0], label -> home[0] = label));
 		boot();
-		type("label storage1 backups; label /dev/storage1 > /l; lsdev > /d; label storage1 " + "x".repeat(40) + " 2> /dev/null; echo $? > /st; "
+		type("label storage1 backups; label /dev/storage1 > /l; lsdev > /d; label storage1 " + "x".repeat(com.payonel.modularcomputers.bus.Label.MAX + 1) + " 2> /dev/null; echo $? > /st; "
 			+ "label storage0 boot 2> /dev/null; echo $? > /st0; touch /done\r");
 		untilFile(root().resolve("done"), "");
 		assertThat(home[0]).as("on its home: its item").isEqualTo("backups");
@@ -499,7 +499,7 @@ class McosTest extends McosHarness {
 			  return tostring(name)
 			end
 			local out = assert(io.open("/e", "w"))
-			out:write(errno("/dev/storage0", "boot"), "|", errno("/dev/storage1", string.rep("x", 40)))
+			out:write(errno("/dev/storage0", "boot"), "|", errno("/dev/storage1", string.rep("x", 60)))
 			out:close()
 			""");
 		boot();

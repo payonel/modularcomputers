@@ -213,6 +213,11 @@ public final class RoboticsDevice implements Device, Buffered {
 			return false;
 		}
 
+		/** Whether it's on its thrusters. */
+		default boolean flying() {
+			return false;
+		}
+
 		/** Whether it stands on its legs. */
 		default boolean legs() {
 			return true;
@@ -295,7 +300,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return DeviceType.ROBOTICS;
 	}
 
-	/** Where its robot's label lives (the robot's own, on its item when it's picked up). */
+	/** Where its robot's label lives (the robot's name, its item's when it's picked up). */
 	private com.payonel.modularcomputers.bus.Label label = com.payonel.modularcomputers.bus.Label.NONE;
 
 	/** Where its robot's label lives. */
@@ -304,24 +309,24 @@ public final class RoboticsDevice implements Device, Buffered {
 	}
 
 	@Override
-	public String label() {
-		return label.get();
+	public com.payonel.modularcomputers.bus.Label labelHome() {
+		return label;
 	}
 
-	@Override
-	public boolean relabel(String text) {
-		return label.set(text);
-	}
-
-	@Method(doc = "getLabel(): the robot's label, \"\" with none: text of its own, kept when it's picked up")
+	@Method(doc = "getLabel(): the robot's label, \"\" with none: the robot's name, as a name tag or an anvil gives it, its item's when it's picked up")
 	public Result getLabel(Arguments args) {
 		String label = label();
 		return Result.ok(label == null ? "" : com.payonel.modularcomputers.runtime.ProgramText.bytes(label));
 	}
 
-	@Method(doc = "setLabel([label]): gives the robot a label, up to 32 characters, or none (\"\" or nothing given)")
+	@Method(doc = "setLabel([label]): gives the robot a label, its name in the world, up to 50 characters, or none (\"\" or nothing given)")
 	public Result setLabel(Arguments args) {
 		return com.payonel.modularcomputers.bus.Label.give(this, type().name().toLowerCase(java.util.Locale.ROOT), args.get(0) == null ? null : args.checkString(0), 1);
+	}
+
+	/** Whether its robot is on its thrusters. */
+	boolean flying() {
+		return body.flying();
 	}
 
 	/** Its body: what moves (a golem). */

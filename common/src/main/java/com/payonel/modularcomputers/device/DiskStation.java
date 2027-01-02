@@ -68,6 +68,19 @@ public final class DiskStation implements Device, Buffered {
 		return power;
 	}
 
+	/** Where its label lives (its block's name). */
+	private com.payonel.modularcomputers.bus.Label label = com.payonel.modularcomputers.bus.Label.NONE;
+
+	/** Where its label lives. */
+	public void labelIn(com.payonel.modularcomputers.bus.Label label) {
+		this.label = label;
+	}
+
+	@Override
+	public com.payonel.modularcomputers.bus.Label labelHome() {
+		return label;
+	}
+
 	@Override
 	public DeviceType type() {
 		return DeviceType.DISK_STATION;

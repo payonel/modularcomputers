@@ -110,7 +110,7 @@ none: there, a refused call answers `false` and the failure's table, whose `why`
 | `"EINVAL"` | any other refusal: a bad argument, no such method or queue, something not allowed | `why` is any other: `"bad_argument"`, `"denied"`, `"not_found"`... |
 | `"EBUSY"` | on a file set `O_NONBLOCK`: the device can't take the command yet | `why` is `"busy"` or `"held"`, with the `id` and `queue` to wait for; or `"limit"`, its `of` `"actions"`: read a result |
 | `"EAGAIN"` | on a file set `O_NONBLOCK`: `next` has no item, `sync` has an action under way | none: `true, nil`, and `true, false` |
-| `"EPERM"` | `setLabel` on a device with nothing to keep a label on | `why` is `"denied"`, its `reason` `"not_labelable"` |
+| `"EPERM"` | `setLabel` on a device with no home for a label | `why` is `"denied"`, its `reason` `"not_labelable"` |
 | `"EBADF"` | the descriptor isn't open; or `next` on a file open only to write | none: descriptors are mcos's |
 | `"EMFILE"` | the answer is a handle, and the program has as many files open as it may | none |
 | `"ENOTTY"` | the file takes no ioctls, or the ioctl's name isn't a string | none |

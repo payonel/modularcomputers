@@ -100,6 +100,40 @@ class SysMcosTest extends McosHarness {
 		assertThat(home[0]).isNull();
 	}
 
+	/** A robot named by a name tag as mcos runs: its label program and /sys say what it is now. */
+	@Test
+	void aLabelGivenInTheWorldIsSeenAsItIsNow() throws java.io.IOException {
+		String[] home = {"digger"};
+		RoboticsDevice robot = new RoboticsDevice();
+		robot.labelIn(new com.payonel.modularcomputers.bus.Label(() -> home[0], text -> home[0] = text));
+		devices.put("id:robot", robot);
+		boot();
+		run("before", """
+			out(io.popen("label robotics0"):read("l"))
+			""");
+		says("digger");
+		home[0] = "hauler"; // (the tag's)
+		java.nio.file.Files.delete(root().resolve("out"));
+		run("after", """
+			out(io.popen("label robotics0"):read("l"), io.open("/sys/class/robotics/robotics0/label"):read("l"))
+			""");
+		says("hauler hauler");
+	}
+
+	/** One process holds hundreds of files open, as on Linux. */
+	@Test
+	void aProcessOpensHundredsOfFiles() {
+		boot();
+		run("many", """
+			local open = {}
+			for i = 1, 300 do
+			  open[i] = assert(io.open("/many" .. i % 3, "r") or io.open("/etc/rc"))
+			end
+			out(#open, tostring(open[300]:read(1) ~= nil))
+			""");
+		says("300 true");
+	}
+
 	/** A line's words are the arguments as Lua takes them: numbers, true and false, a text in quotes whole; anything else a word. */
 	@Test
 	void aLinesWordsAreItsMethodsArguments() {

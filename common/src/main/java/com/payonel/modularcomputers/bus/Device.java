@@ -8,14 +8,19 @@ package com.payonel.modularcomputers.bus;
 public interface Device {
 	DeviceType type();
 
-	/** Its label, if it has one (its item's: {@link Label}), as a disk's. */
-	default String label() {
-		return null;
+	/** Where its label lives; {@link Label#NONE} for a device with no home for one. */
+	default Label labelHome() {
+		return Label.NONE;
 	}
 
-	/** Gives it a label (null: none); false if it can't have one (no item to keep it on). */
+	/** Its label, if it has one, as a disk's: its item's name, its block's or its robot's ({@link Label}). */
+	default String label() {
+		return labelHome().get();
+	}
+
+	/** Gives it a label (null: none); false if it can't have one (it has no home for it). */
 	default boolean relabel(String label) {
-		return false;
+		return labelHome().set(label);
 	}
 
 	/**

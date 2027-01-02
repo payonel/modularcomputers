@@ -142,13 +142,8 @@ public final class Disk implements Device, Buffered {
 	}
 
 	@Override
-	public String label() {
-		return label.get();
-	}
-
-	@Override
-	public boolean relabel(String text) {
-		return label.set(text);
+	public com.payonel.modularcomputers.bus.Label labelHome() {
+		return label;
 	}
 
 	private Path image() {

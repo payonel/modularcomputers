@@ -59,6 +59,9 @@ public final class Hint {
 	public static List<Element> of(ItemStack stack, boolean details) {
 		List<Element> elements = new ArrayList<>();
 		Hinted hinted = stack.getItem() instanceof Hinted item ? item : Hinted.NONE;
+		if (stack.has(DataComponents.CUSTOM_NAME)) {
+			elements.add(text(stack.getItemName())); // (its label is its title: what it is, under it)
+		}
 		hinted.summary(stack, elements::add);
 		contents(stack, elements::add);
 		if (com.payonel.modularcomputers.item.ModItems.isEeprom(stack)) {
@@ -83,10 +86,6 @@ public final class Hint {
 		}
 		if (stack.is(com.payonel.modularcomputers.block.ModBlocks.PHOTOMASK.asItem())) {
 			elements.add(new Crank()); // its gear turning, its buffer filling
-		}
-		String label = com.payonel.modularcomputers.item.ModComponents.label(stack);
-		if (label != null) {
-			elements.add(text(Component.translatable("hint.modularcomputers.label", label))); // (its device's: programs set it)
 		}
 		if (serial != null) {
 			// Its id (programs address it as id:<uuid>), long, so only in the details (user); crafting it alone clears it.

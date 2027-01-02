@@ -82,6 +82,8 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 	/** Its id, its bus address ({@code id:<uuid>}); kept on its item when broken. */
 	private UUID id = UUID.randomUUID();
 	private final Photomask device = new Photomask();
+	/** Its name, and its device's label. */
+	private final BlockName name = new BlockName(this);
 	/** The menu's view of the progress, in turns. */
 	private final ContainerData data = new ContainerData() {
 		@Override
@@ -108,6 +110,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 
 	public PhotomaskBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlocks.PHOTOMASK_ENTITY, pos, state);
+		device.labelIn(name.label());
 	}
 
 	public static boolean accepts(int slot, ItemStack stack) {
@@ -267,7 +270,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 
 	@Override
 	public Component getDisplayName() {
-		return Component.translatable("block.modularcomputers.photomask");
+		return name.shown();
 	}
 
 	@Override
@@ -285,6 +288,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 	protected void collectImplicitComponents(DataComponentMap.Builder components) {
 		super.collectImplicitComponents(components);
 		components.set(ModComponents.SERIAL, id);
+		name.collect(components);
 		if (!items.isEmpty()) {
 			components.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items.getItems()));
 		}
@@ -297,6 +301,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 		if (serial != null) {
 			id = serial;
 		}
+		name.apply(components);
 		items.getItems().clear();
 		components.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(items.getItems());
 	}
@@ -306,6 +311,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 		super.removeComponentsFromTag(output);
 		output.discard("Items");
 		output.discard(ID);
+		BlockName.discard(output);
 	}
 
 	@Override
@@ -314,6 +320,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 		output.putInt(PROGRESS, progress);
 		output.putInt(CHARGE, buffer.level());
 		output.store(ID, net.minecraft.core.UUIDUtil.CODEC, id);
+		name.save(output);
 		ContainerHelper.saveAllItems(output, items.getItems());
 	}
 
@@ -323,6 +330,7 @@ public final class PhotomaskBlockEntity extends BlockEntity implements MenuProvi
 		progress = input.getIntOr(PROGRESS, 0);
 		buffer.set(input.getIntOr(CHARGE, 0));
 		input.read(ID, net.minecraft.core.UUIDUtil.CODEC).ifPresent(saved -> id = saved);
+		name.load(input);
 		items.getItems().clear();
 		ContainerHelper.loadAllItems(input, items.getItems());
 	}

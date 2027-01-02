@@ -212,8 +212,10 @@ public final class Defaults {
 
 			/** The robotic piston. */
 			public static final class RoboticPiston {
-				/** Each push, extend or retract, moved anything or not. */
+				/** Each push, extend or retract, for each block it moves or tries to (one, for the arm alone). */
 				public static final double PUSH = 5;
+				/** How many times as much a move costs in the air: a piston card's, its robot's thrusters holding it against the push. */
+				public static final double FLYING = 2;
 
 				private RoboticPiston() {
 				}
@@ -305,11 +307,11 @@ public final class Defaults {
 		/** Disks. */
 		public static final class Disk {
 			/**
-			 * How many files a disk has open at once, all its computer's programs together: as many as one
-			 * mcos process may have. 0 is no limit. An open file holds no file of the host's open: it costs
-			 * the server a piece of it in memory (4 KiB at most), and what's written till it's closed.
+			 * How many files a disk has open at once, all its computer's programs together. 0 is no limit. An
+			 * open file holds no file of the host's open: it costs the server a piece of it in memory (4 KiB
+			 * at most), and what's written till it's closed.
 			 */
-			public static final int OPEN_FILES = 64;
+			public static final int OPEN_FILES = 1024;
 
 			private Disk() {
 			}

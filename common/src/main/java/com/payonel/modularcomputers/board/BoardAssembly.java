@@ -402,6 +402,20 @@ public final class BoardAssembly {
 		return found;
 	}
 
+	/** What a cabled device is called: its label while its block's there to read, else its kind. */
+	private Component cabledName(Cabled device, ItemStack item) {
+		Level level = host.level();
+		if (level != null && level.isLoaded(device.pos())) {
+			if (level.getBlockEntity(device.pos()) instanceof com.payonel.modularcomputers.block.CardHolderBlockEntity holder) {
+				Component name = holder.nameOf(device.key());
+				return name != null ? name : item.getHoverName();
+			} else if (level.getBlockEntity(device.pos()) instanceof com.payonel.modularcomputers.block.PhotomaskBlockEntity mask) {
+				return mask.getDisplayName();
+			}
+		}
+		return item.getHoverName();
+	}
+
 	/** The devices on the bus, in order, as the bus order panel shows them. Works on clients too. */
 	public List<BusEntry> busEntries() {
 		List<BusEntry> entries = new ArrayList<>();
@@ -433,7 +447,7 @@ public final class BoardAssembly {
 							? Component.translatable("gui.modularcomputers.bus.hub", device.hubSlot() + 1, device.meters())
 							: Component.translatable(device.wireless() ? "gui.modularcomputers.bus.bluetooth" : "gui.modularcomputers.bus.cable", device.meters());
 					}
-					entries.add(new BusEntry(key, item.getHoverName(), location, item, -1, -1, Optional.of(device.pos()), busOrder.isConnected(key), online, position));
+					entries.add(new BusEntry(key, cabledName(device, item), location, item, -1, -1, Optional.of(device.pos()), busOrder.isConnected(key), online, position));
 				});
 			} else if (soldered.containsKey(key)) {
 				// A soldered device is on the bus like any (as lspci lists a board's own), its place its connector's.

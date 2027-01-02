@@ -40,6 +40,7 @@ public final class ScreenBlockEntity extends CardHolderBlockEntity implements Vi
 		super(ModBlocks.SCREEN_ENTITY, pos, state, 1);
 		// Its tier is its block's: tier 1 text only, tier 2 16 colors, tier 3 every color.
 		this.display = new Terminal(state.getBlock() instanceof ScreenBlock screen ? screen.tier() : TerminalTier.TIER_3);
+		display.labelIn(name.label());
 		display.setFlusher(this::serverTick); // right after a computer's turn changed it
 		// Minecraft writes only chunks marked changed: what it shows and the keys waiting change as it's used.
 		display.onChange(() -> ChunkMarks.changed(level, worldPosition));

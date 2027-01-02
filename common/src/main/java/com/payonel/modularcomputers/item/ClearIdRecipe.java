@@ -4,6 +4,7 @@ import static com.payonel.modularcomputers.ModularComputers.id;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
@@ -54,7 +55,7 @@ public final class ClearIdRecipe extends CustomRecipe {
 			}
 			ItemStack wiped = found.copyWithCount(1);
 			wiped.remove(ModComponents.SERIAL);
-			wiped.remove(ModComponents.LABEL); // (a new device: no label either)
+			wiped.remove(DataComponents.CUSTOM_NAME); // (a new device: no label either)
 			wiped.set(ModComponents.EEPROM_IMAGE, "");
 			wiped.remove(ModComponents.NVRAM); // (its boot entries too: a blank chip)
 			return wiped;
@@ -66,7 +67,7 @@ public final class ClearIdRecipe extends CustomRecipe {
 			}
 			ItemStack wiped = found.copyWithCount(1);
 			wiped.remove(ModComponents.SERIAL);
-			wiped.remove(ModComponents.LABEL); // (a new device: no label either)
+			wiped.remove(DataComponents.CUSTOM_NAME); // (a new device: no label either)
 			wiped.remove(ModComponents.DISK_IMAGE); // blank: not even the files it came with
 			wiped.remove(ModComponents.DISK_FORMAT); // (hfs)
 			if (found.has(ModComponents.SERIAL)) {
@@ -79,7 +80,7 @@ public final class ClearIdRecipe extends CustomRecipe {
 		}
 		ItemStack cleared = found.copyWithCount(1);
 		cleared.remove(ModComponents.SERIAL);
-		cleared.remove(ModComponents.LABEL); // (a new device: no label either)
+		cleared.remove(DataComponents.CUSTOM_NAME); // (a new device: no label either)
 		return cleared;
 	}
 

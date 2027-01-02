@@ -41,9 +41,9 @@ public final class PistonArms {
 				return RoboticPiston.Moved.ALREADY;
 			}
 			out.remove(side);
-			RoboticPistonBlock.retract(level.get(), base.get(), side, true);
+			int pulled = RoboticPistonBlock.retract(level.get(), base.get(), side, true);
 			changed.run();
-			return RoboticPiston.Moved.DONE;
+			return RoboticPiston.Moved.done(pulled);
 		}
 		if (already) {
 			if (motion == RoboticPiston.Motion.EXTEND) {
@@ -52,12 +52,13 @@ public final class PistonArms {
 			}
 			return RoboticPiston.Moved.ALREADY;
 		}
-		if (!RoboticPistonBlock.push(level.get(), base.get(), side, sticky)) {
-			return RoboticPiston.Moved.CANNOT_PUSH;
+		RoboticPiston.Moved pushed = RoboticPistonBlock.push(level.get(), base.get(), side, sticky);
+		if (pushed.how() != RoboticPiston.How.DONE) {
+			return pushed;
 		}
 		out.put(side, motion == RoboticPiston.Motion.EXTEND ? HELD : level.get().getGameTime() + RoboticPistonBlock.ARM_TICKS);
 		changed.run();
-		return RoboticPiston.Moved.DONE;
+		return pushed;
 	}
 
 	/** Server, every tick: arms whose push is over go back (an arm found out with no time, after a load, goes back too). */

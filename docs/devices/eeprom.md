@@ -179,7 +179,7 @@ numbers; `next`, BootNext's number; and `current`, the entry that booted. `next`
 
 Makes boot entry `number` (0 to 7), or replaces it: `disk` its id (`id:<uuid>`, on the bus or not),
 `path` the file it boots (`/init.lua` if none: starting at `/`, printable, at most 128
-characters; spaces are fine), and `label` (at most 32 printable characters). Both are text in any
+characters; spaces are fine), and `label` (at most 50 printable characters). Both are text in any
 language, as a program writes it (UTF-8), and come back from `getBoot` as written. Fails with
 `bad_argument`, its `expected` saying what's wrong: `entry` (the number), `disk_id`, `absolute_path` or
 `printable`; or with `limit`, `of = "path"` or `of = "label"`, for one too long.

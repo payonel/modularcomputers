@@ -87,7 +87,7 @@ class RoboticsDeviceTest {
 		assertThat(home[0]).as("kept as text").isEqualTo("grävling");
 		assertThat(device.label()).as("the bus's label is the same one").isEqualTo("grävling");
 		assertThat(device.getLabel(args()).first()).as("given as its bytes").isEqualTo(com.payonel.modularcomputers.runtime.ProgramText.bytes("grävling"));
-		assertThat(device.setLabel(args("x".repeat(33))).failure().table()).containsEntry("why", "limit").containsEntry("of", "label");
+		assertThat(device.setLabel(args("x".repeat(com.payonel.modularcomputers.bus.Label.MAX + 1))).failure().table()).containsEntry("why", "limit").containsEntry("of", "label");
 		assertThat(device.setLabel(args("a\nb")).failure().table()).containsEntry("why", "bad_argument").containsEntry("argument", 1L);
 		assertThat(home[0]).isEqualTo("grävling");
 		device.setLabel(args());

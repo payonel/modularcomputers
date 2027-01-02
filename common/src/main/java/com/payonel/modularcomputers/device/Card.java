@@ -51,13 +51,8 @@ public class Card implements Device {
 	}
 
 	@Override
-	public String label() {
-		return label.get();
-	}
-
-	@Override
-	public boolean relabel(String text) {
-		return label.set(text);
+	public com.payonel.modularcomputers.bus.Label labelHome() {
+		return label;
 	}
 
 	@Override

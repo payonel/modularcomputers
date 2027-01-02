@@ -120,7 +120,7 @@ public class CaseTierGameTest {
 		CaseBlockEntity computer = place(helper, ModBlocks.TIER2_CASE);
 		computer.parts().setItem(CaseMenu.CPU_SLOT, new ItemStack(ModItems.TIER2_CPU));
 		ItemStack chip = new ItemStack(ModItems.EEPROM);
-		chip.set(ModComponents.LABEL, "boot");
+		chip.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("boot"));
 		computer.parts().setItem(CaseMenu.EEPROM_SLOT, chip);
 		computer.parts().setItem(CaseMenu.UPS_SLOT + 1, ModItems.TIER1_BATTERY.charged());
 		computer.parts().setItem(CaseMenu.RAM_SLOTS + 1, new ItemStack(ModItems.TIER2_RAM));
@@ -147,8 +147,8 @@ public class CaseTierGameTest {
 		ItemStack after = computer.parts().getItem(CaseMenu.EEPROM_SLOT);
 		helper.assertValueEqual(after.get(ModComponents.EEPROM_IMAGE), "boot code", "the write is on the item");
 		helper.assertValueEqual(seen.get(3), false, "a program relabels it");
-		helper.assertValueEqual(after.get(ModComponents.LABEL), "flashed", "on the item");
-		after.set(ModComponents.LABEL, "renamed"); // the item changes in place
+		helper.assertValueEqual(ModComponents.label(after), "flashed", "on the item");
+		after.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("renamed")); // the item changes in place
 		after.set(ModComponents.EEPROM_IMAGE, "edited");
 		var eeprom = computer.machine().board().eeprom().orElseThrow();
 		helper.assertValueEqual(eeprom.label(), "renamed", "the device reads its label from the item");

@@ -22,6 +22,7 @@ public final class RoboticPistonBlockEntity extends CardHolderBlockEntity {
 
 	public RoboticPistonBlockEntity(BlockPos pos, BlockState state) {
 		super(ModBlocks.ROBOTIC_PISTON_ENTITY, pos, state, 1);
+		device.labelIn(name.label());
 		device.onChange(() -> ChunkMarks.changed(level, worldPosition));
 		device.blockedBy(face -> level == null ? null : RoboticPistonBlock.blocker(level, worldPosition, side(face)),
 			face -> level == null ? null

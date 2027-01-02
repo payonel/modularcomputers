@@ -19,11 +19,11 @@ With only a <em>device</em>, <strong>label</strong> prints its label (nothing wh
 
 A <em>device</em> is named as <strong>lsdev</strong>(1) names it (<strong>storage0</strong>, <strong>eeprom</strong>), with or without <strong>/dev/</strong> before it, or by its id.
 
-The label is kept on the device's item, and shown in its details (hold Shift over it), so it goes wherever the device goes; a robot's, its <strong>robotics0</strong>'s, is the robot's own, and on its item when it's picked up. <strong>lsdev</strong> shows every device's label. A label is at most 32 printable characters.
+The label is the device's item's name, the one an anvil gives, so it goes wherever the device goes: a block's is its item's once it's broken, and a robot's, its <strong>robotics0</strong>'s, is the robot's name, as a name tag gives it. <strong>lsdev</strong> shows every device's label. A label is at most 50 printable characters, as an anvil's.
 
 ## Exit status
 
-0 when the label was printed or set; 1 for a device that isn't there, a label that can't be one, or a device that can't have one (a cabled block's: it has no item to keep it on).
+0 when the label was printed or set; 1 for a device that isn't there, or a label that can't be one.
 
 ## Examples
 
@@ -35,7 +35,7 @@ label storage1 ""
 
 ## Notes
 
-Linux labels a disk's filesystem (<strong>e2label</strong>, <strong>fatlabel</strong>); mcos labels any device that is an item, as OpenOS did.
+Linux labels a disk's filesystem (<strong>e2label</strong>, <strong>fatlabel</strong>); mcos labels any device, as OpenOS did.
 
 ## See also
 

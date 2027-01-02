@@ -25,7 +25,7 @@ factory with a bootloader on it, which starts the operating system from a [disk]
 The EEPROM is also a device on the bus, so a program can read it or flash it; a new image takes
 effect the next time the computer starts. See [EEPROM](/devices/eeprom/).
 
-Its tooltip shows what it holds, and its label if it has one.
+Its tooltip shows what it holds. Its name is its [label](/devices/#labels).
 
 ## Crafting
 

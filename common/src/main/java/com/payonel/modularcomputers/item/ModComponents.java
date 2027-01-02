@@ -7,6 +7,8 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.payonel.modularcomputers.bus.BusOrder;
 import com.payonel.modularcomputers.power.BatteryCharge;
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.component.DataComponentType;
@@ -166,23 +168,25 @@ public final class ModComponents {
 	public static void init() {
 	}
 
-	/** A device's label (user, 2026-10-24: set by programs, shown in its item's details), on its item: its one home. */
-	public static final DataComponentType<String> LABEL = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id("label"),
-		DataComponentType.<String>builder().persistent(Codec.STRING).networkSynchronized(ByteBufCodecs.STRING_UTF8).build());
-
-	/** The label of the device an item is, if it has one. */
+	/** The label of the device an item is, if it has one: the item's own name, an anvil's (the user's, 2027-01-02: one thing). */
 	public static String label(ItemStack stack) {
-		return stack.get(LABEL);
+		return text(stack.get(DataComponents.CUSTOM_NAME));
+	}
+
+	private static String text(Component name) {
+		return name == null ? null : name.getString();
+	}
+
+	/** A label whose home is one of the game's names (an item's, a block's, an entity's), read and written there. */
+	public static com.payonel.modularcomputers.bus.Label labelIn(java.util.function.Supplier<Component> read, java.util.function.Consumer<Component> write) {
+		return new com.payonel.modularcomputers.bus.Label(() -> text(read.get()),
+			label -> write.accept(label == null || label.isEmpty() ? null : Component.literal(label)));
 	}
 
 	/** Where a device's label lives: on its item, read and written there ({@code changed}: its block marks itself). */
 	public static com.payonel.modularcomputers.bus.Label labelOn(java.util.function.Supplier<ItemStack> stack, Runnable changed) {
-		return new com.payonel.modularcomputers.bus.Label(() -> label(stack.get()), label -> {
-			if (label == null || label.isEmpty()) {
-				stack.get().remove(LABEL);
-			} else {
-				stack.get().set(LABEL, label);
-			}
+		return labelIn(() -> stack.get().get(DataComponents.CUSTOM_NAME), name -> {
+			stack.get().set(DataComponents.CUSTOM_NAME, name); // (null takes it off)
 			changed.run();
 		});
 	}

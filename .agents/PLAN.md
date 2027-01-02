@@ -157,6 +157,9 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
 - **`/sys`, what's left:** a device's live state as files, one each (sysfs's shape: `cat
   /sys/class/net/wlan0/strength`); today a device's directory has only what it is (type, id, path,
   label) and its methods. The REPL as a workbench for trying devices without writing a script.
+- **`dmidecode`:** mcos has none. The board knows its hardware (`board.hardware`, `board.power`: the case's tier, the
+  CPU, each stick of RAM, each battery, with their tiers and bays); mcos shows only the batteries' charge
+  (`/sys/class/power_supply`) and the RAM's total.
 - **A tty per terminal:** the boot option (`console=`) names one device; a tty, interrupt handler
   and shell per terminal isn't started yet.
 - **Job control:** `jobs`, `fg`, `bg`, ^Z, SIGTTIN. Background jobs share the shell's group and
