@@ -150,8 +150,8 @@ walker:join()
 
 Some readings take their turn too (a robot's `position` and `scan`, a redstone card's `get`): they
 wait, and answer once the action before has ended; each device's page says which of its
-methods are free of this (a robot's `get` and `stop`; a field card's `stop`). A program's `stop` also ends every
-thread of its own waiting to give that device an action: their calls fail with `stopped` (`ECANCELED`). Each
+methods are free of this (a robot's `get` and `stop`; a field card's `stop`). `stop` ends what the
+device is doing, and an action waiting its turn goes next. Each
 action has a result named after its method, `ok` and, when it failed, why:
 `{seq = 44, event = "walk", action = 42, ok = false, why = "blocked", name = "minecraft:oak_log", face = "front",
 call = {...}}`. `devices.sync` waits until the device is idle (before a field picks the robot up, say: its

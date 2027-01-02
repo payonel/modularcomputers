@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A buffered device in mcos (.agents/BUFFERED.md): a command while one runs blocks its thread only;
- * a stop ends the threads waiting to give it one; every file open on it sees its events.
+ * a stop ends the one running, and the next waiting goes; every file open on it sees its events.
  */
 class BufferedMcosTest extends McosHarness {
 	private final SlowDevice slow = new SlowDevice();
@@ -285,7 +285,7 @@ class BufferedMcosTest extends McosHarness {
 	}
 
 	@Test
-	void aStopEndsTheThreadsWaitingToGiveItACommand() {
+	void aStopEndsTheWorkRunningAndTheCommandWaitingGoesNext() {
 		file("stop.lua", """
 			local devices = require("devices")
 			local sys = require("sys")
@@ -297,16 +297,16 @@ class BufferedMcosTest extends McosHarness {
 			  answer = table.pack(slow.work(1)) -- waits: the device is busy
 			end)
 			while waiter:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its work)
-			assert(slow.stop()) -- free: at once; and the waiter's wait ends with it
+			assert(slow.stop()) -- free: at once; it ends the work, and knows nothing of who waits
 			waiter:join()
+			assert(slow.sync())
 			local out = io.open("/out", "w")
-			out:write(tostring(answer[1]), " ", tostring(answer[2]), " ", tostring(answer[3]), " ", slow.peek(), "\\n")
+			out:write(tostring(answer[1] ~= nil), " ", slow.peek(), "\\n")
 			out:close()
 			""");
 		boot();
 		type("lua /stop.lua\r");
-		untilFile(root().resolve("out"), "nil stopped ECANCELED 0\n");
-		assertThat(slow.working()).as("nothing started after the stop").isFalse();
+		untilFile(root().resolve("out"), "true 1\n");
 	}
 
 	@Test

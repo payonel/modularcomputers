@@ -146,8 +146,7 @@ A craft under way when its world is saved goes on after the load, as it was.
 ### stop() → true
 
 Ends a craft under way at once: its result says `stopped`, with its `call` (the count asked, the
-crafts done). Never waits; in
-mcos it also ends every thread's wait to give the card a command (`ECANCELED`). The robot's own
+crafts done). Never waits. The robot's own
 `stop` leaves the card's craft alone.
 
 ### move(from, to[, count]) → number

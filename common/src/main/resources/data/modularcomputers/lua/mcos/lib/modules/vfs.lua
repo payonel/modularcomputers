@@ -48,7 +48,6 @@ local ERRNO = {
   ENAMETOOLONG = "File name too long",
   EDEADLK = "Resource deadlock avoided",
   ETIMEDOUT = "Connection timed out",
-  ECANCELED = "Operation canceled",
   EINPROGRESS = "Operation now in progress",
   EALREADY = "Operation already in progress",
 }

@@ -255,12 +255,11 @@ class BufferedWaitsMcosTest extends McosHarness {
 	}
 
 	/**
-	 * A robot's stop ends the threads waiting on its crafting card for its moves (devfs's stops, by
-	 * the card's blocker): what they'd have done came after what was stopped, as a thread waiting on
-	 * the robot itself is ended. The card's command never goes.
+	 * A command waiting on a crafting card for its robot's moves goes as they end, a stop's end as any: the
+	 * card's blocker is free.
 	 */
 	@Test
-	void aRobotsStopEndsTheThreadsWaitingOnItsCardForItsMoves() {
+	void aCommandWaitingOnACardForItsRobotGoesAsAStopEndsTheWalk() {
 		card();
 		file("stopcard.lua", """
 			local sys = require("sys")
@@ -277,18 +276,18 @@ class BufferedWaitsMcosTest extends McosHarness {
 			robot.stop()
 			storer:join()
 			local out = io.open("/out", "w")
-			out:write(tostring(answer[1]), " ", tostring(answer[3]), "\\n")
+			out:write(tostring(answer[1]), "\\n")
 			out:close()
 			""");
 		boot();
 		type("lua /stopcard.lua\r");
-		untilFile(root().resolve("out"), "nil ECANCELED\n");
-		assertThat(asked).as("the card's store never went").containsExactly("walk 60");
+		untilFile(root().resolve("out"), "true\n");
+		assertThat(asked).containsExactly("walk 60", "store front");
 	}
 
-	/** A command written to its method's file in /sys waits its turn, and a stop written to stop's ends its wait, as stop() does. */
+	/** A command written to its method's file in /sys waits its turn, and goes once a stop written to stop's has ended the one running. */
 	@Test
-	void aStopWrittenInSysEndsTheWaitsAsAStopDoes() {
+	void aCommandWrittenInSysGoesAsAStopEndsTheOneRunning() {
 		file("linestop.lua", """
 			local sys = require("sys")
 			local thread = require("thread")
@@ -304,13 +303,13 @@ class BufferedWaitsMcosTest extends McosHarness {
 			assert(call("stop", ""))
 			feeder:join()
 			local out = io.open("/out", "w")
-			out:write(tostring(answer[1]), " ", tostring(answer[3]), "\\n")
+			out:write(tostring(answer[1]), "\\n")
 			out:close()
 			""");
 		boot();
 		type("lua /linestop.lua\r");
-		untilFile(root().resolve("out"), "nil ECANCELED\n");
-		assertThat(asked).as("nothing after the stop").containsExactly("walk 60");
+		untilFile(root().resolve("out"), "6\n"); // (the line's bytes, written)
+		assertThat(asked).containsExactly("walk 60", "turn 90");
 	}
 
 

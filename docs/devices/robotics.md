@@ -122,8 +122,8 @@ five down). A fall moves where its last command left it nowhere: to go on from w
 digging down calls `stop()` there.
 
 `stop` stops it at once, where it is: no centering, no squaring up. The action running ends
-`stopped`, and every thread waiting to give it a command is told so (`ECANCELED`): a stop stops
-what a program's threads were feeding it. Where it is becomes where its last command left it, a
+`stopped`. A command still waiting its turn in mcos isn't the robot's yet, so it goes next: to stop a robot
+another program drives for good, end that program first. Where it is becomes where its last command left it, a
 command running or not: the only thing that moves that point but a command. Its next command goes on from exactly where it stopped,
 on its legs as in the air (in the air it hovers there), its heading the nearest right angle. Where
 that is depends on when the stop came, so a move from there must still end squared: stopped at
@@ -274,8 +274,7 @@ angle from its origin's.
 ### stop() → {forward, right, up, heading}
 
 Stops what it's doing at once, where it is, with no centering (flying, it hovers there; a block it
-was breaking is left as it is): the action running ends, `stopped` (see [Stopped](#stopped)), and
-in mcos so does every thread's wait to give it a command (`ECANCELED`). With nothing running, no
+was breaking is left as it is): the action running ends, `stopped` (see [Stopped](#stopped)). With nothing running, no
 result. A fall isn't something it's doing, so `stop()` lets a fall go on. Where it is becomes where
 its last command left it, either way: its next command goes on from exactly there (its heading the
 nearest right angle), no squaring first; falling, a `fly()` then catches it there. Never waits.

@@ -457,9 +457,7 @@ end
 -- next is news; what was in it may be that news already (it came between the refusal and the look), so
 -- then it's asked again at once. A queue that can't be emptied (a reader's pipe is full) would end
 -- a wait at once, so then it's asked again each tick. It's asked at most once a tick unless
--- something came (the board's state changes a tick at a time). A stop its own process gives the device,
--- or the one it waits on, ends the wait: what its threads were feeding it was stopped (ECANCELED).
-local stopped = {} -- by device id: how many stops each process gave it (weakly: one that ended is forgotten)
+-- something came (the board's state changes a tick at a time).
 local refused = {} -- by device id: what its last refusal waits for (give's), till that's come
 local COMMAND_TRIES = 4 -- times a command is asked again at once, news having come with each refusal
 
@@ -470,21 +468,6 @@ local function hear(id, name, empty)
   else
     k.soon()
   end
-end
-
--- How many times the calling process has stopped a device.
-local function stops(id)
-  return stopped[id] and stopped[id][k.caller] or 0
-end
-
--- Whether its process stopped the device, or the one it waits on, since the request began waiting.
-local function cancelled(request)
-  for device, count in pairs(request.stops) do
-    if stops(device) ~= count then
-      return true
-    end
-  end
-  return false
 end
 
 -- Whether what a refusal waits for can't have come: nothing taken from the queue it waits on since it
@@ -516,10 +499,6 @@ local function give(device, method, ...)
     local answer = table.pack(k.invoke(id, method, ...))
     if answer[1] then
       refused[id] = nil
-      if method == "stop" then
-        stopped[id] = stopped[id] or setmetatable({}, {__mode = "k"})
-        stopped[id][k.caller] = stops(id) + 1
-      end
       return table.unpack(answer, 1, answer.n)
     end
     local why, failure = answer[2], answer[3]
@@ -546,18 +525,13 @@ local function command(device, now, method, ...)
   local request = k.request
   if now then
     return give(device, method, ...)
-  elseif not request.waiting then
-    request.stops = {[device.id] = stops(device.id)}
-  elseif cancelled(request) then
-    return nil, "stopped", "ECANCELED"
-  elseif waitson(request.waiting) then
+  elseif request.waiting and waitson(request.waiting) then
     return k.BLOCK
   end
   local answer = table.pack(give(device, method, ...))
   local wait = not answer[1] and answer[5]
   request.waiting = wait or nil
   if wait then
-    request.stops[wait.id] = request.stops[wait.id] or stops(wait.id)
     if not wait.full then
       hear(wait.id, wait.queue, wait.empty)
     end

@@ -33,8 +33,8 @@ failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
   those ioctls, and a line written to a method's file in `/sys` waits the same way.
 - **On a file set `O_NONBLOCK`** a command that can't be taken is `nil, why, "EBUSY", failure`, and `next` and `sync` are
   `EAGAIN`. `sys.poll`'s `OUT` is true once the device can take a command (idle, and so is the one it was refused for).
-- A `stop` also ends its own program's threads waiting to give that device a command (`nil, "stopped", "ECANCELED"`). A stop
-  stops the series of commands a program's threads were feeding it.
+- A `stop` is the device's method as any: it ends what the device is doing, and a command waiting its turn, which
+  the device doesn't know of, goes once it's free.
 - A command waiting on a device that goes fails `ENODEV`.
 
 ## The devices

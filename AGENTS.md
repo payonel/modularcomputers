@@ -901,7 +901,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   `OUT` says when it can take one), so more work in flight means threads; of several
   waiting on one device, which goes next isn't promised, and there's no queue (the user's, 2026-12-29:
   a program shouldn't expect determinism there; the manual says so). Its queues, `stop` and `sync` are free
-  (`Buffered.free`); a `stop` also ends its own program's threads waiting on it (`ECANCELED`). **A reading of its
+  (`Buffered.free`). **`stop` is a method as any** (the user's, 2027-01-01): it ends what the device is doing,
+  whoever gave it; a command waiting its turn is its caller asleep in mcos, unknown to the device, and goes once
+  it's free. Nothing in mcos knows the word. **A reading of its
   state is a command, in order behind the commands given before it** (the user's, 2026-11-21: so a
   program reads what its own commands did, the same every run, never a set not yet propagated: the
   redstone card's `get`, robotics' `position`); a device may also have a live look, free, said to
@@ -1440,7 +1442,7 @@ What's easy to get wrong here, and why, each with the test that catches it:
   (`aFrameTooLongIsRefusedAndFramesWaitInOrderWhileAProgramRuns`)
 - **A fixed sleep isn't another thread's progress:** on a loaded host the thread may not have got there. A
   test waits for the state it needs (`thread:status()`, `sys.threads()`: `suspended`).
-  (`aRobotsStopEndsTheThreadsWaitingOnItsCardForItsMoves`)
+  (`aCommandWaitingOnACardForItsRobotGoesAsAStopEndsTheWalk`)
 - **A full queue isn't full for good:** the firmware takes a few items ahead as any wait ends, which frees
   room in the device, so an action given to a device just filled may go. A test that needs one held up
   has its program give actions till none goes (`GIVE`'s `stuck`); ticks with the device full don't say it,

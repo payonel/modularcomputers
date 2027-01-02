@@ -76,8 +76,8 @@ sys.close(card)
 a crafting card, a field card, a redstone card, a robotic piston) can't take another while one runs, while a
 field holds its robot, or while its results, unread, fill their queue. The ioctl waits until it can, its thread only,
 then gives the command and answers. It doesn't wait for the command to end: `walk` answers as the robot sets off, and how
-it went is a [result](/concepts/queues/#which-result-is-mine), by `next`. A `stop` ends the waits of the program's other threads on that device (`ECANCELED`);
-a device gone ends them too (`ENODEV`). `sync` waits until the device has no action of its own under way.
+it went is a [result](/concepts/queues/#which-result-is-mine), by `next`. A `stop` ends what the device is doing, and the next
+command waiting, whichever program's, goes. A device gone ends the wait (`ENODEV`). `sync` waits until the device has no action of its own under way.
 
 A method whose answer is a handle (an internet card's `request` or `connect`) gives a new file descriptor, the
 program's own, and the action's number. It's a file as any, with `next`, `subscribe` and its own methods, and `sys.close` ends it,
@@ -112,7 +112,6 @@ none: there, a refused call answers `false` and the failure's table, whose `why`
 | `"EIO"` | the device itself is at fault: a part missing, an I/O error | `why` is `"fault"` |
 | `"ENODEV"` | the device is gone | `why` is `"not_found"`, its `kind` `"device"` |
 | `"EINVAL"` | any other refusal: a bad argument, no such method or queue, something not allowed | `why` is any other: `"bad_argument"`, `"denied"`, `"not_found"`... |
-| `"ECANCELED"` | it was waiting its turn, and the program stopped the device | none |
 | `"EBUSY"` | on a file set `O_NONBLOCK`: the device can't take the command yet | `why` is `"busy"` or `"held"`, with the `id` and `queue` to wait for; or `"limit"`, its `of` `"actions"`: read a result |
 | `"EAGAIN"` | on a file set `O_NONBLOCK`: `next` has no item, `sync` has an action under way | none: `true, nil`, and `true, false` |
 | `"EPERM"` | `setLabel` on a device with nothing to keep a label on | `why` is `"denied"`, its `reason` `"not_labelable"` |
