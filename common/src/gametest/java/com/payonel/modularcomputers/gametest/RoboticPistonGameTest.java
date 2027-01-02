@@ -59,6 +59,34 @@ public class RoboticPistonGameTest {
 			.thenSucceed();
 	}
 
+	/** A push's price: the block it pushed, and for a sticky piston the one its arm brings back (the user's, 2027-01-02). */
+	@GameTest(maxTicks = 100)
+	public void aStickyPushPaysForTheWayBackToo(GameTestHelper helper) {
+		long push = com.payonel.modularcomputers.config.ModConfig.costs().pistonPush();
+		paysFor(helper, piston(helper, ModBlocks.ROBOTIC_STICKY_PISTON), PISTON.east(), 2 * push);
+	}
+
+	@GameTest(maxTicks = 100)
+	public void aPlainPushPaysForThePushAlone(GameTestHelper helper) {
+		long push = com.payonel.modularcomputers.config.ModConfig.costs().pistonPush();
+		paysFor(helper, piston(helper, ModBlocks.ROBOTIC_PISTON), PISTON.east(2), push);
+	}
+
+	/** Pushes a stone on its right, which ends up {@code there}, and has cost {@code price} by then. */
+	private void paysFor(GameTestHelper helper, RoboticPistonBlockEntity piston, BlockPos there, long price) {
+		helper.setBlock(PISTON.east(), Blocks.STONE);
+		piston.device().power().supply(this);
+		push(piston, "right");
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, PISTON.east(2)))
+			.thenIdle(RoboticPistonBlock.ARM_TICKS * 3)
+			.thenExecute(() -> {
+				helper.assertBlockPresent(Blocks.STONE, there);
+				helper.assertValueEqual(piston.device().power().collect(0), price, "its price");
+			})
+			.thenSucceed();
+	}
+
 	@GameTest
 	public void theCablesSideAndWhatWontMoveCantBePushed(GameTestHelper helper) {
 		RoboticPistonBlockEntity piston = piston(helper, ModBlocks.ROBOTIC_PISTON);

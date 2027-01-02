@@ -36,9 +36,6 @@ local MODULES = "/lib/modules/" -- the kernel's own parts
 -- When init can't be started (its file missing or broken), how long before the kernel tries again.
 local RESPAWN_RETRY_TICKS = 100 -- 5 seconds
 local READ_SIZE = 4096 -- the most one read(2) of a file takes (a disk's most)
--- File descriptors a process may hold: its RLIMIT_NOFILE, fixed, Linux's default soft limit. Each open
--- file costs some of its computer's RAM.
-local MAX_FDS = 1024
 local TICKS_PER_SECOND = 20
 local MOUNT_BASE = "/mnt" -- where disks found on the bus are mounted (sata:1 at /mnt/sata/1, id:x at /mnt/id/x)
 
@@ -331,12 +328,14 @@ local function release(description)
   return true
 end
 
+-- The lowest descriptor free in a process, at or after 'from'. There's always one: how many files may be
+-- open is for what's opened to say (a disk's limit), and each costs some of the computer's RAM.
 local function lowestfd(p, from)
-  for fd = from or 0, MAX_FDS - 1 do
-    if p.fds[fd] == nil then
-      return fd
-    end
+  local fd = from or 0
+  while p.fds[fd] ~= nil do
+    fd = fd + 1
   end
+  return fd
 end
 
 local respawn
@@ -789,7 +788,7 @@ local function spawn(parent, path, argv, opts)
   end
   for fd, from in pairs(map) do
     local description = from ~= false and parent.fds[from]
-    if math.type(fd) ~= "integer" or fd < 0 or fd >= MAX_FDS or (from ~= false and not description) then
+    if math.type(fd) ~= "integer" or fd < 0 or (from ~= false and not description) then
       for _, held in pairs(p.fds) do
         release(held)
       end
@@ -911,9 +910,6 @@ function syscalls.open(p, request, file, mode, flags)
     return fail("EINVAL")
   end
   local fd = lowestfd(p)
-  if not fd then
-    return fail("EMFILE")
-  end
   local d, why, errno = vfs.open(at, mode:gsub("b", ""), p)
   if not d then
     return nil, why, errno
@@ -1000,20 +996,17 @@ syscalls.getdents = withfd(function(p, request, d)
 end)
 
 syscalls.dup = withfd(function(p, request, d, fd, from)
-  local new = lowestfd(p, from)
-  if not new then
-    return fail("EMFILE")
+  if from ~= nil and (math.type(from) ~= "integer" or from < 0) then
+    return fail("EINVAL")
   end
+  local new = lowestfd(p, from)
   p.fds[new] = hold(d)
   return new
 end)
 
 function syscalls.pipe(p)
   local r = lowestfd(p)
-  local w = r and lowestfd(p, r + 1)
-  if not w then
-    return fail("EMFILE")
-  end
+  local w = lowestfd(p, r + 1)
   local reader, writer = newpipe()
   p.fds[r], p.fds[w] = hold(reader), hold(writer)
   return r, w
@@ -1025,10 +1018,7 @@ end
 local newpty
 function syscalls.openpty(p)
   local m = lowestfd(p)
-  local s = m and lowestfd(p, m + 1)
-  if not s then
-    return fail("EMFILE")
-  end
+  local s = lowestfd(p, m + 1)
   newpty = newpty or module("pty", k, vfs, tty)
   local master, terminal = newpty()
   p.fds[m], p.fds[s] = hold(master), hold(terminal)
@@ -1044,10 +1034,6 @@ local function handedout(p, op, answer, ...)
   end
   local file = k.handles().file(answer, op == "accept")
   local fd = lowestfd(p)
-  if not fd then
-    file:close()
-    return fail("EMFILE")
-  end
   p.fds[fd] = hold(file)
   return fd, ...
 end
@@ -1549,9 +1535,6 @@ end
 
 function syscalls.inotify(p)
   local fd = lowestfd(p)
-  if not fd then
-    return fail("EMFILE")
-  end
   inotify = inotify or module("inotify", k, vfs)
   p.fds[fd] = hold(inotify.open())
   return fd
@@ -1575,9 +1558,6 @@ end)
 local inet
 function syscalls.socket(p, request, kind, domain)
   local fd = lowestfd(p)
-  if not fd then
-    return fail("EMFILE")
-  end
   local family
   if domain == nil then
     net = net or module("net", k, vfs)
@@ -1604,9 +1584,6 @@ function syscalls.accept(p, request, fd)
     return nil, "Socket operation on non-socket", "ENOTSOCK"
   end
   local new = lowestfd(p)
-  if not new then
-    return fail("EMFILE")
-  end
   local conn, address, port, failure = unwaiting(p, d, "EAGAIN", (d.family or net).accept(d, request))
   if conn == k.BLOCK or not conn then
     return conn, address, port, failure

@@ -154,6 +154,9 @@ Sheep don't care.
   into the world, in creative too (it leaves your hand). A copy of one that's in the world (creative's
   Ctrl and pick block makes them) can't be placed, and a copied part, a disk say, in another computer
   stays off its bus until the one in the world is gone. Nothing is given a new id.
+- Its item keeps its parts, what its hands hold, its label, its power's sensitivity and its bus order (the devices
+  linked to it by Bluetooth, in your order), so they're as they were when you set it down again. Its pathfinding is off
+  again, and where it was is forgotten.
 - It measures [its position](/devices/robotics/#where-it-is-its-position) from where it was set down,
   until a program tells it where in the world it is: a [GPS card](/devices/gps-card/) says.
 - A walk under way when its world is saved goes on after a load, and ends where it would have;

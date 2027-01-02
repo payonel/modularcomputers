@@ -124,6 +124,24 @@ public class GolemPistonGameTest {
 			.thenSucceed();
 	}
 
+	/** A sticky card's push pays for the block its arm brings back too. */
+	@GameTest(maxTicks = 100)
+	public void whatAStickyArmBringsBackIsPaidFor(GameTestHelper helper) {
+		BotGolem golem = golem(helper, ModItems.STICKY_PISTON_CARD);
+		helper.setBlock(START.east(), Blocks.STONE);
+		long push = com.payonel.modularcomputers.config.ModConfig.costs().pistonPush();
+		helper.startSequence()
+			.thenExecuteAfter(3, () -> {
+				golem.board().pressPower(); // (off: its board collects nothing of it, the test does)
+				card(golem).power().supply(this);
+				golem.arms().move(Direction.EAST, RoboticPiston.Motion.PUSH, true);
+			})
+			.thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, START.east(2)))
+			.thenWaitUntil(() -> helper.assertBlockPresent(Blocks.STONE, START.east()))
+			.thenExecute(() -> helper.assertValueEqual(card(golem).power().collect(0), push, "one block back"))
+			.thenSucceed();
+	}
+
 	private static RoboticPiston.Moved move(BotGolem golem, Direction side, RoboticPiston.Motion motion) {
 		return golem.arms().move(side, motion, true);
 	}

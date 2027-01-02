@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class RoboticPistonBlockEntity extends CardHolderBlockEntity {
 	private final RoboticPiston device = new RoboticPiston();
-	private final PistonArms arms = new PistonArms(() -> level, () -> worldPosition, this::setChanged);
+	private final PistonArms arms = new PistonArms(() -> level, () -> worldPosition, this::setChanged, device::pulled);
 	private static final String EXTENDED = "extended";
 
 	public RoboticPistonBlockEntity(BlockPos pos, BlockState state) {

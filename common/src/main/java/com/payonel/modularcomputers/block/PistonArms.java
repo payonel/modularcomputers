@@ -4,6 +4,7 @@ import com.payonel.modularcomputers.device.RoboticPiston;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,12 +26,14 @@ public final class PistonArms {
 	private final Supplier<Level> level;
 	private final Supplier<BlockPos> base;
 	private final Runnable changed;
+	private final IntConsumer pulled;
 
-	/** Arms out of {@code base}; {@code changed}: what's out did. */
-	public PistonArms(Supplier<Level> level, Supplier<BlockPos> base, Runnable changed) {
+	/** Arms out of {@code base}; {@code changed}: what's out did; {@code pulled}: how many blocks an arm coming back by itself pulled, or tried to. */
+	public PistonArms(Supplier<Level> level, Supplier<BlockPos> base, Runnable changed, IntConsumer pulled) {
 		this.level = level;
 		this.base = base;
 		this.changed = changed;
+		this.pulled = pulled;
 	}
 
 	/** Moves the arm on {@code side} now, or says why it doesn't; {@code sticky}: it's a sticky piston's. */
@@ -76,7 +79,10 @@ public final class PistonArms {
 			if (now < arm.getValue()) {
 				return false;
 			}
-			RoboticPistonBlock.retract(level.get(), base.get(), arm.getKey(), true);
+			int blocks = RoboticPistonBlock.retract(level.get(), base.get(), arm.getKey(), true);
+			if (blocks > 0) {
+				pulled.accept(blocks);
+			}
 			return true;
 		});
 	}

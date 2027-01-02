@@ -146,7 +146,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private final GolemHands hands = new GolemHands(this);
 	/** Its piston cards' arms, out of the space it stands in; the space and the way it faces are where they came out. */
 	private final com.payonel.modularcomputers.block.PistonArms arms = new com.payonel.modularcomputers.block.PistonArms(this::level, this::armsAt, () -> {
-	});
+	}, this::pulled);
 	private BlockPos armsAt;
 	private Direction armsFacing;
 	/** What its redstone cards put out, in the world where it is. */
@@ -742,6 +742,12 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			armsFacing = getDirection();
 		}
 		return armsAt;
+	}
+
+	/** An arm coming back by itself pulled {@code blocks} blocks: a sticky piston card's work (which of several, its board pays). */
+	private void pulled(int blocks) {
+		board.cards().stream().filter(com.payonel.modularcomputers.device.PistonCard.class::isInstance).map(com.payonel.modularcomputers.device.PistonCard.class::cast)
+			.filter(card -> com.payonel.modularcomputers.device.PistonCard.sticky(card.kind())).findFirst().ifPresent(card -> card.pulled(blocks));
 	}
 
 	/** Its piston cards' arms. */
@@ -2017,7 +2023,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		return false;
 	}
 
-	/** It as its item: its parts, its board's id and its power's sensitivity with it, as a case keeps them when broken. */
+	/** It as its item: its parts, its board's id, its bus order and its power's sensitivity with it, as a case keeps them when broken. */
 	public ItemStack asItem() {
 		ItemStack item = new ItemStack(tier == GolemLayout.TIER_1 ? ModItems.TIER1_BOT_GOLEM : legs() ? ModItems.TIER2_BOT_GOLEM : ModItems.TIER2_BOT_GOLEM_TORSO);
 		List<ItemStack> parts = new ArrayList<>();
@@ -2028,6 +2034,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			item.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(parts));
 		}
 		item.set(ModComponents.SERIAL, board.boardId());
+		item.set(ModComponents.BUS_ORDER, ModComponents.SavedBusOrder.of(board.busOrder()));
 		if (!getMainHandItem().isEmpty() || !getOffhandItem().isEmpty()) {
 			item.set(ModComponents.HANDS, ItemContainerContents.fromItems(List.of(getMainHandItem().copy(), getOffhandItem().copy())));
 		}
@@ -2043,6 +2050,10 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		java.util.UUID id = item.get(ModComponents.SERIAL);
 		if (id != null) {
 			board.restoreBoardId(id);
+		}
+		ModComponents.SavedBusOrder order = item.get(ModComponents.BUS_ORDER);
+		if (order != null) {
+			board.busOrder().restore(order.external(), order.disconnected());
 		}
 		NonNullList<ItemStack> parts = NonNullList.withSize(CaseMenu.PART_SLOTS, ItemStack.EMPTY);
 		item.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(parts);

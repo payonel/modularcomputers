@@ -241,6 +241,7 @@ public class BotGolemGameTest {
 		java.util.UUID board = golem.board().boardId();
 		golem.robotics().setLabel(new com.payonel.modularcomputers.runtime.Arguments(List.of("digger")));
 		golem.board().machine().board().power().keep(0.3);
+		golem.board().busOrder().restore(List.of(new com.payonel.modularcomputers.bus.BusOrder.Entry("id:far", 5), new com.payonel.modularcomputers.bus.BusOrder.Entry("id:near", 5)), List.of("id:near"));
 		golem.hurtServer(helper.getLevel(), helper.getLevel().damageSources().playerAttack(player), 1);
 		helper.assertTrue(golem.isRemoved(), "gone from the world");
 		var items = helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, golem.getBoundingBox().inflate(2));
@@ -258,6 +259,8 @@ public class BotGolemGameTest {
 		helper.assertTrue(again.getMainHandItem().is(net.minecraft.world.item.Items.IRON_PICKAXE) && again.getOffhandItem().is(net.minecraft.world.item.Items.COBBLESTONE),
 			"set down, it holds them: " + again.getMainHandItem() + ", " + again.getOffhandItem());
 		helper.assertTrue("digger".equals(again.robotics().label()), "and its label: " + again.robotics().label());
+		helper.assertTrue(again.board().busOrder().external().stream().map(com.payonel.modularcomputers.bus.BusOrder.Entry::key).toList().equals(List.of("id:far", "id:near"))
+			&& again.board().busOrder().disconnected().equals(List.of("id:near")), "and its bus order: " + again.board().busOrder().external());
 		helper.assertTrue(Double.valueOf(0.3).equals(again.board().machine().board().power().kept()), "and its power's sensitivity");
 		helper.succeed();
 	}

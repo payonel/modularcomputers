@@ -37,7 +37,8 @@ there: `front`, `back`, `left`, `right`, `up` and `down`, whichever side its cab
 
 Every move costs power, for each block it moves: a push of three blocks costs three times a push of one, and a retract
 of a sticky piston pays for what it pulls. An arm moving alone costs what one block does. A push that fails pays in
-full, for the blocks it pushed on. An arm going back by itself after a push is free. An arm already where it's asked to be
+full, for the blocks it pushed on. A sticky piston's push pays
+for what its arm brings back too, as for a push of it. An arm already where it's asked to be
 (extended, or pushed, when it's out; retracted when it's in) is no failure: nothing moves, it's
 free, and its result is `ok`, as a lamp switched on that's already on.
 

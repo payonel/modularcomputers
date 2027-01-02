@@ -71,6 +71,11 @@ final class PistonMoves {
 		return motion.name().toLowerCase(Locale.ROOT);
 	}
 
+	/** A push's arm came back by itself, pulling {@code blocks} blocks (a sticky one's): paid as pushing them is (the user's, 2027-01-02). */
+	void pulled(int blocks) {
+		power.charge(cost(blocks));
+	}
+
 	/**
 	 * What a move costs: a push's cost for each block it moves, or tried to (the user's, 2027-01-02: a push that fails
 	 * was made all the same), one for its arm alone; more in the air.

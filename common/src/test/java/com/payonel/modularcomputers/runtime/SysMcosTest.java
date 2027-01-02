@@ -120,18 +120,32 @@ class SysMcosTest extends McosHarness {
 		says("hauler hauler");
 	}
 
-	/** One process holds hundreds of files open, as on Linux. */
+	/** mcos has no limit of its own on open files: a program opens as many as its disk allows, its refusal EMFILE. */
 	@Test
-	void aProcessOpensHundredsOfFiles() {
+	void onlyTheDiskLimitsHowManyFilesAProgramOpens() {
+		int most = com.payonel.modularcomputers.config.ModConfig.openFiles();
 		boot();
 		run("many", """
-			local open = {}
-			for i = 1, 300 do
-			  open[i] = assert(io.open("/many" .. i % 3, "r") or io.open("/etc/rc"))
-			end
-			out(#open, tostring(open[300]:read(1) ~= nil))
+			local r = sys.pipe()
+			for i = 1, %1$d do assert(sys.dup(r)) end
+			local opened, errno = 0
+			repeat
+			  local fd, _, e = sys.open("/etc/rc")
+			  opened, errno = opened + (fd and 1 or 0), e
+			until not fd
+			for fd = 3, 2 * %1$d + 10 do sys.close(fd) end
+			out(tostring(opened > %1$d - 10 and opened <= %1$d), errno)
+			""".formatted(most));
+		says("true EMFILE");
+	}
+
+	@Test
+	void dupRefusesADescriptorThatCantBeOne() {
+		boot();
+		run("dup", """
+			out(errno(sys.dup(1, -1)), errno(sys.dup(1, 1.5)), errno(sys.dup(1, "x")), sys.dup(1, 5000))
 			""");
-		says("300 true");
+		says("EINVAL EINVAL EINVAL 5000");
 	}
 
 	/** A line's words are the arguments as Lua takes them: numbers, true and false, a text in quotes whole; anything else a word. */

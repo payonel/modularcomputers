@@ -359,7 +359,7 @@ device data), and user code, as a real CPU runs firmware under an OS.
   count from 0%, the sensitivity apart (`board.setPowerSensitivity`, 1 by default, any number over 0), 0 always one; a
   mark said once till another's reached, the last of several passed between two looks. Whatever takes from or adds to a bay's battery tells
   its board (`BoardAssembly.batteriesChanged`). The sensitivity is saved with the board, and kept
-  on its item when it's picked up (the user's: `ModComponents.POWER_SENSITIVITY`), a case's and a robot's.
+  on its item when it's picked up (the user's: `ModComponents.POWER_SENSITIVITY`), a case's and a robot's; so is its bus order (`ModComponents.BUS_ORDER`). A robot's pathfinding isn't (the user's, 2027-01-02).
 - **A handle is an id too:** a request's (`runtime/Handle`) is read, waited for and asked its queues as
   a device is. A disk's open file has methods, no queues.
 - **Interrupts are level-triggered:** a queue is ready while it has something unread, whoever has
@@ -626,8 +626,8 @@ world, for the block and the card alike. An arm is the block's own arm block, ou
 only while it stays there: it comes in, pulling nothing, as the robot moves, turns, is moved or goes, or its card does
 (`BotGolem.tickArms`). An arm of its own doesn't push the robot (`getPistonPushReaction`), and broken, it's only the
 arm. Its moves come after the robot's and are positional (`drifted`), and the robot is free while an arm moves. A push that
-can't go is `blocked` and nothing more: no drift, no recoil. **A move costs by the block** (the user's, 2027-01-02; the block's as the
-card's): those it moves, or in full those it pushed on when it fails; an arm alone costs one; on the robot's thrusters twice as much
+can't go is `blocked` and nothing more: no drift, and no recoil in the air (the user's: a flying robot holds its place). **A move costs by the block** (the user's, 2027-01-02; the block's as the
+card's): those it moves, or in full those it pushed on when it fails; what a sticky one's arm brings back after a push too (`PistonArms.tick`); an arm alone costs one; on the robot's thrusters twice as much
 (`power.cost.robotic_piston.flying`).
 
 ### The GPS card
@@ -1082,6 +1082,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   none to raise. What Lua's own interpreter does for ^C works instead: the handler sets a debug hook on
   the main coroutine, and the hook raises the error there (`/bin/lua`'s REPL, `lua.c`'s `laction` and
   `lstop`).
+- **mcos makes up no limit of its own** (the user's, 2027-01-02): how many files may be open is for whoever opens them to say
+  (a disk, by the host's `device.disk.open_files`: `EMFILE`), and what a process holds costs its computer's RAM. A
+  process has as many descriptors as it likes.
 - **A syscall doesn't end its task's turn**, as on Linux (it goes on once answered: a pipe's writer
   fills it before its reader runs). A turn ends when the task blocks or ends, a signal comes for it, the
   timer or input stops it, it called a device (the firmware began a new slice then, so its own is over;

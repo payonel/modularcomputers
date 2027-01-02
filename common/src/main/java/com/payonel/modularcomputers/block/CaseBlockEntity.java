@@ -471,9 +471,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 		}
 		components.set(ModComponents.SERIAL, board.boardId());
 		name.collect(components);
-		if (!busOrder().external().isEmpty() || !busOrder().disconnected().isEmpty()) {
-			components.set(ModComponents.BUS_ORDER, new ModComponents.SavedBusOrder(busOrder().external(), busOrder().disconnected()));
-		}
+		components.set(ModComponents.BUS_ORDER, ModComponents.SavedBusOrder.of(busOrder()));
 		if (machine().board().power().kept() != null) {
 			components.set(ModComponents.POWER_SENSITIVITY, machine().board().power().kept());
 		}

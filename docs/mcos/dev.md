@@ -112,7 +112,6 @@ none: there, a refused call answers `false` and the failure's table, whose `why`
 | `"EAGAIN"` | on a file set `O_NONBLOCK`: `next` has no item, `sync` has an action under way | none: `true, nil`, and `true, false` |
 | `"EPERM"` | `setLabel` on a device with no home for a label | `why` is `"denied"`, its `reason` `"not_labelable"` |
 | `"EBADF"` | the descriptor isn't open; or `next` on a file open only to write | none: descriptors are mcos's |
-| `"EMFILE"` | the answer is a handle, and the program has as many files open as it may | none |
 | `"ENOTTY"` | the file takes no ioctls, or the ioctl's name isn't a string | none |
 
 ## A file that doesn't wait

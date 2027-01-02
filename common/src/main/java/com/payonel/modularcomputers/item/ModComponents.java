@@ -144,6 +144,11 @@ public final class ModComponents {
 	 * when it's broken, as a board's NVRAM keeps its boot order.
 	 */
 	public record SavedBusOrder(java.util.List<BusOrder.Entry> external, java.util.List<String> disconnected) {
+		/** What an item keeps of {@code order}: null when there's nothing to. */
+		public static SavedBusOrder of(BusOrder order) {
+			return order.external().isEmpty() && order.disconnected().isEmpty() ? null : new SavedBusOrder(order.external(), order.disconnected());
+		}
+
 		private static final Codec<BusOrder.Entry> ENTRY = RecordCodecBuilder.create(entry -> entry.group(
 			Codec.STRING.fieldOf("key").forGetter(BusOrder.Entry::key),
 			Codec.LONG.fieldOf("last_seen").forGetter(BusOrder.Entry::lastSeen)

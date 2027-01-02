@@ -17,9 +17,6 @@ None known.
 
 ## Decisions for the user
 
-- **What a picked up robot forgets.** Its item keeps its parts, hands, label and its power's sensitivity, but not its
-  `setPathfinding`, nor its bus order (the devices its Bluetooth cards bring, and which are disconnected), which a
-  case's item keeps.
 - **The rename to "Unyielding Computers".** Syscalls freeze, they don't yield. It touches the mod id,
   the package, `maven_group`, the archives name, both loaders' metadata, the mixin configs, the
   config file's name, the world's `modularcomputers/disks` folder, the GitHub repo and the Pages URL:

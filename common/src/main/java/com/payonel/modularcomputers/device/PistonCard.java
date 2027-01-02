@@ -39,6 +39,11 @@ public final class PistonCard extends Card implements Pushing {
 		moves.flying = () -> robot.get() != null && robot.get().flying();
 	}
 
+	/** An arm of its, back by itself after a push, pulled {@code blocks} blocks. */
+	public void pulled(int blocks) {
+		moves.pulled(blocks);
+	}
+
 	@Override
 	public Result give(Arguments args, RoboticPiston.Motion motion) {
 		RoboticsDevice robotics = robot.get();

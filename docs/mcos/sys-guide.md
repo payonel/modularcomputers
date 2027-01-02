@@ -223,7 +223,7 @@ program that asks a question waits a while, and asks again:
 |---|---|
 | `Bad file descriptor` (`EBADF`) | the file was opened only to read and is being written, or the other way round; or it's closed |
 | `Invalid argument` (`EINVAL`) from `sys.read` on a device | it has no bytes: use its [ioctls](/mcos/dev/#three-things-to-do-with-a-devices-file) |
-| `Too many open files` (`EMFILE`) | 1024 are open: one is opened in a loop and never closed |
+| `Too many open files` (`EMFILE`) | the disk has as many open as [the server allows](/settings/#device): one is opened in a loop and never closed |
 | a device stops taking commands, for everybody | a file is open on it to read, and [nobody takes its results](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up) |
 | a read on a pipe never ends | this program still has its writing end open |
 | what was written isn't in the file | it isn't closed yet |

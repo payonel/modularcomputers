@@ -149,31 +149,6 @@ class InternetMcosTest extends McosHarness {
 		says("true false hello | true world 200 hello world");
 	}
 
-	/** With no descriptor left for it, a request is closed, not left open in the card. */
-	@Test
-	void aRequestWithNoDescriptorLeftIsRefusedAndClosed() {
-		boot();
-		run("""
-			local fds = {}
-			while true do
-			  local fd = sys.dup(card)
-			  if not fd then break end
-			  fds[#fds + 1] = fd
-			end
-			local errnos = {}
-			for i = 1, %d do -- (more than the card has open at once: each was closed)
-			  local page, _, errno = sys.ioctl(card, "request", URL .. "/slow")
-			  errnos[tostring(page) .. " " .. tostring(errno)] = true
-			end
-			for _, fd in ipairs(fds) do sys.close(fd) end
-			local seen = {}
-			for text in pairs(errnos) do seen[#seen + 1] = text end
-			local page = assert(sys.ioctl(card, "request", URL .. "/x"))
-			out(#seen, seen[1], all(page))
-			""".formatted(ModConfig.internetLimits().perCard() + 2));
-		says("1 nil EMFILE hello world");
-	}
-
 	/** A server that says back what it hears, one connection after another; what each sent is in {@code heard} once it ended. */
 	private java.net.ServerSocket echo(java.util.Queue<String> heard) throws Exception {
 		java.net.ServerSocket server = new java.net.ServerSocket(0, 5, InetAddress.getLoopbackAddress());
