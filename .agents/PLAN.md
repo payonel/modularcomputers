@@ -62,6 +62,9 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
   board's last shutdown record: power lost, its CPU or RAM changed, its program's error and stack),
   without powering it on, as a technician's probe reads a dead board.
 
+- **A device a player uses in the world** (the user's, 2027-01-02): no device hears a player's hand but a
+  screen's keyboard and mouse. Something physical: a block that reads a right click on it, a keypad on a wall.
+
 ## Robots: the bot golem, then drones
 
 - **Beacon positioning, a primary use case** (the user's, 2026-10-26; the GPS card only makes it

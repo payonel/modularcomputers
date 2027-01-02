@@ -295,6 +295,35 @@ public final class RoboticsDevice implements Device, Buffered {
 		return DeviceType.ROBOTICS;
 	}
 
+	/** Where its robot's label lives (the robot's own, on its item when it's picked up). */
+	private com.payonel.modularcomputers.bus.Label label = com.payonel.modularcomputers.bus.Label.NONE;
+
+	/** Where its robot's label lives. */
+	public void labelIn(com.payonel.modularcomputers.bus.Label label) {
+		this.label = label;
+	}
+
+	@Override
+	public String label() {
+		return label.get();
+	}
+
+	@Override
+	public boolean relabel(String text) {
+		return label.set(text);
+	}
+
+	@Method(doc = "getLabel(): the robot's label, \"\" with none: text of its own, kept when it's picked up")
+	public Result getLabel(Arguments args) {
+		String label = label();
+		return Result.ok(label == null ? "" : com.payonel.modularcomputers.runtime.ProgramText.bytes(label));
+	}
+
+	@Method(doc = "setLabel([label]): gives the robot a label, up to 32 characters, or none (\"\" or nothing given)")
+	public Result setLabel(Arguments args) {
+		return com.payonel.modularcomputers.bus.Label.give(this, type().name().toLowerCase(java.util.Locale.ROOT), args.get(0) == null ? null : args.checkString(0), 1);
+	}
+
 	/** Its body: what moves (a golem). */
 	public void moveWith(Body body) {
 		this.body = body;
@@ -984,7 +1013,7 @@ public final class RoboticsDevice implements Device, Buffered {
 
 	@Override
 	public java.util.Set<String> free() {
-		return java.util.Set.of("get", "stop");
+		return java.util.Set.of("get", "stop", "getLabel", "setLabel"); // (a label is no move's: it waits for none)
 	}
 
 	/**

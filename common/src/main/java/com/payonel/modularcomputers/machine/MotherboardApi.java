@@ -259,12 +259,7 @@ final class MotherboardApi implements Board {
 		if (found.isEmpty() || !(found.get() instanceof Device device)) {
 			return Result.fail(com.payonel.modularcomputers.runtime.Failure.notFound("device", address));
 		}
-		String text = label == null || label.isEmpty() ? null : com.payonel.modularcomputers.runtime.ProgramText.text(label); // (kept as text: shown in its item's details)
-		com.payonel.modularcomputers.runtime.Failure invalid = label == null || label.isEmpty() ? null : com.payonel.modularcomputers.bus.Label.invalid(text, label, 2); // (setLabel's second)
-		if (invalid != null) {
-			return Result.fail(invalid);
-		}
-		return device.relabel(text) ? Result.ok() : Result.fail(com.payonel.modularcomputers.runtime.Failure.denied("not_labelable", address));
+		return com.payonel.modularcomputers.bus.Label.give(device, address, label, 2); // (setLabel's second)
 	}
 
 	@Override

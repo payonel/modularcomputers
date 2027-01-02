@@ -239,6 +239,7 @@ public class BotGolemGameTest {
 		golem.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(net.minecraft.world.item.Items.COBBLESTONE));
 		var player = GameTests.serverPlayer(helper);
 		java.util.UUID board = golem.board().boardId();
+		golem.robotics().setLabel(new com.payonel.modularcomputers.runtime.Arguments(List.of("digger")));
 		golem.hurtServer(helper.getLevel(), helper.getLevel().damageSources().playerAttack(player), 1);
 		helper.assertTrue(golem.isRemoved(), "gone from the world");
 		var items = helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, golem.getBoundingBox().inflate(2));
@@ -249,11 +250,13 @@ public class BotGolemGameTest {
 		helper.assertValueEqual(item.get(ModComponents.SERIAL), board, "its board's id (what Bluetooth cards link to)");
 		helper.assertTrue(hands(item).get(ModComponents.MAIN_HAND).is(net.minecraft.world.item.Items.IRON_PICKAXE)
 			&& hands(item).get(ModComponents.OFF_HAND).is(net.minecraft.world.item.Items.COBBLESTONE), "what it held, kept: " + hands(item));
+		helper.assertValueEqual(ModComponents.label(item), "digger", "its label, on its item");
 		// Set down again, it holds them still.
 		BotGolem again = ModEntities.TIER2_BOT_GOLEM.create(helper.getLevel(), EntitySpawnReason.SPAWN_ITEM_USE);
 		again.fromItem(item);
 		helper.assertTrue(again.getMainHandItem().is(net.minecraft.world.item.Items.IRON_PICKAXE) && again.getOffhandItem().is(net.minecraft.world.item.Items.COBBLESTONE),
 			"set down, it holds them: " + again.getMainHandItem() + ", " + again.getOffhandItem());
+		helper.assertTrue("digger".equals(again.robotics().label()), "and its label: " + again.robotics().label());
 		helper.succeed();
 	}
 

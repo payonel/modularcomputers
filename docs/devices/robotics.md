@@ -304,6 +304,25 @@ and comes back onto it; see [Walking](#walking)) or go straight and stop at it, 
 way it never turns as it goes. It's kept through reboots, and off again when the golem is picked
 up. `get` says which.
 
+### getLabel() → label
+
+The robot's label, `""` when it has none. It answers at once, whatever the robot is doing.
+
+### setLabel([label]) → true
+
+Gives the robot a label, text of up to 32 characters, or none (`""`, or nothing given). The robot keeps it, and its
+item when it's picked up (in the item's details, with Shift held). It's the robotics device's
+[label](/devices/#labels), so `label robotics0` and `/sys/class/robotics/robotics0/label` show it and set it
+too. What the robot is doing goes on. Fails with `limit` (`of = "label"`, `max`) when it's too long, and
+`bad_argument` (`expected = "printable"`) for a control character.
+
+```lua
+local devices = require("devices")
+local robot = assert(devices.open("robotics0"))
+robot.setLabel("lumberjack")
+print(robot.getLabel())        --> lumberjack
+```
+
 ### scan([face]) → things, or {face = things, ...}
 
 Every thing in the space at a face, a list, or with none, the six spaces at once by face, a list

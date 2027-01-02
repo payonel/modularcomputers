@@ -182,7 +182,7 @@ follow its turns.
   2027-01-02: it's the card's doing, not the robot's, so it goes where the robot goes). The game asks a place's block
   for its signal and a robot is an entity, so `GolemRedstone` keeps what a robot's cards put out by the space it's in, and the mixin
   `EntitySignals` adds it to `SignalGetter.getSignal`, which every block that looks for a signal goes through; neighbours are told
-  as a block's are, when it changes, moves, turns or goes. Its `down` is the block under it: dust it stands on is in its own space, read only through a solid floor the dust powers, and never powered by the card.
+  as a block's are, when it changes, moves, turns or goes. Its `down` is the block under it and the one in its own space it stands on (dust, a plate, a rail; the user's): the stronger read, both powered (`GolemRedstone.onto`).
 
 ### The look
 
@@ -202,7 +202,8 @@ view, the parts view, a robot's hands, the cards' tabs; a view a block lacks is 
 Items stack to 64, except what holds data (EEPROMs, disks). A part that's been in a machine carries
 its id and stacks only with identical ones; crafting it alone clears it (a new device). A device's label is on its item (`ModComponents.LABEL`, shown in its details), set by programs
 (`setLabel`, mcos's `label`), not its anvil name (that's only the item's name); crafting it alone
-clears it with its id. Every disk
+clears it with its id. A robot's label is its robotics device's (the user's, 2027-01-02: a label, as a disk's, never a
+name), on the robot and its item, with a `getLabel` and a `setLabel` of its own beside `board`'s. Every disk
 tier comes with mcos (its files are made when the disk is first installed); crafted alone it's
 blank, and its files leave the world save when the player takes it.
 

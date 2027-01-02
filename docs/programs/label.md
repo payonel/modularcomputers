@@ -19,7 +19,7 @@ With only a <em>device</em>, <strong>label</strong> prints its label (nothing wh
 
 A <em>device</em> is named as <strong>lsdev</strong>(1) names it (<strong>storage0</strong>, <strong>eeprom</strong>), with or without <strong>/dev/</strong> before it, or by its id.
 
-The label is kept on the device's item, and shown in its details (hold Shift over it), so it goes wherever the device goes. <strong>lsdev</strong> shows every device's label. A label is at most 32 printable characters.
+The label is kept on the device's item, and shown in its details (hold Shift over it), so it goes wherever the device goes; a robot's, its <strong>robotics0</strong>'s, is the robot's own, and on its item when it's picked up. <strong>lsdev</strong> shows every device's label. A label is at most 32 printable characters.
 
 ## Exit status
 

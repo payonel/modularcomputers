@@ -14,6 +14,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
+import net.minecraft.world.level.block.RedstoneWireBlock;
 
 /**
  * A redstone card in a robot sets and reads redstone round the robot (the user's, 2027-01-02: the card emits it,
@@ -115,12 +116,37 @@ public class GolemRedstoneGameTest {
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> card(golem).set(args(Map.of("left", Map.of("powered", 7L)))))
 			.thenWaitUntil(() -> {
-				helper.assertBlockProperty(START.north(), net.minecraft.world.level.block.RedstoneWireBlock.POWER, 7);
-				helper.assertBlockProperty(START.north().east(), net.minecraft.world.level.block.RedstoneWireBlock.POWER, 6);
+				helper.assertBlockProperty(START.north(), RedstoneWireBlock.POWER, 7);
+				helper.assertBlockProperty(START.north().east(), RedstoneWireBlock.POWER, 6);
 				lit(helper, START.north().east(2), true);
 			})
 			.thenExecute(() -> card(golem).set(args(Map.of("left", Map.of("powered", 0L)))))
 			.thenWaitUntil(() -> lit(helper, START.north().east(2), false))
+			.thenSucceed();
+	}
+
+	/**
+	 * Down reaches the dust it stands on (the user's, 2027-01-02), as well as the block below: read, and powered, on a
+	 * floor that carries no redstone itself; and the dust goes dark as it walks off it.
+	 */
+	@GameTest(maxTicks = 300)
+	public void downReadsAndPowersTheDustItStandsOn(GameTestHelper helper) {
+		BotGolem golem = golem(helper);
+		helper.setBlock(START.below(), Blocks.GLOWSTONE); // (no conductor: nothing comes through it)
+		helper.setBlock(START, Blocks.REDSTONE_WIRE);
+		helper.setBlock(START.north(), Blocks.REDSTONE_WIRE);
+		helper.setBlock(START.south(), Blocks.REDSTONE_BLOCK);
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(level(golem, "down") == 15, "the dust's: " + level(golem, "down")))
+			.thenExecute(() -> helper.setBlock(START.south(), Blocks.AIR))
+			.thenWaitUntil(() -> helper.assertTrue(level(golem, "down") == 0, "dark: " + level(golem, "down")))
+			.thenExecute(() -> card(golem).set(args(Map.of("down", Map.of("powered", 9L)))))
+			.thenWaitUntil(() -> {
+				helper.assertBlockProperty(START, RedstoneWireBlock.POWER, 9);
+				helper.assertBlockProperty(START.north(), RedstoneWireBlock.POWER, 8);
+			})
+			.thenExecute(() -> golem.robotics().walk(args((long) WALK)))
+			.thenWaitUntil(() -> helper.assertBlockProperty(START, RedstoneWireBlock.POWER, 0))
 			.thenSucceed();
 	}
 }

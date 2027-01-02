@@ -83,7 +83,12 @@ public final class CardWorld {
 				Runnable sense = () -> {
 					for (int face = 0; face < RedstoneCard.SIDES.size(); face++) {
 						Direction side = frame.side(RedstoneCard.SIDES.get(face));
-						redstone.sense(face, level.getSignal(pos.relative(side), side));
+						int signal = level.getSignal(pos.relative(side), side);
+						if (side == Direction.DOWN) {
+							// What its holder stands on is under it too: the dust in a robot's own space (the user's, 2027-01-02).
+							signal = Math.max(signal, level.getBlockState(pos).getOwnSignal(level, pos));
+						}
+						redstone.sense(face, signal);
 					}
 				};
 				sense.run();

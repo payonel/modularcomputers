@@ -48,6 +48,25 @@ public final class GolemRedstone {
 		return strongest;
 	}
 
+	/**
+	 * The signal robots standing in {@code pos} put down on the block in their own space (dust, a rail): what
+	 * they put out below them, as that block is under them too (the user's, 2027-01-02).
+	 */
+	public static int onto(Object world, BlockPos pos) {
+		if (!(world instanceof ServerLevel level) || OUT.isEmpty()) {
+			return 0;
+		}
+		var places = OUT.get(level);
+		List<GolemRedstone> there = places == null ? null : places.get(pos.asLong());
+		int strongest = 0;
+		if (there != null) {
+			for (GolemRedstone each : there) {
+				strongest = Math.max(strongest, each.signals[Direction.DOWN.ordinal()]);
+			}
+		}
+		return strongest;
+	}
+
 	/** Looks at where it is and what its cards put out on each side: changed, its neighbours, there and where it was, look again. */
 	void update() {
 		if (!(golem.level() instanceof ServerLevel now)) {
@@ -94,10 +113,16 @@ public final class GolemRedstone {
 			return;
 		}
 		if (was != null && !(any && wasIn == now && was.equals(here))) {
-			wasIn.updateNeighborsAt(was, wasIn.getBlockState(was).getBlock());
+			tell(wasIn, was);
 		}
 		if (any) {
-			now.updateNeighborsAt(here, now.getBlockState(here).getBlock());
+			tell(now, here);
 		}
+	}
+
+	/** What's round a place, and the block in it, look again. */
+	private static void tell(ServerLevel level, BlockPos pos) {
+		level.updateNeighborsAt(pos, level.getBlockState(pos).getBlock());
+		level.neighborChanged(pos, level.getBlockState(pos).getBlock(), null);
 	}
 }

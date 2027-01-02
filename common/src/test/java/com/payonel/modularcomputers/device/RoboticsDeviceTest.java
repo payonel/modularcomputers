@@ -75,6 +75,26 @@ class RoboticsDeviceTest {
 		return ((Map<?, ?>) device.get(args()).first()).get("state");
 	}
 
+	/** A robot has a label (the user's, 2027-01-02), read and set by itself and as any device's, a walk under way or not. */
+	@Test
+	void itsLabelIsReadAndSetWhileItWalks() {
+		String[] home = {null};
+		device.labelIn(new com.payonel.modularcomputers.bus.Label(() -> home[0], text -> home[0] = text));
+		assertThat(device.getLabel(args()).first()).as("none").isEqualTo("");
+		assertThat(device.walk(args(3L)).failed()).isFalse();
+		assertThat(device.free()).contains("getLabel", "setLabel");
+		assertThat(device.setLabel(args(com.payonel.modularcomputers.runtime.ProgramText.bytes("grävling"))).failed()).isFalse();
+		assertThat(home[0]).as("kept as text").isEqualTo("grävling");
+		assertThat(device.label()).as("the bus's label is the same one").isEqualTo("grävling");
+		assertThat(device.getLabel(args()).first()).as("given as its bytes").isEqualTo(com.payonel.modularcomputers.runtime.ProgramText.bytes("grävling"));
+		assertThat(device.setLabel(args("x".repeat(33))).failure().table()).containsEntry("why", "limit").containsEntry("of", "label");
+		assertThat(device.setLabel(args("a\nb")).failure().table()).containsEntry("why", "bad_argument").containsEntry("argument", 1L);
+		assertThat(home[0]).isEqualTo("grävling");
+		device.setLabel(args());
+		assertThat(home[0]).as("none again").isNull();
+		assertThat(asked).containsExactly("walk 3.0 0.0 0.0");
+	}
+
 	@Test
 	void aWalkGoesToItsBodyAndEndsInAnEvent() {
 		assertThat(device.walk(args(3L, -1L)).first()).isInstanceOf(Long.class);
@@ -161,7 +181,7 @@ class RoboticsDeviceTest {
 		device.walk(args(2L));
 		assertThat(device.refusal("turn")).isEqualTo(Buffered.BUSY);
 		assertThat(device.refusal("position")).as("a read waits its turn too").isEqualTo(Buffered.BUSY);
-		assertThat(device.free()).containsExactlyInAnyOrder("get", "stop");
+		assertThat(device.free()).containsExactlyInAnyOrder("get", "stop", "getLabel", "setLabel");
 		assertThat(device.stop(args()).failed()).as("a stop goes through").isFalse();
 		assertThat(device.refusal("turn")).isNull();
 	}

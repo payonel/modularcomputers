@@ -76,6 +76,30 @@ class SysMcosTest extends McosHarness {
 		says("twice:  broken:  true");
 	}
 
+	/** A robot's label is one thing by every door: its own methods, mcos's label program and its file in /sys. */
+	@Test
+	void aRobotsLabelIsTheSameByEveryDoor() {
+		String[] home = {null};
+		RoboticsDevice robot = new RoboticsDevice();
+		robot.labelIn(new com.payonel.modularcomputers.bus.Label(() -> home[0], text -> home[0] = text));
+		devices.put("id:robot", robot);
+		boot();
+		run("label", """
+			local devices = require("devices")
+			local robot = assert(devices.open("robotics0"))
+			local seen = {robot.getLabel() == ""}
+			assert(robot.setLabel("digger"))
+			seen[2] = io.open("/sys/class/robotics/robotics0/label"):read("a") == "digger\\n"
+			os.execute("label robotics0 hauler")
+			seen[3] = robot.getLabel() == "hauler"
+			assert(robot.setLabel())
+			seen[4] = robot.getLabel() == ""
+			out(tostring(seen[1]), tostring(seen[2]), tostring(seen[3]), tostring(seen[4]))
+			""");
+		says("true true true true");
+		assertThat(home[0]).isNull();
+	}
+
 	/** A line's words are the arguments as Lua takes them: numbers, true and false, a text in quotes whole; anything else a word. */
 	@Test
 	void aLinesWordsAreItsMethodsArguments() {

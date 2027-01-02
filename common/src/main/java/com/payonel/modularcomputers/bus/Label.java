@@ -27,6 +27,23 @@ public record Label(Supplier<String> read, Consumer<String> write) {
 	}
 
 	/**
+	 * Gives {@code device} the label a program said ({@code given}, its bytes; null or empty: none), the call's
+	 * {@code argument}: done, or why not (it can't be one, or the device {@code name} has no home for one).
+	 */
+	public static com.payonel.modularcomputers.runtime.Result give(Device device, String name, String given, int argument) {
+		String text = null;
+		if (given != null && !given.isEmpty()) {
+			text = com.payonel.modularcomputers.runtime.ProgramText.text(given); // (kept as text: shown in its item's details)
+			com.payonel.modularcomputers.runtime.Failure invalid = invalid(text, given, argument);
+			if (invalid != null) {
+				return com.payonel.modularcomputers.runtime.Result.fail(invalid);
+			}
+		}
+		return device.relabel(text) ? com.payonel.modularcomputers.runtime.Result.ok()
+			: com.payonel.modularcomputers.runtime.Result.fail(com.payonel.modularcomputers.runtime.Failure.denied("not_labelable", name));
+	}
+
+	/**
 	 * Why {@code label}, text (a program's, decoded from its UTF-8: {@link
 	 * com.payonel.modularcomputers.runtime.ProgramText#text}; null when it wasn't UTF-8), can't be
 	 * one (its call's {@code argument}, {@code given} the program's bytes), or null: not UTF-8, too

@@ -119,6 +119,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private static final double BEAM_SPARKS_DOWN = 0.15;
 	private static final String HOVERING_SAVED = "hovering";
 	private static final String PATHFINDING_SAVED = "pathfinding";
+	private static final String LABEL_SAVED = "label";
 	/** Where a field took hold of it, while one holds it (or it's still coming down): a save isn't a let-go. */
 	private static final String FROZEN_AT_SAVED = "frozen_at";
 	/** Whether it holds its plan in the air (off after a way back it couldn't make). */
@@ -168,6 +169,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private java.util.ArrayDeque<Vec3> flightPath;
 	/** Whether its moves find their way round things (the game's pathfinder) or go straight: off by default, lost when it's picked up. */
 	private boolean pathfinding;
+	/** Its label (null: none), its robotics device's: programs set it, and its item keeps it. Its anvil name is only the item's. */
+	private String label;
 	/**
 	 * Its origins, a dimension's each (by its id): where its position is measured from there, and the
 	 * way it believes south is. Kept through reboots and shoves; lost when it's picked up (an item keeps none).
@@ -247,6 +250,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		this.tier = tier;
 		board = new BoardAssembly(new GolemHost(), tier, TerminalTier.TIER_1);
 		robotics.moveWith(new Legs());
+		robotics.labelIn(new com.payonel.modularcomputers.bus.Label(() -> label, text -> label = text));
 		board.solder(Motherboard.exp(GolemLayout.ROBOTICS_LANE), robotics);
 		setPersistenceRequired();
 		// Water passes, every other fluid and fire bar it (the user's, 2026-11-14): its flights' way (the
@@ -1974,8 +1978,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		if (!getMainHandItem().isEmpty() || !getOffhandItem().isEmpty()) {
 			item.set(ModComponents.HANDS, ItemContainerContents.fromItems(List.of(getMainHandItem().copy(), getOffhandItem().copy())));
 		}
-		if (hasCustomName()) {
-			item.set(DataComponents.CUSTOM_NAME, getCustomName());
+		if (label != null) {
+			item.set(ModComponents.LABEL, label);
 		}
 		return item;
 	}
@@ -1993,9 +1997,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		item.getOrDefault(ModComponents.HANDS, ItemContainerContents.EMPTY).copyInto(hands);
 		setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, hands.get(ModComponents.MAIN_HAND));
 		setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, hands.get(ModComponents.OFF_HAND));
-		if (item.has(DataComponents.CUSTOM_NAME)) {
-			setCustomName(item.get(DataComponents.CUSTOM_NAME));
-		}
+		label = ModComponents.label(item);
 	}
 
 	@Override
@@ -2022,6 +2024,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		output.putBoolean(LEGS_SAVED, legs());
 		output.putBoolean(HOVERING_SAVED, hovering); // (a save isn't a power cut: it hovers on)
 		output.putBoolean(PATHFINDING_SAVED, pathfinding);
+		output.storeNullable(LABEL_SAVED, com.mojang.serialization.Codec.STRING, label);
 		output.store(ORIGINS_SAVED, ORIGINS_CODEC, Map.copyOf(origins));
 		if (frozen) {
 			output.store(FROZEN_AT_SAVED, Vec3.CODEC, frozenAt); // (the carry so far moves its origin once it's let go, after a load too)
@@ -2035,6 +2038,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		legs(input.getBooleanOr(LEGS_SAVED, true));
 		hovering = input.getBooleanOr(HOVERING_SAVED, false);
 		pathfinding = input.getBooleanOr(PATHFINDING_SAVED, false);
+		label = input.getString(LABEL_SAVED).orElse(null);
 		setNoGravity(hovering); // (a walk under way at the save doesn't go on: its steps' hold on gravity neither)
 		origins.clear();
 		input.read(ORIGINS_SAVED, ORIGINS_CODEC).ifPresent(origins::putAll);
