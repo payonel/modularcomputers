@@ -241,6 +241,9 @@ blank, and its files leave the world save when the player takes it.
   comparing them as strings misses a slotted card that a program waits on by its id.
 - **Bus order** is UEFI-like: the case's connectors fixed, external devices in a saved,
   player-ordered list by id (so late-loading chunks keep their place).
+  **A device that isn't connected isn't there for a program** (the user's, 2027-01-01): `board.list()` is what's
+  on the bus, and the places kept for the others are the player's to see (the parts view), as no program could
+  know of what isn't wired to it.
 - **Devices connect by cable, port to port, or by Bluetooth:** a block right against a computer
   (neither's front between them) is on its bus without a cable, as a drive in a dock is (the user's
   call). Screens and hubs carry the connection on; other devices end it. A Bluetooth link is a cable
@@ -1064,6 +1067,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 - **The kernel's log** (`k.log`, `sys.klog`; `dmesg`, in OpenOS's colors and columns, `-w`): devices
   joining and leaving, mounts, crashes, `printk`, and nothing a device gives (the user's, 2026-12-31, as Linux's:
   the queues are too busy for a log; `evtest` shows what a device gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
+  The console keeps no log of its own (the user's, 2027-01-01).
 - **`evtest [device]`** (the user's, 2026-12-31) prints what any device's
   queues give, a line an item in `seq` order: Linux's, which is for input devices, made for every device. Keys are
   watched at `/dev/tty`, each going down, repeating and up (the user's: it pushes the kitty keyboard protocol's

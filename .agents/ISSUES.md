@@ -28,11 +28,9 @@ None known.
   change); the user said "watts for now, maybe not for good".
 - **The Disk Station.** Whether other programs ever install from it (copied in, not formatted) or
   everything ships in mcos; whether it has tiers.
-- **The console.** A log ring in it (each reader its own position, a "messages dropped" line instead
-  of silent loss, as printk's); a stored preference for which displays it uses (an NVRAM variable, as
-  UEFI's `ConOut`). Today it's every display, at the smallest one's size.
-- **Gaps in the bus walk.** Disconnected and absent devices are left out; whether the firmware
-  should see them, as PCI addresses skip empty slots.
+- **The console's screens.** A stored preference for which displays it uses (an NVRAM variable, as
+  UEFI's `ConOut`; the user wants it remembered): where it's kept, how it's set and cleared, and what
+  happens with none of them there are to decide. Today it's every display, at the smallest one's size.
 - **The sound card's bandwidth.** Many cards near many players
   (44.1 kHz 16-bit stereo is 176 KB/s a card), maybe a setting.
 - **The GPS card's shape** (PLAN.md). Its axes (forward north, -z; right east, +x; up y, so a
