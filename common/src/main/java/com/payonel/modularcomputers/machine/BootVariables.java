@@ -26,8 +26,6 @@ import java.util.UUID;
 public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, int next, boolean restoreOnPowerLoss, List<String> console) {
 	/** How many entries there can be, numbered from 0. */
 	public static final int ENTRIES = 8;
-	/** How many terminals the console's list takes: more than any bus holds of them in practice, and a bound on what a program writes on the chip. */
-	public static final int TERMINALS = 16;
 	/** No BootNext. */
 	public static final int NONE = -1;
 	/** The longest file path an entry names, in characters (code points). */
@@ -49,12 +47,10 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 
 	/** With these terminals for the console, by id, none twice (none at all: every one). */
 	public BootVariables withConsole(List<String> terminals) throws Invalid {
-		if (terminals.size() > TERMINALS) {
-			throw new Invalid(com.payonel.modularcomputers.runtime.Failure.limit("terminals", TERMINALS));
-		}
+		java.util.Set<String> given = new java.util.HashSet<>(); // (any number of them: looked up, never searched for)
 		for (int i = 0; i < terminals.size(); i++) {
 			com.payonel.modularcomputers.runtime.Failure why = idInvalid(terminals.get(i), i + 1, "terminal_id");
-			if (why == null && terminals.indexOf(terminals.get(i)) < i) {
+			if (why == null && !given.add(terminals.get(i))) {
 				why = com.payonel.modularcomputers.runtime.Failure.badArgument(i + 1, terminals.get(i), "distinct_terminals");
 			}
 			if (why != null) {

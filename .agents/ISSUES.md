@@ -26,8 +26,6 @@ None known.
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
   change); the user said "watts for now, maybe not for good".
-- **The Disk Station.** Whether other programs ever install from it (copied in, not formatted) or
-  everything ships in mcos; whether it has tiers.
 - **The sound card's bandwidth.** Many cards near many players
   (44.1 kHz 16-bit stereo is 176 KB/s a card), maybe a setting.
 - **The GPS card's shape** (PLAN.md). Its axes (forward north, -z; right east, +x; up y, so a
@@ -38,8 +36,7 @@ None known.
   its power (a battery); whether the computer can answer on it (a line on its display, a beep).
 - **RAM sizes.** The tiers' sizes (and their ring sizes), once the VM and mcos are finished, with
   OC's values as a reference.
-- **OC's methods with no answer yet.** From `.agents/OC-DEVICES.md`: whether the motion sensor
-  leaves out line of sight and invisibility on purpose; whether robots or drones get a piston
+- **OC's methods with no answer yet.** From `.agents/OC-DEVICES.md`: whether robots or drones get a piston
   upgrade; whether robotics gets OC's `name()`; whether a swing puts out fire; whether `held()` and
   `list()` give a stack's maximum (OC's `space`); whether `scan` covers OC's `getInventoryName`.
 

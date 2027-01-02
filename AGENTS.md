@@ -416,6 +416,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   over subtitles: a skeleton's step is `entity.skeleton.step`, and the stone under it is silent). It hears every sound the server sends players
   (`ServerLevelSounds`, a mixin on `playSeededSound`) and the sounds players make of level events
   (`LevelSounds`, the client's table, kept by hand; a block broken plays its own break sound).
+- **The motion sensor sees only what's in sight** (the user's, 2027-01-01): nothing through a wall (`ClipContext`'s visual shapes, so
+  glass is clear, from its computer's middle, its own block left out), and nothing invisible. What comes into view is news.
 - **Sensors say where in their computer's frame** (the user's, 2026-10-27): `at = {forward, right,
   up}` from its middle, as the field card's positions (`FieldProjector.Frame`: a block's front and right
   as `Face` names them, a robot's heading and its own right), never the world's axes, so a program
@@ -824,8 +826,9 @@ computer supplies it, else from its battery, checked first, then paid in full be
 is free, a copy that fails part way stays paid. A robot's hand and a crafting card's moves cost nothing refused
 either (`BusPower.paid`). Disks go in and come out by hand, in its GUI; a switch is dead until the disks it needs are in. A
 clone takes the source's format, refused when it doesn't fit (a raw disk only onto a tier as big). Its
-actions are a device's as any (a number, a result in `actions`, done as they're given), what's pressed in its
-GUI too (the user's, 2027-01-01: a click is another way to give an action), so a press is refused while the
+actions are a device's as any (a number, a result in `actions`, done as they're given). It has no tiers, and `install` is
+mcos's alone, with no names (the user's, 2027-01-01). What's pressed in its
+GUI is one too (the user's, 2027-01-01: a click is another way to give an action), so a press is refused while the
 results are full. Its
 recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting a disk alone does).
 

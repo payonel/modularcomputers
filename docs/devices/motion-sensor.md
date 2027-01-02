@@ -22,8 +22,9 @@ where.
 </div>
 
 A program sets nothing on it. It keeps looking at every living entity whose body reaches into a box
-8 blocks around its block (players too; never the golem it's in); where one is, is its middle. An entity that has moved far enough in any
-direction since the last look, or that it did not see last time, is an event. How often it looks, and how far is far
+8 blocks around its block (players too; never the golem it's in); where one is, is its middle. It sees only what's in sight: a wall
+or a closed door hides what's behind it, glass doesn't, and an invisible creature is never seen. An entity that has moved far enough in any
+direction since the last look, or that it did not see last time (it came out from behind a wall, say), is an event. How often it looks, and how far is far
 enough, are server settings (see [Settings](/settings/#device)). It works while a
 running computer powers it.
 

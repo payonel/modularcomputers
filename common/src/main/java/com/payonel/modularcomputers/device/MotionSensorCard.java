@@ -9,7 +9,8 @@ import java.util.Map;
 
 /**
  * A motion sensor card (user design, 2026-10-13; simplified 2026-10-21): an event (its interrupt)
- * for each mob that moves within {@link #RANGE} blocks of the block it's in, players too: which
+ * for each mob that moves in its sight (no wall between, not invisible: the user's, 2027-01-01)
+ * within {@link #RANGE} blocks of the block it's in, players too: which
  * mob ({@code mob}, its type: {@code "minecraft:pig"}) and where, in its computer's frame ({@code
  * forward, right, up}: a block's front and right as {@link Face} names them, a robot's heading and
  * its own right; as the energy field card's). Its events wait in a buffer of its own, as typed keys

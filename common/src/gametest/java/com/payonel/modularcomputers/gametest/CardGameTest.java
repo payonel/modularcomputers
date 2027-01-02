@@ -248,6 +248,49 @@ public class CardGameTest {
 			.thenSucceed();
 	}
 
+	/** It sees what's in sight: not through a wall, but through glass; what comes into view is news, moved or not; and nothing invisible. */
+	@GameTest(maxTicks = 200)
+	public void aMotionSensorSeesNeitherThroughWallsNorTheInvisible(GameTestHelper helper) {
+		MotionSensorCard card = computerWith(helper, ModItems.MOTION_SENSOR_CARD, MotionSensorCard.class);
+		BlockPos wall = POS.north(2);
+		for (BlockPos block : List.of(wall, wall.above())) {
+			helper.setBlock(block, Blocks.STONE);
+		}
+		var pig = helper.spawn(EntityTypes.PIG, POS.north(3));
+		pig.setNoAi(true);
+		List<Map<?, ?>> seen = new ArrayList<>();
+		helper.onEachTick(() -> {
+			Object event;
+			while ((event = Queued.next(card)) != null) {
+				seen.add((Map<?, ?>) event);
+			}
+		});
+		Runnable step = () -> pig.teleportTo(pig.getX(), pig.getY(), pig.getZ() - 0.25);
+		helper.startSequence()
+			.thenIdle(15)
+			.thenExecute(step)
+			.thenIdle(15)
+			.thenExecute(() -> {
+				helper.assertTrue(seen.isEmpty(), "nothing through the wall: " + seen);
+				helper.setBlock(wall, Blocks.GLASS);
+				helper.setBlock(wall.above(), Blocks.GLASS);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(!seen.isEmpty(), "in view through glass"))
+			.thenExecute(() -> {
+				pig.setInvisible(true);
+				seen.clear();
+			})
+			.thenIdle(15)
+			.thenExecute(step)
+			.thenIdle(15)
+			.thenExecute(() -> {
+				helper.assertTrue(seen.isEmpty(), "nothing invisible: " + seen);
+				pig.setInvisible(false);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(!seen.isEmpty(), "in view again"))
+			.thenSucceed();
+	}
+
 	/** A robot's sensor says where in its own frame (its heading, its own right), so as it turns, what it sees turns with it. */
 	@GameTest(maxTicks = 120)
 	public void aGolemsMotionSensorSaysWhereInItsOwnFrameAsItTurns(GameTestHelper helper) {

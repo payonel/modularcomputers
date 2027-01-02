@@ -36,7 +36,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 | modem | the network card, mcos's sockets | ports are the kernel's; one string, not typed values; no isWired; wake matched anywhere, no fuzzy |
 | internet | the internet card | a connection's queues for `internet_ready`; arguments and answers in other shapes; no redirects followed |
 | redstone | the redstone card | `level` includes the block's cards' output; no comparator, no wake threshold; no old value in the event; `set` and `get` are commands |
-| motion_sensor | the motion sensor card | no sensitivity method (a server setting); no line of sight; a cube, not a sphere |
+| motion_sensor | the motion sensor card | no sensitivity method (a server setting); a cube, not a sphere |
 | piston | the robotic piston (a block) | no `isSticky`; push, extend and retract are actions, each with a result |
 | robot | the robotics device | one hand, no slots or `select`; no tanks, light, compare, `name`; drop only from the crafting card; moves and swings end in events |
 | inventory controller | the crafting card, robotics | no single-slot queries, sizes, equivalence; no item inventories |
@@ -345,11 +345,11 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **modcomp:** MotionSensorCard (device/MotionSensorCard.java; scanning in block/CardWorld.java `entities`). OC's is a block, modcomp's a card, in a case, a hub or a golem.
 **Signals:**
 - `motion(address, x, y, z[, name])`: event `{event = "motion", name, at}` in its `events` queue; `at = {forward, right, up}` from the middle of its computer, in its computer's frame (a block's front and right, a robot's heading and its own right), not world axes; `name` is the entity type id (`minecraft:pig`), not OC's entity or player name (OC sent it only with `inputUsername` on).
-- Detection: OC a sphere of radius 8, every 10 ticks, line of sight needed, invisible entities skipped, fires past its sensitivity (distance² > 2·s²); modcomp living things in a cube of 8 (AABB inflate), its own computer left out, every 5 ticks, no line of sight or invisibility check, fires on a move of 0.1 or more on any axis (both server settings, `device.motion_sensor.interval` and `.threshold`). Both fire for a newly seen entity.
+- Detection: OC a sphere of radius 8, every 10 ticks, line of sight needed, invisible entities skipped, fires past its sensitivity (distance² > 2·s²); modcomp living things in a cube of 8 (AABB inflate), its own computer left out, every 5 ticks, line of sight needed (glass is clear) and invisible ones skipped, as OC, fires on a move of 0.1 or more on any axis (both server settings, `device.motion_sensor.interval` and `.threshold`). Both fire for a newly seen entity.
 **API:**
 - `getSensitivity(): number`: **missing** (the threshold is the server's setting, not the card's).
 - `setSensitivity(value:number): number`: **missing**.
-**Deliberate (AGENTS.md / PLAN.md):** sensors say where in their computer's frame; tier 1 has no settings on purpose (its class doc; PLAN.md "Motion sensor, tier 2 maybe": finer motion, fluids, drops, filters by mob). Line of sight and invisibility: not stated in either (an open question in ISSUES.md).
+**Deliberate (AGENTS.md / PLAN.md):** sensors say where in their computer's frame; tier 1 has no settings on purpose (its class doc; PLAN.md "Motion sensor, tier 2 maybe": finer motion, fluids, drops, filters by mob). Only what's in sight, never the invisible (the user's, 2027-01-01).
 
 ### piston (UpgradePiston.scala: piston and sticky piston upgrades)
 **modcomp:** RoboticPiston (device/RoboticPiston.java), a cabled block (block/RoboticPistonBlock.java, sticky or not), buffered; OC's is a robot/drone/tablet upgrade.

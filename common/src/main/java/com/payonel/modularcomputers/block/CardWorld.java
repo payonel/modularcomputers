@@ -19,8 +19,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LevelEvent;
@@ -201,9 +203,9 @@ public final class CardWorld {
 		Map<UUID, double[]> now = new HashMap<>();
 		double threshold = com.payonel.modularcomputers.config.ModConfig.motionSensorThreshold();
 		// Living things, but its own computer (a golem: what holds the frame's middle), where they are by
-		// their middles (as the field card's scan says).
+		// their middles (as the field card's scan says). Only what's in sight, and never an invisible one (the user's, 2027-01-01).
 		for (Entity entity : watch.level.getEntities((Entity) null, box, entity -> entity.isAlive() && entity instanceof LivingEntity
-			&& !entity.getBoundingBox().contains(watch.frame.origin()))) {
+			&& !entity.getBoundingBox().contains(watch.frame.origin()) && !entity.isInvisible() && inSight(watch, entity))) {
 			net.minecraft.world.phys.Vec3 middle = entity.getBoundingBox().getCenter();
 			double[] at = {middle.x, middle.y, middle.z};
 			now.put(entity.getUUID(), at);
@@ -219,6 +221,26 @@ public final class CardWorld {
 		}
 		watch.entities.clear();
 		watch.entities.putAll(now);
+	}
+
+	/** Whether a sensor sees a creature: nothing in the way to its middle, or to its eyes. */
+	private static boolean inSight(Watch watch, Entity entity) {
+		return clear(watch, entity.getBoundingBox().getCenter()) || clear(watch, entity.getEyePosition());
+	}
+
+	/**
+	 * Whether a straight line from a sensor's computer to {@code to} meets no block a player can't see
+	 * through (glass is clear), its own block left out: it looks out of that one. What isn't loaded is nothing.
+	 */
+	private static boolean clear(Watch watch, net.minecraft.world.phys.Vec3 to) {
+		net.minecraft.world.phys.Vec3 from = watch.frame.origin();
+		return net.minecraft.world.level.BlockGetter.traverseBlocks(from, to, watch, (w, pos) -> {
+			if (pos.equals(w.pos) || !w.level.isLoaded(pos)) {
+				return null; // (on along the line)
+			}
+			var shape = ClipContext.Block.VISUAL.get(w.level.getBlockState(pos), w.level, pos, CollisionContext.empty());
+			return shape.clip(from, to, pos) == null ? null : false;
+		}, w -> true);
 	}
 
 	/**

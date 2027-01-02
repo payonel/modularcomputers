@@ -212,8 +212,8 @@ The ids of the screens the console uses from power-on, in the order they were gi
 ### setConsole([terminal, ...]) → nothing
 
 Sets [the screens the console uses](#the-consoles-screens) from the next power-on: each a terminal's id (`id:<uuid>`, on the bus or
-not), at most 16. With none, every screen. Fails with `bad_argument`, its `expected` `terminal_id` for what isn't an id
-and `distinct_terminals` for one given twice; or with `limit`, `of = "terminals"`.
+not). With none, every screen. Fails with `bad_argument`, its `expected` `terminal_id` for what isn't an id
+and `distinct_terminals` for one given twice.
 
 ```lua
 board.invoke("eeprom", "setConsole", "id:9a02c3e1-5b7d-4f0e-8c21-3d6e7f1a2b4c")
