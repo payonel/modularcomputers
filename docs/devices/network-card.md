@@ -54,46 +54,29 @@ mcos sends and receives through sockets (UDP and TCP), with Linux's names for in
 `wlan0`). Ports belong to the kernel, in the frame's data: the card knows only addresses. See
 [Networking](/mcos/networking/). A card's address is shown by [`lsdev -i`](/programs/lsdev/).
 
-The card's file is `/dev/network0` (`network1` for the next card, wired or not). It is its
-**traffic**, as `tcpdump` shows a card's: a line for each frame in or out. Each line is the
-direction, the other card's address (or `broadcast`), how far it is in meters (`-` for a broadcast
-sent), the frame's bytes, and how it went:
-
-```
-in 5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 0.0m 5 taken
-out 5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 0.0m 8 taken
-out 9a1b2c3d-0000-4000-8000-000000000001 - 12 network unreachable no card in reach
-in 5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 0.0m 9 broadcast
-out broadcast - 4 2 took it
-```
-
-How it went is `taken`; a refusal's why and its fields' values (`limit data` and its max, `network
-unreachable no card in reach`); `broadcast` for a broadcast that came in and was taken; and `N took
-it` for one sent. The card keeps as many as its `events` queue holds: when more come,
-the oldest go, and the next one read says how many did (a `lost n` line before it).
-
-- **Reading** gives the next line; with none waiting, a read waits for one, as a keyboard's does.
-  `cat /dev/network0` shows the traffic as it goes (Ctrl+C stops it).
-- **Writing** is refused: opening it for writing fails with `EACCES`. Frames are sent through
-  sockets, or the `send` and `broadcast` methods.
-- **poll:** `IN` and `PRI` while a line waits to be read.
-- **From a program**, the [devices library](/mcos/devices-library/) has the card's methods, and `read`, the
-  next entry of its traffic as a table, waiting for one. The file's ioctls are the same, by name, in any
-  open mode, and [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls).
+The card itself is `network0` (`network1` for the next card, wired or not), for its settings and its traffic. With the
+[devices library](/mcos/devices-library/):
 
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("network0"))
-print(card.address())  -- this card's address
+print(card.address())        -- this card's address
 card.setWake("letmein")
+local frame = card.next()    -- waits for the next frame in or out: an entry of its traffic log
+print(frame.event, frame.bytes, frame.ok)
 ```
 
-A method's failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "limit", ...}`); a
-card that has gone is `ENODEV`. The
-kernel's own ioctl `setLabel` sets the card's label (see [/dev](/mcos/dev/)).
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has its `address` and its `wake` message (`-`: none), which is set by writing
+it:
+
+```sh
+echo letmein > /sys/class/network/network0/wake
+```
 
 The frames themselves are the kernel's, for its sockets: the card's `data` queue isn't offered through
 its file. Receive through sockets; sending by `send` and `broadcast` works alongside them.
+
+Its methods are `/dev/network0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -109,7 +92,7 @@ Testing ... (interrupt to exit)
 ```
 
 The fields are the ones in [the traffic log](#the-traffic-log). What's in a frame isn't printed: only the kernel reads
-the card's `data` queue, for its [sockets](/mcos/networking/). `cat /dev/network0` prints the same log, shorter.
+the card's `data` queue, for its [sockets](/mcos/networking/).
 
 ## Methods
 
@@ -167,8 +150,8 @@ off and saves. This is the mod's own wake message, not a real magic packet.
 
 ## The traffic log
 
-Each frame in or out is an entry in the card's `events` queue: what the card's file reads as a line, and
-`board.read(card, "events")` or the file's `read` ioctl give as a table. It's lossy: when it's full the
+Each frame in or out is an entry in the card's `events` queue: at the board, `board.read(card, "events")`; in mcos, the card's
+`next`. It's lossy: when it's full the
 oldest go, and the next one read says how many did, `lost`. Entries nobody has read yet are saved with
 the world. A frame it sent is named after the method that sent it; a frame that came is the card's own
 news, `arrived`:
@@ -202,7 +185,7 @@ try the socket ones; [`nc`](/programs/nc/) is a handy other end.
 
 ### Log the traffic
 
-Through the card's file: each line it reads goes into a log, with the time.
+Each frame the card sends or gets goes into a log, with the time.
 
 ```lua
 {% include network-traffic.lua %}

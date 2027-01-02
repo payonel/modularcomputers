@@ -25,36 +25,23 @@ while it rains elsewhere, and a cold biome reads `snow`. The sensor does not nee
 
 ## In mcos
 
-`/dev/weather0` (`weather1` for the next) is a read-only file, an event a line: the new weather.
-
-```
-rain
-```
-
-A read with nothing waiting waits for the next change, and `poll` reports the file readable (`IN`)
-while one waits. When events were dropped, a line `lost n` comes before the next one. The first
-look at the weather is not a change. Opening it to write fails with `EACCES`.
-
-```sh
-cat /dev/weather0   # waits, then prints each change
-```
-
-The weather now, without waiting for a change, is the sensor's `getWeather`:
+With the [devices library](/mcos/devices-library/):
 
 ```lua
 local devices = require("devices")
-local sensor = assert(devices.open("weather0"))
+local sensor = assert(devices.open("weather0"))  -- (weather1 for the next)
 print(sensor.getWeather())    -- "clear", "rain", "snow" or "thunder"
-print(sensor.read().new)      -- the weather after the next change, waiting for it
+print(sensor.next().new)      -- the weather after the next change, waiting for it
 ```
 
-The file's ioctls are the same methods, by name, in any open mode, and `read`, which
-[never waits](/mcos/dev/#a-devices-methods-are-its-ioctls) (`nil`: no change yet; `sys.poll`'s `PRI` says when).
+From the shell, the weather now is a file in [`/sys`](/mcos/dev/#sys-the-devices-as-text), and `evtest` prints each change:
 
-A sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
-[The sys library](/mcos/sys-api/)). Each file open on the sensor gets every change from
-its opening on. Within one file, its lines and `read` take from the same events, in order: a change read as
-a line isn't there for `read`.
+```sh
+cat /sys/class/weather/weather0/weather
+```
+
+The first look at the weather is not a change. Each file open on the sensor is given every change from its opening on.
+Its methods are `/dev/weather0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -101,9 +88,9 @@ yielding, see [Writing programs](/mcos/programs/).
 ### Print each change
 
 ```lua
-local f = io.open("/dev/weather0")
+local sensor = assert(require("devices").open("weather0"))
 while true do
-  print("the weather is now " .. f:read("l"))  -- waits for the next change
+  print("the weather is now " .. sensor.next().new)  -- waits for the next change
 end
 ```
 

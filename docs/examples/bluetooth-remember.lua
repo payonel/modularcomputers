@@ -3,41 +3,25 @@
 -- "clear" unlinks it.
 --
 --   lua bluetooth-remember.lua save | restore | clear
---
--- It works only through the card's file: a read gives "link <id>" and "board <id>" lines, and a
--- line written is its setLink method's call ("setLink <id>", or "setLink" alone for none),
--- relinking the card as soon as it is written.
+local devices = require("devices")
 local sys = require("sys")
 
-local CARD = "/dev/bluetooth0"
 local SAVED = "/home/bluetooth.link"
 
--- Links the card to the board with that id ("-", as its file says none: to none).
-local function relink(id)
-  local card = assert(io.open(CARD, "w"))
-  card:write("setLink", id ~= "-" and " " .. id or "", "\n")
-  local ok, why = card:flush() -- (the line goes to the card here: a bad one fails)
-  card:close()
-  if not ok then
-    io.stderr:write("bluetooth-remember: ", why, "\n")
-    sys.exit(1)
-  end
-end
+local card = assert(devices.open("bluetooth0"))
 
 local action = ...
 if action == "save" then
-  local card = assert(io.open(CARD))
-  local link = card:read("a"):match("link (%S+)")
-  card:close()
   local out = assert(io.open(SAVED, "w"))
-  out:write(link, "\n") -- ("-" when it links to none)
+  out:write(card.getLink() or "", "\n") -- (an empty line when it links to none)
   out:close()
 elseif action == "restore" then
   local saved = assert(io.open(SAVED))
-  relink(saved:read("l"))
+  local link = saved:read("l")
   saved:close()
+  assert(card.setLink(link ~= "" and link or nil))
 elseif action == "clear" then
-  relink("-")
+  assert(card.setLink())
 else
   io.stderr:write("usage: lua bluetooth-remember.lua save|restore|clear\n")
   sys.exit(2)

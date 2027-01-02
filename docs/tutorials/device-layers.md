@@ -77,43 +77,35 @@ Under mcos the kernel owns the card; the program asks for it by its file.
 
 1. **Open its file.** `sys.open("/dev/redstone0")` gives a file descriptor. The kernel named the card
    `redstone0`: the first redstone card on the bus.
-2. **Say what it wants.** `sys.ioctl(fd, "listen", "events")`: the file is given what the world changes,
-   and not the results of the program's own sets, which it doesn't read. (A file open to read that's
-   given results and never reads them would, in the end, hold the card up: see
-   [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).)
-3. **Sleep until it has something.** `sys.poll({[fd] = {PRI = true}})` blocks the program (other programs
-   run meanwhile) until the file has an item to read, which is what `PRI` says. It's layer 1's
-   `board.waitForInterrupt`, and it can wait for several files at once, or for a limited time.
-4. **Read its change.** `sys.ioctl(fd, "read")` gives the next one. Like the board's calls, an ioctl never
-   waits: with nothing there, it's `nil`.
-5. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
-   the arguments given; `read` and `listen` are the kernel's two.
+2. **Say what it wants.** `sys.ioctl(fd, "subscribe", "events")`: the file is given what the world changes,
+   and not the results of the program's own sets, which it never takes. (A file open to read that's
+   given results and never takes them would, in the end, hold the card up: see
+   [Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up).)
+3. **Take its next change.** `sys.ioctl(fd, "next")` waits until the card has one, and gives it. The kernel does layer 1's
+   wait and read for the program, which is blocked meanwhile while other programs run.
+4. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
+   the arguments given; `next` and `subscribe` are the kernel's two. While the card is still doing the last `set`, this one
+   waits its turn: layer 1's `busy` is the kernel's to deal with.
 
-The file's text is the card too, which is handy at the shell:
+A program that has more than one thing to wait for asks [`sys.poll`](/mcos/sys-guide/) about all of them at once.
+
+At the shell, the card's state is in `/sys`, a file a value, and its `powered` files can be written:
 
 ```
-$ cat /dev/redstone0
-north 0 0
-south 0 0
-east 15 15
-west 15 0
-up 0 0
-down 0 0
-$ echo "set east 0" > /dev/redstone0
+$ cat /sys/class/redstone/redstone0/west/level
+15
+$ echo 0 > /sys/class/redstone/redstone0/east/powered
 ```
-
-(A line a face: its level, then this card's own signal. A line written is a call of the card's
-`set` method, by its name, as the ioctl is: `set east 0` is `set({east = {powered = 0}})`.)
 
 ## Layer 3: `devices`, step by step
 
-The same file and the same calls, with the waiting done for you.
+The same file and the same calls, as plain functions.
 
 1. **Open the card by name**, as a table of its methods: `devices.open(devices.wait("redstone"))`.
    `devices.wait` gives the first redstone card's name, waiting for one to come onto the bus if none's
    there yet.
-2. **Say what it wants, and read it**: `card.listen("events")`, then `card.read()`, which waits for the next
-   change: the poll and the read in one. `devices.event(card, 5)` is the same read with a time limit: it gives up after 5 seconds with
+2. **Say what it wants, and take it**: `card.subscribe("events")`, then `card.next()`, which waits for the next
+   change. `devices.event(card, 5)` is the same with a time limit: it gives up after 5 seconds with
    `nil, "timed out"`.
 3. **Act**: `card.set({east = {powered = 15}})`, the file's ioctl, once the card can take it.
 
@@ -122,13 +114,12 @@ method's description, its arguments first (from `/sys/class/redstone/redstone0/m
 
 ## The same for a robot
 
-A [bot golem](/hardware/bot-golem/)'s robotics device works the same way: start a move, then read its
+A [bot golem](/hardware/bot-golem/)'s robotics device works the same way: start a move, then take its
 result (`walk`: `ok`, or not and why). A move answers at once, with its number; its result comes when
 it's over, with that number as its `action`. It does
 [one action at a time](/concepts/interrupts/#one-action-at-a-time): at layer 1 a move given while
-one runs answers `false, {why = "busy", id, queue}`, what to wait for (then give it again); at layer 2
-it's the same refusal, `EBUSY`, and `sys.poll`'s `OUT` waits until the robot can take one; layer 3 waits,
-its thread only, so moves given in a row happen in order.
+one runs answers `false, {why = "busy", id, queue}`, what to wait for (then give it again); layers 2 and 3 wait for you,
+that thread only, so moves given in a row happen in order.
 
 ```lua
 -- Layer 1 (an OS of its own): its address is "exp:3", where it's soldered.
@@ -145,8 +136,7 @@ until done and done.action >= action
 local sys = require("sys")
 local fd = assert(sys.open("/dev/robotics0"))
 assert(sys.ioctl(fd, "walk", 3))
-sys.poll({[fd] = {PRI = true, queues = {"actions"}}})  -- sleeps until there's a result
-local done = sys.ioctl(fd, "read", "actions")
+local done = assert(sys.ioctl(fd, "next", "actions"))  -- waits until there's a result
 ```
 
 ```lua
@@ -155,8 +145,8 @@ local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
 robot.walk(3)
 robot.turn("right")                   -- (waits for the walk: the robot does one at a time)
-local walked = robot.read("actions")  -- the walk's result: ok, or not (its why says why)
-local turned = robot.read("actions")  -- the turn's, waiting for it
+local walked = robot.next("actions")  -- the walk's result: ok, or not (its why says why)
+local turned = robot.next("actions")  -- the turn's, waiting for it
 print(walked.ok, turned.ok)
 ```
 
@@ -165,11 +155,11 @@ never gets between a program and its results.
 
 ## When it goes wrong
 
-- **Nothing happens when you flip the lever:** check the sides (`cat /dev/redstone0` shows the west
-  face's level change), and that the program's still running (`ps`).
+- **Nothing happens when you flip the lever:** check the sides (`cat /sys/class/redstone/redstone0/west/level` shows the west
+  face's), and that the program's still running (`ps`).
 - **`no redstone card`** (layer 1), **`No such file or directory`** (layer 2), or nothing said at all
   (layer 3 waits for a card to come): the card isn't in the computer, or its bus is full (`lsdev`).
-- **The lamp stays lit after the program ends:** a card's signal stays as it was set. `echo "set east 0" >
-  /dev/redstone0` turns it off.
+- **The lamp stays lit after the program ends:** a card's signal stays as it was set. `echo 0 >
+  /sys/class/redstone/redstone0/east/powered` turns it off.
 
 Next: [Coming from OpenComputers](/tutorials/from-opencomputers/).

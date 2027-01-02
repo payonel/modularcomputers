@@ -17,7 +17,7 @@ hidden: true
 
 <strong>cat</strong> writes the contents of each <em>file</em> to standard output, one after another. With no <em>file</em>, or where a <em>file</em> is <strong>-</strong>, it reads standard input.
 
-Each read takes what the file has now and writes it at once, so a file that never ends (a sensor's, <strong>/dev/motion0</strong>: an event a line) shows each piece as it comes.
+Each read takes what the file has now and writes it at once, so a file that never ends (a terminal, a pipe) shows each piece as it comes.
 
 A file that cannot be opened or read is reported on standard error, and <strong>cat</strong> goes on with the next one.
 
@@ -27,14 +27,14 @@ None.
 
 ## Exit status
 
-0 if every file was read; 1 if any could not be opened or read.
+0 if every file was read; 1 if any could not be opened or read, or the output could not be written.
 
 ## Examples
 
 ```text
 cat notes.txt
 cat head.txt - tail.txt > all.txt
-cat /dev/motion0
+cat /sys/class/robotics/robotics0/position
 ```
 
 ## Notes

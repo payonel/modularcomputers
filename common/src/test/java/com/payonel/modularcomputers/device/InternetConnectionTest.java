@@ -175,7 +175,7 @@ class InternetConnectionTest {
 		for (long port : new long[] {0, -1, 65536}) {
 			assertThat(connect("127.0.0.1", port).failure().table()).isEqualTo(Map.of("why", "bad_argument", "argument", 2L, "value", port, "expected", "port"));
 		}
-		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of(), List.of(), false, false, false));
+		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of(), List.of(), false, false, false, false, false, List.of()));
 		assertThat(connect("127.0.0.1", 80L).failure().table()).isEqualTo(Map.of("why", "denied", "reason", "disabled", "value", "connect"));
 		InternetCard.policyFrom(() -> new InternetPolicy(false, List.of(), List.of()));
 		assertThat(connect("127.0.0.1", 80L).failure().table()).isEqualTo(Map.of("why", "denied", "reason", "disabled", "value", ""));

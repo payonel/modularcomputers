@@ -4,11 +4,9 @@ section: mcos
 order: 70
 ---
 
-`sys` is mcos's system call library, the POSIX layer a Lua program uses to reach the kernel. It plays
-the role that a "Lua API" does in other mods. It is the only way to reach the hardware from a program:
-a program never touches the computer's devices, only the kernel does.
-
-Get it with `require`:
+`sys` is mcos's system calls, Linux's: how a program asks the kernel for anything. This page is the reference, a call at a
+time. [Programming with sys](/mcos/sys-guide/) teaches it, with whole programs, and says when to use something simpler:
+most programs need only the [devices library](/mcos/devices-library/) and `io`.
 
 ```lua
 local sys = require("sys")
@@ -27,8 +25,7 @@ local sys = require("sys")
 - **A call may wait.** A read with nothing typed, a write to a full pipe, `accept` with no connection,
   `waitpid` for a child that is still running: the process is blocked until the call can finish, and
   other processes run meanwhile. There is nothing to yield; the kernel stops and resumes the process
-  (see [Persistence](/concepts/persistence/)). An `ioctl` is the exception: it never waits, and `sys.poll`
-  says when to ask again.
+  ([how](/os/syscalls/)). On a file set [`O_NONBLOCK`](#sysfcntlfd-command-flags) the call fails at once instead.
 - **Files are descriptors.** `open` returns a small integer, `0`, `1` and `2` are standard input,
   output and error. A process may hold 64 (Linux usually allows 1024; each open file takes some of
   the computer's RAM).
@@ -44,10 +41,17 @@ an `io` file's descriptor, for `sys.poll`.
 
 ## Files
 
-### sys.open(path[, mode]) → fd
+### sys.open(path[, mode[, flags]]) → fd
 Opens a file. `mode` is `fopen`'s: `"r"` (the default), `"w"`, `"a"`, `"r+"`, `"w+"`, `"a+"`; `b` is
 ignored. A directory can be opened only to read, then `getdents` lists it. A file opened only to read
-has no write; only to write, no read: the other call fails with `EBADF`.
+has no write; only to write, no read: the other call fails with `EBADF`. `flags` is a table, `{O_NONBLOCK = true}`:
+the file's [flags](#sysfcntlfd-command-flags).
+
+### sys.fcntl(fd, command[, flags])
+An open file's flags: `sys.fcntl(fd, "F_GETFL")` gives them, `{O_NONBLOCK = false}`, and `sys.fcntl(fd, "F_SETFL", {O_NONBLOCK =
+true})` sets them (one not named is off; one there isn't is `EINVAL`). There's one, `O_NONBLOCK`: a call on this file that would
+wait fails at once, with `EAGAIN` (a device's command `EBUSY`, a `connect` `EINPROGRESS`), and a `write` writes what fits. They belong to the
+open file, so copies of its descriptor share them, a child's too. On a disk's file it changes nothing, as on Linux.
 
 ### sys.close(fd) → true
 Closes a descriptor. A file's writes reach the disk when the last descriptor to it closes: that close waits
@@ -59,7 +63,7 @@ An empty string is the end of the file. On a terminal, in canonical mode, it wai
 
 ### sys.write(fd, data) → count
 Writes all of `data` (a string or a number), waiting for room as long as it takes. Returns how many
-bytes were written. A write to a pipe nobody reads fails with `EPIPE` and sends `SIGPIPE`.
+bytes were written: all, or on a file set `O_NONBLOCK`, what there was room for. A write to a pipe nobody reads fails with `EPIPE` and sends `SIGPIPE`.
 
 ### sys.lseek(fd, offset, whence) → position
 Moves in a file. `whence` is `"set"` (the default), `"cur"` or `"end"`. Pipes and terminals fail with
@@ -229,12 +233,12 @@ local ready = sys.poll({[sock] = {IN = true}, [0] = {IN = true}}, 1)
 if ready[sock] then print(sys.recvfrom(sock)) end
 ```
 
-A tty is ready to read when a line is; a pipe when it has data; a device's file of events when one
-waits; a file of a device's state (a redstone card's), and a disk's file, always. A device's file has `PRI`
-while a [queue](/concepts/queues/) it listens to has something for it, so a program can wait for a device,
-for a limited time or beside other files, then read it (`sys.ioctl(fd, "read")`). `queues`,
+A tty is ready to read when a line is; a pipe when it has data; a listening socket when somebody waits to be accepted; a disk's
+file always. A device's file has `PRI`
+while a [queue](/concepts/queues/) it's subscribed to has something for it, so a program can wait for a device,
+for a limited time or beside other files, then take it (`sys.ioctl(fd, "next")`). `queues`,
 a list of names beside it, is which queues it's for: `{PRI = true, queues = {"actions"}}` waits for a result,
-whatever else has come (`EINVAL`: the file doesn't listen to one of that name).
+whatever else has come (`EINVAL`: the file isn't subscribed to one of that name).
 A file open only to write has no `PRI`. A device that does
 [one action at a time](/concepts/interrupts/#one-action-at-a-time) has `OUT` when it can take an action, and a
 sound card's file while it has room, after a write that filled it once it has played down to half.
@@ -262,8 +266,13 @@ A pseudo-terminal, as `openpty(3)`. What the master writes is typed on the termi
 discipline: echo, editing, Ctrl+C); what the terminal shows is what the master reads. Closing the master
 hangs the line up (SIGHUP, then end of file and `EIO`).
 
-### sys.ioctl(fd, op[, arg])
-A terminal's ioctls, by Linux's names:
+### sys.ioctl(fd, op, ...)
+What a file's driver does besides reading and writing. **A device's** file takes its device's [methods](/devices/), by name, with their
+arguments: `sys.ioctl(fd, "walk", 3)`. A command waits until the device can take it, not until it has ended. On the file of any device with [queues](/concepts/queues/) there are two of the
+kernel's own: `next([queue[, n]])`, the next item, waited for, and `subscribe([queue, ...])`, which queues the file is given.
+[/dev and /sys](/mcos/dev/#a-devices-methods-are-its-ioctls) has them all, and their errnos.
+
+**A terminal's**, by Linux's names:
 
 | op | Does |
 |---|---|
@@ -273,26 +282,8 @@ A terminal's ioctls, by Linux's names:
 | `TIOCSWINSZ` | A pty's size, `{columns, rows}`; sends `SIGWINCH` to the program in front. |
 | `TIOCSTI` | Puts bytes into the input as if typed. |
 
-A socket's ioctls are described in [Networking](/mcos/networking/). A device file's are its
-device's methods, by name, with their arguments (`sys.ioctl(fd, "setStrength", 16)`), a sound
-card's OSS names too, and two of the kernel's own, on the file of any device with
-[queues](/concepts/queues/): `read([queue[, n]])`, the next item (`nil`: none yet), and
-`listen([queue, ...])`, which queues the file is given.
-
-**An ioctl never waits.** One that can't be done yet says so at once: nothing to read is `nil`, a busy
-device `EBUSY`. To wait, ask again after a `sys.poll`; the [devices library](/mcos/devices-library/) does
-just that, and is what most programs want:
-
-<!-- lua-fragment -->
-```lua
-local item = sys.ioctl(fd, "read", "events")
-while not item do
-  sys.poll({[fd] = {PRI = true, queues = {"events"}}})
-  item = sys.ioctl(fd, "read", "events")
-end
-```
-
-See [/dev](/mcos/dev/) for the same with an action. Anything else fails with `ENOTTY` or `EINVAL`.
+**A sound card's** has [OSS's names](/mcos/dev/#sound) too, and **a socket's** are in [Networking](/mcos/networking/#ioctls). Anything else
+fails with `ENOTTY` or `EINVAL`.
 
 ## Sockets
 
@@ -300,19 +291,27 @@ See [Networking](/mcos/networking/) for how they behave.
 
 ### sys.socket([kind[, domain]]) → fd
 `"dgram"` (UDP, the default) or `"stream"` (TCP), over the network cards. With the domain `"inet"`, a
-`"stream"` is a connection to [the internet](/mcos/networking/#the-internet), through an internet card.
+socket is one on [the internet](/mcos/networking/#the-internet), through an internet card, and `address` below is a host's name or
+address.
 ### sys.bind(fd, port) → port
+The port it's on.
 ### sys.sendto(fd, data, address, port) → count
+Sends a datagram.
 ### sys.recvfrom(fd) → data, address, port
+The next datagram, and who sent it. It waits for one.
 ### sys.recvmsg(fd) → data, address, port, info
 As `recvfrom`, and where the datagram came in: `{interface, to, distance}` (the card's interface name,
 its address, and how far the datagram came, in blocks), as `recvmsg`'s `IP_PKTINFO` says.
+Not on an `"inet"` socket.
 ### sys.listen(fd[, backlog]) → true
+Takes connections on its port.
 ### sys.accept(fd) → fd, address, port
+The next connection, a new descriptor, and who opened it. It waits for one.
 ### sys.connect(fd, address, port[, options]) → true
-Waits until it's open. On an `"inet"` socket `address` is a host's name or address, and
-`{tls = true}` makes the connection TLS's.
+Waits until it's open. On an `"inet"` socket `{tls = true}` makes the connection TLS's. On a socket set `O_NONBLOCK` it's
+`EINPROGRESS` at once: `sys.poll`'s `OUT` says when it's done, and `connect` again how it went (`EALREADY`: not yet).
 ### sys.shutdown(fd) → true
+No more will be sent: the other end reads its end, and reading goes on.
 
 ## The computer
 
@@ -440,19 +439,11 @@ metatable, the kernel's too. They're yours to use: only be sure they return.
 
 ## A complete example
 
-A program that logs the weather to a file. It reads a weather sensor's file, which gives a line each time
-the weather changes (see [/dev](/mcos/dev/)), and adds the time. It opens the log for each line, as a
-disk's file shows what's written only once it's closed.
+A program that logs the weather to a file, as most are written: the sensor by the [devices library](/mcos/devices-library/), the log by
+`io`. It opens the log for each line, as a disk's file shows what's written only once it's closed.
 
 ```lua
--- /home/weather.lua
-local sys = require("sys")
-local sensor = assert(io.open("/dev/weather0"))
-while true do
-  local line = sensor:read("l")          -- waits for the next change
-  if not line then break end
-  local log = assert(io.open("/home/weather.log", "a"))
-  log:write(os.date(), " ", line, "\n")
-  log:close()
-end
+{% include weather-log.lua %}
 ```
+
+[Programming with sys](/mcos/sys-guide/) has programs that use `sys` itself.

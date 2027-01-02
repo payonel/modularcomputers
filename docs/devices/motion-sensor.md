@@ -29,32 +29,22 @@ running computer powers it.
 
 ## In mcos
 
-`/dev/motion0` (`motion1` for the next) is a read-only file, an event a line:
+With the [devices library](/mcos/devices-library/), its `next` waits for the next [event](#events):
 
-```
-minecraft:pig 1.5 -3.0 0.0
-```
-
-That is `mob forward right up`: the entity's type and where it is, in blocks, from its computer's
-middle (1.5 ahead and 3 to its left). A read with nothing waiting waits for the next event, as a keyboard does, and `poll`
-reports the file readable (`IN`) while one waits. When events were dropped, a line `lost n` comes
-before the next one. Opening it to write fails with `EACCES`.
-
-```sh
-head -n 3 /dev/motion0
-tail -f /dev/motion0
+```lua
+local devices = require("devices")
+local sensor = assert(devices.open("motion0"))  -- (motion1 for the next)
+local seen = sensor.next()                     -- waits for one
+print(seen.name, seen.at.forward, seen.at.right, seen.at.up)
+local soon = devices.event(sensor, 5)        -- or for 5 seconds at most: nil, when nothing came
 ```
 
-The [devices library](/mcos/devices-library/) gives the events as tables, with numbers for their coordinates:
-`devices.open("motion0").read()` waits for the next one, and `devices.event(sensor, 5)` waits at most that
-long. The file's ioctls are the sensor's methods, by name, in any open mode, and `read`, which
-[never waits](/mcos/dev/#a-devices-methods-are-its-ioctls) (`nil`: none yet; `sys.poll`'s `PRI` says when). A
-sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
-[The sys library](/mcos/sys-api/)).
+Where is in blocks, from its computer's middle: 1.5 forward and -3 right is ahead and to its left. Each file
+open on the sensor is given everything from its opening on: two programs each see it all.
 
-Each file open on the sensor gets everything from its opening on (a program and a `tail -f` each see it
-all). Within one file, its lines and `read` take from the same events, in order: one read as a line
-is gone from that file's `read`, and the other way round.
+From the shell, [`evtest motion0`](#with-evtest) prints them as they come. Its state is nothing but what it is, so it has only what
+every device has in [`/sys`](/mcos/dev/#sys-the-devices-as-text); `/dev/motion0` has no bytes, and its
+[ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are `next`, `subscribe` and the methods every device has.
 
 ## With evtest
 
@@ -82,7 +72,7 @@ What it saw waits in its one [queue](/concepts/queues/), `events`: at the board,
 
 <!-- lua-fragment -->
 ```lua
-local event = sensor.read()  -- {seq = 7, event = "motion", name = "minecraft:pig", at = {forward = 1.5, right = -3.0, up = 0.0}}
+local event = sensor.next()  -- {seq = 7, event = "motion", name = "minecraft:pig", at = {forward = 1.5, right = -3.0, up = 0.0}}
 ```
 
 | Field | Value |
@@ -107,13 +97,9 @@ middle and front, so a case and a golem facing the same way agree. So a program 
 ### Wait for something to come near
 
 ```lua
-local f = io.open("/dev/motion0")
-local line = f:read("l")  -- blocks until the sensor has an event
-print("something moved: " .. line)
+local sensor = assert(require("devices").open("motion0"))
+print("something moved: " .. sensor.next().name)  -- waits until the sensor sees one
 ```
-
-`read("l")` waits until the sensor has an event, then returns it as `mob forward right up`. Run it with
-`lua /watch.lua`.
 
 ### An alarm that never stops watching
 
@@ -122,7 +108,7 @@ print("something moved: " .. line)
 ```
 [Download motion-alarm.lua](/examples/motion-alarm.lua)
 
-The `while true do` loop is the program's whole event loop: it sleeps in `read` until something
+The `while true do` loop is the program's whole event loop: it sleeps in `next` until something
 moves. It needs a [redstone card](/devices/redstone-card/) as well, for the alarm's output. See
 [Writing programs](/mcos/programs/).
 
@@ -141,4 +127,4 @@ moves. It needs a [redstone card](/devices/redstone-card/) as well, for the alar
 [Download motion-nearlight.lua](/examples/motion-nearlight.lua)
 
 Put the [redstone card](/devices/redstone-card/) in the same computer, and a lamp on top of it.
-`read` gives the coordinates as numbers, so the distance is plain arithmetic.
+`next` gives the coordinates as numbers, so the distance is plain arithmetic.

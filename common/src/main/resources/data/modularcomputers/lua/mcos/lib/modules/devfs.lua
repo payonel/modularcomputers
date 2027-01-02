@@ -1,19 +1,20 @@
 -- devfs: /dev, devices as files, as Linux's devtmpfs. The kernel's own: console (its console tty),
 -- tty (the opening process's own terminal), null and zero; and every device on the bus, by the
--- kernel's name for it (eeprom, storage0, internet0). What a device's file reads and writes is its
--- data: a disk's bytes (as a block device's: read, written and sought by byte offset; a disk with a
--- filesystem, hfs, refuses them: EMEDIUMTYPE), a sound card's samples (OSS's dsp, its ioctls the
--- format), what its get returns (its state, taken at the first read; a driver may name other
--- methods), or, with no state to give, the items of its queues (a sensor's events, a piston's results:
--- a line each); and what's written (a line at a time through its driver, each
--- calling the method it names, else all of it going to its set at close); a
--- device with none of those reads as what it is. Every device file's ioctls are its device's
--- methods, by name (its own API, as a Linux device's ioctls are), and two of the kernel's own, for a
--- device with queues: read([queue[, n]]) and listen([queue, ...]) (see "queues"); it's ready for poll
--- (PRI) while a queue it listens to has something. An open file holds the device's id: it reaches that
--- device or fails (ENODEV, and the kernel reads the bus again), whatever happens to the names
--- meanwhile. The names come from the kernel's view of the bus (k.devices), which may be a moment
--- behind: no lookup here makes a board call.
+-- kernel's name for it (eeprom, storage0, internet0). A device's file is read and written (read(2),
+-- write(2)) only where the device has bytes: a raw disk's (a block device's: by byte offset; one with a
+-- filesystem, hfs, refuses them: EMEDIUMTYPE), a terminal's, the EEPROM's image (written whole, at
+-- close), a sound card's samples (OSS's dsp); any other's reads and writes are EINVAL, as Linux's are on
+-- a device with none. A device's state as text is in /sys.
+--
+-- What a device does is its file's ioctls: its methods, by name (its own API, as a Linux device's
+-- ioctls are), tables in and out; an action given while it can't be taken waits its turn. And two of
+-- the kernel's own, for a device with queues: next([queue[, n]]), its next item, waiting for one, and
+-- subscribe([queue, ...]), which queues the file is given (see "queues"). On a file set O_NONBLOCK none of them
+-- waits. It's ready for poll (PRI) while a queue it's subscribed to has something.
+--
+-- An open file holds the device's id: it reaches that device or fails (ENODEV, and the kernel reads the
+-- bus again), whatever happens to the names meanwhile. The names come from the kernel's view of the bus
+-- (k.devices), which may be a moment behind: no lookup here makes a board call.
 local k, vfs = ...
 
 local fail = vfs.fail
@@ -25,22 +26,22 @@ local TENTH = 2 -- a tenth of a second, in ticks (VTIME's unit; 20 ticks a secon
 -- A raw read's wait, POSIX's MIN and TIME: VMIN 0 and VTIME 0, what's there now; VMIN 0, the first
 -- byte, or VTIME tenths of a second pass ("": none); VTIME 0, VMIN bytes (or all of n); else the
 -- first byte, then VMIN bytes, or VTIME after the last came. Its answer, or k.BLOCK ('request'
--- keeps its timer; the process wakes at its deadline).
-local function rawread(t, n, p, request)
+-- keeps its timer; the process wakes at its deadline). One that mustn't wait ('now') takes what's there.
+local function rawread(t, n, p, request, now)
   local min, time = t.flags.vmin, t.flags.vtime
   local have = t:pending()
   local want = math.min(min, n)
-  if have > 0 and have >= want or min == 0 and time == 0 then
+  if have > 0 and (have >= want or now) or min == 0 and time == 0 then
     return t:read(n) or ""
   elseif time == 0 or have == 0 and min > 0 then
     return k.BLOCK
   end
-  local now = k.now()
+  local at = k.now()
   if min > 0 and have ~= request.seen then
-    request.seen, request.deadline = have, now + time * TENTH -- (the timer starts again at each byte)
+    request.seen, request.deadline = have, at + time * TENTH -- (the timer starts again at each byte)
   end
-  request.deadline = request.deadline or now + time * TENTH
-  if now >= request.deadline then
+  request.deadline = request.deadline or at + time * TENTH
+  if at >= request.deadline then
     return t:read(n) or ""
   end
   p.wakeat = request.deadline
@@ -64,7 +65,7 @@ function k.ttyfile(t)
       if t.hungup then
         return ""
       elseif not t.flags.icanon and p then
-        return rawread(t, n, p, request)
+        return rawread(t, n, p, request, self.nonblock)
       end
       local data = t:read(n)
       if data == nil then
@@ -116,8 +117,10 @@ local devices = {
   end),
 }
 
-local DISK = "storage" -- a disk's device type: its file is a block device's
-local SOUND = "sound" -- a sound card's: its file is OSS's /dev/dsp
+-- The types of the devices that have bytes: a disk (a block device's file), a sound card (OSS's /dev/dsp),
+-- the EEPROM (its image) and a terminal.
+local DISK, SOUND, EEPROM, TERMINAL = "storage", "sound", "eeprom", "terminal"
+local BYTES = "data" -- a terminal's queue of the bytes typed
 local NOT_FOUND = "not_found" -- the board's why for what isn't there (a method a device hasn't)
 
 -- What a path in /dev names: one of the kernel's devices (its maker), or a bus device (every one
@@ -141,29 +144,6 @@ local function failed(why, errno, failure)
     return fail("ENODEV")
   end
   return fail(errnoof(failure, errno or "EIO"))
-end
-
--- Drivers, by device type: a device whose data is a table, not text, has one on the boot disk
--- (k.driver), which makes it text, as Linux's interfaces are (lines, words), never Lua's syntax:
--- get(...) is what a read gives (an item's line, or the state), from the answers of the methods
--- its reads names (get alone when it names none); line(text), if it has one, is the device's
--- method a line written calls and its arguments (nil: not a line it takes), each taking effect as
--- it's written, as a sysfs attribute's write does, the device's own method and no other door (the
--- user's); failed(answer), if it has one, is why a call that answered meant it failed (nil: it
--- didn't). It's looked for the first time a file of that type is opened, and
--- remembered (false: none), so a type costs nothing until it's used, and a type without one costs
--- one look.
-local drivers = {}
-
--- A device's driver (false: none), looked for once a type.
-local function driverof(device)
-  local kind = device.type or ""
-  local driver = drivers[kind]
-  if driver == nil then
-    driver = k.driver(kind) or false
-    drivers[kind] = driver
-  end
-  return driver
 end
 
 -- ---- queues -------------------------------------------------------------------------------------
@@ -471,16 +451,15 @@ end
 --     ends the wait.
 --   limit of a lossless queue of its own: its results fill it, as a reader's full pipe holds them up
 --     (with no such reader there's always room: they're taken, or dropped). That reader's read ends it.
--- An ioctl never waits (the user's: as the board): refused so, it's EBUSY, and poll's OUT is for when it
--- can be asked again. A line written and a state read wait for that, the calling thread only.
+-- Refused so, the calling thread waits for that, it alone, and the command's given again; on a file set
+-- O_NONBLOCK it's EBUSY, and poll's OUT is for when it can be asked again.
 -- The queue it waits on is emptied first (into its readers' pipes), so its interrupt is down and the
 -- next is news; what was in it may be that news already (it came between the refusal and the look), so
 -- then it's asked again at once. A queue that can't be emptied (a reader's pipe is full) would end
 -- a wait at once, so then it's asked again each tick. It's asked at most once a tick unless
--- something came (the board's state changes a tick at a time). A stop of the device, or of the one it
--- waits on, ends the wait: what the threads were feeding it was stopped (ECANCELED); a line "stop"
--- written is one. Without a syscall to block (a file closing as its process ends), it's EBUSY.
-local stopped = {} -- by device id: how many stops it's had
+-- something came (the board's state changes a tick at a time). A stop its own process gives the device,
+-- or the one it waits on, ends the wait: what its threads were feeding it was stopped (ECANCELED).
+local stopped = {} -- by device id: how many stops each process gave it (weakly: one that ended is forgotten)
 local refused = {} -- by device id: what its last refusal waits for (give's), till that's come
 local COMMAND_TRIES = 4 -- times a command is asked again at once, news having come with each refusal
 
@@ -493,19 +472,19 @@ local function hear(id, name, empty)
   end
 end
 
--- Whether a stop of the device, or of the one it waits on, came since the request began waiting.
+-- How many times the calling process has stopped a device.
+local function stops(id)
+  return stopped[id] and stopped[id][k.caller] or 0
+end
+
+-- Whether its process stopped the device, or the one it waits on, since the request began waiting.
 local function cancelled(request)
   for device, count in pairs(request.stops) do
-    if (stopped[device] or 0) ~= count then
+    if stops(device) ~= count then
       return true
     end
   end
   return false
-end
-
--- Whether a call is a stop (a line "stop" written calls it too).
-local function isstop(method)
-  return method == "stop"
 end
 
 -- Whether what a refusal waits for can't have come: nothing taken from the queue it waits on since it
@@ -537,8 +516,9 @@ local function give(device, method, ...)
     local answer = table.pack(k.invoke(id, method, ...))
     if answer[1] then
       refused[id] = nil
-      if isstop(method) then
-        stopped[id] = (stopped[id] or 0) + 1
+      if method == "stop" then
+        stopped[id] = stopped[id] or setmetatable({}, {__mode = "k"})
+        stopped[id][k.caller] = stops(id) + 1
       end
       return table.unpack(answer, 1, answer.n)
     end
@@ -561,31 +541,29 @@ local function give(device, method, ...)
   end
 end
 
--- give, waiting until the device can take it: k.BLOCK meanwhile.
-local function command(device, method, ...)
+-- give, waiting until the device can take it (k.BLOCK meanwhile), unless it mustn't ('now').
+local function command(device, now, method, ...)
   local request = k.request
-  if request and request.waiting then
-    if cancelled(request) then
-      return nil, "stopped", "ECANCELED"
-    elseif waitson(request.waiting) then
-      return k.BLOCK
-    end
-  elseif request then
-    request.stops = {[device.id] = stopped[device.id] or 0}
+  if now then
+    return give(device, method, ...)
+  elseif not request.waiting then
+    request.stops = {[device.id] = stops(device.id)}
+  elseif cancelled(request) then
+    return nil, "stopped", "ECANCELED"
+  elseif waitson(request.waiting) then
+    return k.BLOCK
   end
   local answer = table.pack(give(device, method, ...))
   local wait = not answer[1] and answer[5]
-  if request then
-    request.waiting = wait or nil
-    if wait then
-      request.stops[wait.id] = request.stops[wait.id] or stopped[wait.id] or 0
-      if not wait.full then
-        hear(wait.id, wait.queue, wait.empty)
-      end
-      return k.BLOCK
+  request.waiting = wait or nil
+  if wait then
+    request.stops[wait.id] = request.stops[wait.id] or stops(wait.id)
+    if not wait.full then
+      hear(wait.id, wait.queue, wait.empty)
     end
+    return k.BLOCK
   end
-  return table.unpack(answer, 1, wait and 4 or answer.n)
+  return table.unpack(answer, 1, answer.n)
 end
 
 -- The queue of a device's results (a lossless one), or nil: it takes no commands.
@@ -614,6 +592,48 @@ local function working(id, queue)
   end
 end
 
+-- A device's sync, waited for: true once it's idle (or, a sound card, once all that was queued has
+-- played), k.BLOCK till then (EAGAIN, if it mustn't wait). The queue its news comes in: its results', or
+-- with none, the one it has.
+local function sync(device, now)
+  local id, request = device.id, k.request
+  while true do
+    if request.waiting and waitson(request.waiting) then
+      return k.BLOCK
+    end
+    local ok, idle, failure = k.invoke(id, "sync")
+    if not ok then
+      return nil, idle, nil, failure
+    elseif idle then
+      return true, true
+    elseif now then
+      return fail("EAGAIN")
+    end
+    request.waiting = working(id, resultsof(device) or next(device.queues))
+    if request.waiting then
+      return k.BLOCK
+    end
+  end
+end
+
+-- A device's method as its file's ioctl calls it (and a line written to the method's file in /sys): true and its
+-- values; k.BLOCK, waiting; or nil, its why, an errno (nil: the failure says) and the failure itself.
+local function call(device, now, method, ...)
+  if not k.offered(device, method) then -- (the kernel's own: not there, as the board says of a method it hasn't)
+    return nil, NOT_FOUND, nil, {why = NOT_FOUND, kind = "method", value = method}
+  elseif method == "setLabel" then
+    local ok, why, errno = k.setlabel(device, ...)
+    if ok then
+      return true -- (alone: nothing to answer)
+    end
+    return nil, why, errno
+  elseif method == "sync" then
+    return sync(device, now)
+  end
+  return command(device, now, method, ...)
+end
+k.call = call
+
 -- Whether a device can take a command now, for poll's OUT: what last refused one has come, and it's idle,
 -- as is the one it waited on (a crafting card's robot). It's asked at most once a tick unless something
 -- came, as any wait for a device. (What held it can hold it yet, a field say: a command asked again may be
@@ -629,29 +649,82 @@ end
 
 -- ---- files --------------------------------------------------------------------------------------
 
--- The file of a device with queues and no state to read (a sensor, a piston, a card's log): each item
--- of the queues it listens to is a line (its driver's), in seq order, and a read with none waiting
--- waits for one, as a keyboard's does. Ready to poll (IN) while one waits.
-local function streamfile(reader, driver)
-  local line, at = "", 0
+-- The read and write of a file with no bytes: EINVAL, as Linux's on a device whose driver has none.
+local function none()
+  return fail("EINVAL")
+end
+
+-- A terminal's file: the bytes typed at it (one the console reads from too: what it takes is gone, as a
+-- serial line with two readers), and what's written to it.
+local function terminalfile(device, reader)
+  return {
+    type = "device",
+    events = function(self, wanted)
+      local heard = reader and reader.pipes[BYTES]
+      return {IN = wanted.IN and heard ~= nil and ready(reader, {[BYTES] = true}), OUT = true}
+    end,
+    read = function(self, n)
+      if not reader.pipes[BYTES] then
+        return fail("EINVAL") -- (it isn't subscribed to them)
+      end
+      local got, item, failure = nextitem(reader, BYTES, n)
+      if got == nil then
+        return failed(item, nil, failure)
+      end
+      return got and item or k.BLOCK
+    end,
+    write = function(self, data)
+      local ok, why, failure = k.invoke(device.id, "write", data)
+      if not ok then
+        return failed(why, nil, failure)
+      end
+      return #data
+    end,
+  }
+end
+
+-- The EEPROM's file, its image: read as it was at the first read (from its start again, as it is then);
+-- written, kept for one set as it closes: all of it or none, as a firmware load's commit.
+local function imagefile(device)
+  local id = device.id
+  local data, at, written = nil, 0, nil
   return {
     type = "device",
     events = function(self)
-      return {IN = at < #line or ready(reader, reader.pipes)}
+      return {IN = true, OUT = true}
+    end,
+    seek = function(self, whence, offset)
+      if whence ~= "set" or offset ~= 0 then
+        return fail("ESPIPE")
+      end
+      data, at = nil, 0
+      return 0
     end,
     read = function(self, n)
-      if at >= #line then
-        local got, item, failure = nextitem(reader)
-        if got == nil then
-          return failed(item, nil, failure)
-        elseif not got then
-          return k.BLOCK
+      if data == nil then
+        local ok, got, failure = k.invoke(id, "get")
+        if not ok then
+          return failed(got, nil, failure)
         end
-        line, at = driver.get(item), 0
+        data = got or ""
       end
-      local chunk = line:sub(at + 1, at + n)
+      local chunk = data:sub(at + 1, at + n)
       at = at + #chunk
       return chunk
+    end,
+    write = function(self, bytes)
+      written = written or {}
+      written[#written + 1] = bytes
+      return #bytes
+    end,
+    close = function(self)
+      if written then
+        local ok, why, failure = k.invoke(id, "set", table.concat(written))
+        if not ok then
+          return failed(why, nil, failure)
+        end
+      end
+      return true
     end,
   }
 end
@@ -730,9 +803,9 @@ end
 -- format plays on first. Its ioctls, by OSS's names: SNDCTL_DSP_SPEED (a rate), SNDCTL_DSP_SETFMT
 -- (AFMT_U8, AFMT_S16_LE, AFMT_IMA_ADPCM), SNDCTL_DSP_CHANNELS (1 or 2), each answering what it's
 -- set to; SNDCTL_DSP_GETODELAY (bytes queued), SNDCTL_DSP_RESET (they're dropped), SNDCTL_DSP_SYNC
--- (whether they've all played: an ioctl never waits; its events say when). The card's own settings beyond OSS's (an ADPCM block's bytes) are its
+-- (waits until they've all played). The card's own settings beyond OSS's (an ADPCM block's bytes) are its
 -- methods, as any device file's ioctls (setFormat). Open to read, it's a reader of the card's events (how
--- full its buffer is), by the read ioctl; it records nothing, so read(2) is EBADF. Open only to read
+-- full its buffer is), by the next ioctl; it records nothing, so it has no bytes to read. Open only to read
 -- ('plays' false) it sets nothing: who watches a card leaves what it plays alone.
 local function dspfile(device, plays)
   local id = device.id
@@ -780,12 +853,14 @@ local function dspfile(device, plays)
       end
       return true
     end,
-    SNDCTL_DSP_SYNC = function()
-      local done, played, failure = k.invoke(id, "sync")
-      if not done then
-        return failed(played, nil, failure)
+    SNDCTL_DSP_SYNC = function(_, now)
+      local done, why, errno, failure = sync(device, now)
+      if done == nil and errno then
+        return fail(errno)
+      elseif done == nil then
+        return failed(why, nil, failure)
       end
-      return played
+      return done -- (or k.BLOCK, till it has)
     end,
   }
   -- Takes the card's events, and hears of its next, which says there's room: how many came.
@@ -835,224 +910,13 @@ local function dspfile(device, plays)
       if not f then
         return fail("ENOTTY") -- (not OSS's: the card's own methods, by the device file)
       end
-      return f(arg)
+      return f(arg, self.nonblock)
     end,
+    read = none,
   }
 end
 
--- An open device file: reads from what get gave (taken at the first read, through its driver if it
--- has one); writes, a line at a time as they come with a line driver, otherwise kept for one set at
--- close (the EEPROM's image: all of it or none, as a firmware load's commit); or, with no state to
--- read, its queues' items (streamfile).
--- (Which of them the open's mode allows is the VFS's to enforce.)
--- A device with nothing to read or write (no get, no set, no queues its driver makes lines of): its file says what it is, its
--- type, id, slot, label and methods, a line each (its methods are its ioctls).
-local function aboutfile(device)
-  local methods = k.methods(device)
-  local text = table.concat({"type " .. tostring(device.type), "id " .. tostring(device.id), "path " .. (device.path or "-"),
-    "label " .. (device.label or "-"), "methods " .. table.concat(methods, " ")}, "\n") .. "\n"
-  local at = 0
-  return {
-    type = "device",
-    events = function(self)
-      return {IN = true}
-    end,
-    read = function(self, n)
-      local chunk = text:sub(at + 1, at + n)
-      at = at + #chunk
-      return chunk
-    end,
-    seek = function(self, whence, offset)
-      if whence ~= "set" or offset ~= 0 then
-        return fail("ESPIPE")
-      end
-      at = 0
-      return 0
-    end,
-  }
-end
-
--- Whether a device has actions a program gives it: a lossless queue of its own, their results'.
-local function acts(device)
-  for _, lossless in pairs(device.queues) do
-    if lossless then
-      return true
-    end
-  end
-  return false
-end
-
-local function devicefile(device, mode, reader)
-  local plus = mode:find("+", 1, true)
-  local reads, writes = mode:sub(1, 1) == "r" or plus, mode:sub(1, 1) ~= "r" or plus
-  local driver = driverof(device)
-  local methods = driver and driver.reads or {"get"} -- (the methods a read gives the answers of: its driver knows its type's)
-  local readable = (driver and driver.reads or device.get) ~= nil
-  local lines = driver and driver.line
-  local writable = (lines or device.set) ~= nil -- (lines is false with no driver: never "~= nil" alone)
-  local streams = driver and driver.get and not readable and next(device.queues) ~= nil
-  if not (readable or writable or streams) then
-    if writes then
-      return fail("EACCES")
-    end
-    return aboutfile(device)
-  end
-  -- (A device that takes no text can still be given actions through a file open to write: its ioctls, on
-  -- a file with no pipes to read. What's written to it is EINVAL, as to a file with no write of its own.)
-  if (reads and not (readable or streams)) or (writes and not (writable or acts(device))) then
-    return fail("EACCES")
-  end
-  local id = device.id
-  local stream = streams and reads and streamfile(reader, driver)
-  if stream and not writes then
-    return stream
-  end
-  local data, at = nil, 0
-  local written = nil -- what's been written: all of it (kept for close), or a line not yet ended
-  local absorbing, before = nil, nil -- the write whose bytes are in 'written', while it waits; what was there before it
-  -- A line written: the method it calls, at once (its driver's).
-  local function set(text)
-    local call = table.pack(lines(text))
-    if call[1] == nil then
-      return fail("EINVAL")
-    end
-    local ok, why, errno, failure = command(device, table.unpack(call, 1, call.n))
-    if ok == k.BLOCK then
-      return k.BLOCK
-    elseif not ok then
-      return failed(why, errno or "EINVAL", failure)
-    end
-    if driver.failed and driver.failed(why) then
-      return fail("EINVAL") -- (its answer meant it failed: an operator's command that didn't succeed)
-    end
-    return true
-  end
-  local file = {
-    type = "device",
-    -- As a sysfs attribute, for poll: always readable (IN, a read gives the state at once); PRI while
-    -- its queues have something (withmethods), as a GPIO's value file once it has changed.
-    events = function(self)
-      return {IN = true, OUT = writable}
-    end,
-    -- Back to the start (the only place it seeks to): the next read takes get anew, so what has
-    -- happened so far is in it, and the lossy queues' items go (PRI is for what changes after);
-    -- a lossless one's never do.
-    seek = function(self, whence, offset)
-      if whence ~= "set" or offset ~= 0 then
-        return fail("ESPIPE")
-      end
-      data, at = nil, 0
-      if reader then
-        local lossy = {}
-        for name, pipe in pairs(reader.pipes) do
-          lossy[name] = not pipe.lossless and pipe or nil
-        end
-        if next(lossy) then
-          begin(reader, lossy)
-        end
-      end
-      return 0
-    end,
-    read = function(self, n)
-      if data == nil then
-        local answers = {}
-        for i, method in ipairs(methods) do
-          local ok, got, errno, failure = command(device, method)
-          if ok == k.BLOCK then
-            return k.BLOCK -- (a buffered device's get waits its turn)
-          elseif not ok then
-            return failed(got, errno, failure)
-          end
-          answers[i] = got
-        end
-        data = driver and driver.get(table.unpack(answers, 1, #methods)) or tostring(answers[1] or "")
-      end
-      local chunk = data:sub(at + 1, at + n)
-      at = at + #chunk
-      return chunk
-    end,
-    write = function(self, bytes)
-      if not writable then
-        return fail("EINVAL")
-      elseif not lines then
-        written = written or {}
-        written[#written + 1] = bytes
-        return #bytes
-      end
-      local request = k.request
-      if absorbing and absorbing ~= request then
-        written = before -- (a write that waited and never came back, EINTR or a cancel: its bytes go)
-        absorbing = nil
-      end
-      if not (request and request.absorbed) then
-        before = written
-        written = (written or "") .. bytes
-        if request then
-          request.absorbed = true -- (asked again after a block: these bytes are in already)
-          absorbing = request
-        end
-      end
-      while true do
-        local line, rest = written:match("^([^\n]*)\n(.*)$")
-        if not line then
-          break
-        end
-        local ok, why, errno = set(line)
-        if ok == k.BLOCK then
-          return k.BLOCK -- (a buffered device busy: this line and the rest wait their turn)
-        elseif not ok then
-          written, absorbing = nil, nil
-          return nil, why, errno
-        end
-        written = rest
-      end
-      absorbing = nil
-      return #bytes
-    end,
-    -- Before its last close: a last line with no end is sent (a busy device's waits, the closing
-    -- thread only, its descriptor still open), so its close sends nothing.
-    flush = function(self)
-      if lines and written ~= nil and written ~= "" then
-        local ok, why, errno = set(written)
-        if ok == k.BLOCK then
-          return k.BLOCK
-        end
-        written = nil
-        if not ok then
-          return nil, why, errno
-        end
-      end
-      return true
-    end,
-    close = function(self)
-      local value = written
-      written = nil
-      if lines then
-        return value == nil or value == "" or set(value) -- (a last line with no end)
-      elseif value then
-        local ok, why, failure = k.invoke(id, "set", table.concat(value))
-        if not ok then
-          return failed(why, nil, failure)
-        end
-      end
-      return true
-    end,
-  }
-  if not stream then
-    return file
-  end
-  -- A device whose file is its queues' items and that takes lines (an operator card): written so, read as those.
-  local unwritten = stream.events
-  stream.write, stream.flush, stream.close = file.write, file.flush, file.close
-  stream.events = function(self)
-    local now = unwritten(self)
-    now.OUT = writable
-    return now
-  end
-  return stream
-end
-
--- A queue's name a program gave that its device hasn't got (or its file doesn't listen to).
+-- A queue's name a program gave that its device hasn't got (or its file isn't subscribed to).
 local function noqueue(name)
   return nil, NOT_FOUND, "EINVAL", {why = NOT_FOUND, kind = "queue", value = type(name) == "string" and name or tostring(name)}
 end
@@ -1091,35 +955,19 @@ end
 -- Every device file, over what it reads and writes: its device's methods as its ioctls, by name,
 -- with their arguments as given (a device's own operations, as Linux's ioctls are; its own ioctls
 -- come first: OSS's on a sound card's), setLabel (the kernel's: the label on its item), and, for a
--- device with queues, the kernel's two:
---   read([queue[, n]]): the next item of a queue, or of any it listens to, in seq order; nil when
---     there's none yet. A queue of bytes must be named, and gives at most n. (A raw disk's own
---     read(offset, n) is the device's: a number first.)
---   listen([queue, ...]): the queues it reads and polls from now on (evdev's EVIOCSMASK); all of them,
---     when none are named.
--- Both are EBADF on a file open only to write, which has no pipes and holds no one up. None of them
--- waits, as no device's method does at the board: poll is the wait. PRI: a queue it listens to has
--- something (of those a poll's 'queues' names, when it has one). OUT: a device that
--- does one thing at a time can take a command (one it couldn't was EBUSY). ENODEV: the device is gone
--- (HUP to a poll).
+-- device with queues, the kernel's two (V4L2's VIDIOC_DQEVENT and VIDIOC_SUBSCRIBE_EVENT):
+--   next([queue[, n]]): the next item of a queue, or of any it's subscribed to, in seq order, waiting for
+--     one. A queue of bytes must be named, and gives at most n.
+--   subscribe([queue, ...]): the queues it's given and polled for, from now on; all of them, when none are
+--     named.
+-- Both are EBADF on a file open only to write, which has no pipes and holds no one up. They wait as any
+-- call does, unless the file is set O_NONBLOCK: an item that isn't there is EAGAIN then, a command that can't be
+-- taken EBUSY, a sync that isn't done EAGAIN. PRI: a queue it's subscribed to has something (of those a poll's
+-- 'queues' names, when it has one). OUT: a device that does one thing at a time can take a command. ENODEV: the
+-- device is gone (HUP to a poll).
 local function withmethods(d, device, reader)
   local id, own, events = device.id, d.ioctl, d.events
-  local close, flush = d.close, d.flush
-  if flush and reader then
-    -- (a file closing reads no more: its own full pipe mustn't hold up the last line it has to send)
-    d.flush = function(self)
-      leave(reader)
-      return flush(self)
-    end
-  end
-  -- Its reader, on a file still open to read (a close that a signal ended, EINTR, left it open: it reads on).
-  local function mine()
-    if reader then
-      readers[id] = readers[id] or {}
-      readers[id][reader] = true
-    end
-    return reader
-  end
+  local close = d.close
   d.close = function(self)
     if reader then
       leave(reader)
@@ -1129,10 +977,9 @@ local function withmethods(d, device, reader)
     end
     return true
   end
-  local queued = next(device.queues) ~= nil
   local calls = {}
-  function calls.read(name, n)
-    if not mine() then
+  function calls.next(name, n)
+    if not reader then
       return fail("EBADF")
     elseif name ~= nil and not reader.pipes[name] then
       return noqueue(name)
@@ -1143,10 +990,10 @@ local function withmethods(d, device, reader)
     if got == nil then
       return failed(item, item == "unnamed" and "EINVAL" or nil, failure)
     end
-    return got and item or nil
+    return got and item or k.BLOCK
   end
-  function calls.listen(...)
-    if not mine() then
+  function calls.subscribe(...)
+    if not reader then
       return fail("EBADF")
     end
     local names = {...}
@@ -1162,6 +1009,7 @@ local function withmethods(d, device, reader)
     listen(reader, device.queues, names)
     return true
   end
+  local queued = next(device.queues) ~= nil
   d.ioctl = function(self, op, ...)
     if own then
       local answer = table.pack(own(self, op, ...))
@@ -1171,17 +1019,13 @@ local function withmethods(d, device, reader)
     end
     if type(op) ~= "string" then
       return fail("ENOTTY")
-    end
-    if not k.offered(device, op) then -- (the kernel's own: not there, as the board says of a method it hasn't)
-      return nil, NOT_FOUND, "EINVAL", {why = NOT_FOUND, kind = "method", value = op}
-    end
-    if queued and calls[op] and type((...)) ~= "number" then
+    elseif queued and calls[op] then
       return calls[op](...)
-    elseif op == "setLabel" then
-      return k.setlabel(device, ...)
     end
-    local answer = table.pack(give(device, op, ...))
-    if answer[1] then
+    local answer = table.pack(call(device, self.nonblock, op, ...))
+    if answer[1] == k.BLOCK then
+      return k.BLOCK
+    elseif answer[1] then
       if op == "write" and d.wrote then
         d.wrote(#tostring((...)), answer[2])
       end
@@ -1199,7 +1043,7 @@ local function withmethods(d, device, reader)
     if commands and wanted.OUT then
       state.OUT = takes(device)
     end
-    if mine() then
+    if reader then
       local names, why, errno = polled(wanted, reader.pipes, reader.pipes)
       if not names then
         return nil, why, errno
@@ -1216,84 +1060,18 @@ local function withmethods(d, device, reader)
   return d
 end
 
--- A handle a device's method answered (an internet request), as a file of the program that asked: its
--- queues, read straight from it, as it has one reader (read(queue[, n]), the queue named: nil when
--- there's nothing yet), which of them poll's PRI is for (listen; or its 'queues'), and its own
--- methods, by name. None of them waits. Closing it calls its close.
--- Its bytes and tables aren't a file's: read and write are EINVAL, as on a KVM descriptor.
-function k.handlefile(handle)
-  local queues = {}
-  for name in pairs(board.queues(handle) or {}) do
-    queues[name] = true
-  end
-  local heard = queues
-  local calls = {}
-  function calls.read(name, n)
-    if not queues[name] then
-      return noqueue(name)
-    elseif n ~= nil and (math.type(n) ~= "integer" or n < 1) then
-      return fail("EINVAL")
-    end
-    local ok, item, failure = k.read(handle, name, n)
-    if not ok then
-      return nil, item, item == "bad_state" and "EINVAL" or "EIO", failure
-    end
-    return item
-  end
-  function calls.listen(...)
-    local names = {}
-    for i = 1, select("#", ...) do
-      local name = select(i, ...)
-      if not queues[name] then
-        return noqueue(name)
-      end
-      names[name] = true
-    end
-    heard = next(names) and names or queues
-    return true
-  end
-  local function refuse()
-    return fail("EINVAL")
-  end
-  return {
-    type = "device",
-    read = refuse,
-    write = refuse,
-    ioctl = function(self, op, ...)
-      if calls[op] then
-        return calls[op](...)
-      elseif type(op) ~= "string" then
-        return fail("ENOTTY")
-      end
-      local answer = table.pack(k.invoke(handle, op, ...))
-      if not answer[1] then
-        return nil, answer[2], errnoof(answer[3], "EINVAL"), answer[3]
-      end
-      return answered(answer)
-    end,
-    events = function(self, wanted)
-      local names, why, errno = polled(wanted, heard, queues)
-      if not names then
-        return nil, why, errno
-      end
-      local source = {handle}
-      for name in pairs(names) do
-        source[#source + 1] = name
-      end
-      if board.waitForInterrupt(0, source)[handle] then -- (a look: a wait of no time takes nothing)
-        return {PRI = true}
-      end
-      for name in pairs(names) do
-        k.listen(handle, name) -- (empty, all of them)
-      end
-      return {PRI = false}
-    end,
-    close = function(self)
-      k.invoke(handle, "close") -- (closed already, or its device gone: nothing to do)
-      return true
-    end,
-  }
+-- What the handles a device's methods answer are to the kernel (an internet card's request, its
+-- connection): lib/modules/handle.lua, loaded at the first.
+local handles
+function k.handles()
+  handles = handles or k.module("handle", k, {polled = polled, noqueue = noqueue, answered = answered})
+  return handles
 end
+
+-- The file of a device by its type, over its bytes; any other's has none.
+local FILES = {[DISK] = diskfile, [EEPROM] = imagefile, [TERMINAL] = terminalfile, [SOUND] = function(device, _, mode)
+  return dspfile(device, mode ~= "r")
+end}
 
 function fs:open(path, mode, process)
   local make, device = find(path)
@@ -1307,12 +1085,10 @@ function fs:open(path, mode, process)
   if next(device.queues) ~= nil and (mode:sub(1, 1) == "r" or mode:find("+", 1, true)) then
     reader = join(device)
   end
-  if device.type == DISK then
-    d = diskfile(device)
-  elseif device.type == SOUND then
-    d, why, errno = dspfile(device, mode ~= "r")
+  if FILES[device.type] then
+    d, why, errno = FILES[device.type](device, reader, mode)
   else
-    d, why, errno = devicefile(device, mode, reader)
+    d = {type = "device", read = none, write = none}
   end
   if not d then
     if reader then

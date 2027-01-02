@@ -1,7 +1,6 @@
 -- http: requests through the internet card, for wget and curl: its /dev file's request ioctl gives a
--- file for each request, whose queues are read as any device's (read's "actions", the request's result,
--- its status and headers, and "data", its body: take waits for what's to come), and closing it stops
--- it. request(url, options) makes one, following redirects when options.follow
+-- file for each request: next("actions") waits for its result, its status and headers, its body is read as any file's,
+-- and closing it stops it. request(url, options) makes one, following redirects when options.follow
 -- (each hop a new request, judged by the card again: a redirect can't lead it where a URL couldn't),
 -- up to MAX_REDIRECTS; it gives the response ({status, message, headers, url: where it came from})
 -- and its body ({read = function(n), close = function()}: read gives what's come, at most n bytes, "" at the end, or nil
@@ -59,23 +58,6 @@ local function said(why, failure)
   return table.concat(words, " ")
 end
 
--- A request's next item of a queue (of its data, at most n bytes; "" at its end), or nil, its failure
--- as words and the failure: an ioctl never waits, so poll does.
-local function take(page, queue, n)
-  while true do
-    local answer, why, _, failure = sys.ioctl(page, "read", queue, n)
-    if answer ~= nil then
-      return answer
-    elseif why == nil then
-      local ready
-      ready, why = sys.poll({[page] = {PRI = true, queues = {queue}}})
-    end
-    if why ~= nil then
-      return nil, said(why, failure), failure
-    end
-  end
-end
-
 function http.request(url, options)
   options = options or {}
   local path = options.device or card()
@@ -94,11 +76,12 @@ function http.request(url, options)
       sys.close(fd)
       return nil, said(err, failure), failure
     end
-    local result, failed, why = take(page, "actions")
+    local result, failed, _, cause = sys.ioctl(page, "next", "actions")
     if not (result and result.ok) then
       sys.close(page)
       sys.close(fd)
-      return nil, failed or said(result.why, result), why or result
+      cause = cause or result
+      return nil, said(failed, cause), cause
     end
     local response = result.result
     response.url = url
@@ -106,7 +89,11 @@ function http.request(url, options)
     if not (options.follow and REDIRECTS[response.status] and location) then
       local reader = {}
       function reader.read(_, n)
-        return take(page, "data", n)
+        local data, broke, _, cause = sys.read(page, n)
+        if not data then
+          return nil, said(broke, cause), cause
+        end
+        return data
       end
       function reader.close()
         sys.close(page)

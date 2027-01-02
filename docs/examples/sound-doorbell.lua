@@ -1,6 +1,6 @@
 -- A doorbell: when a button wired to the computer is pressed, play a two-tone chime ("ding-dong").
 --
--- The button's signal comes in on a redstone card, whose read waits for its next change: no busy
+-- The button's signal comes in on a redstone card, whose next waits for its next change: no busy
 -- wait. The chime is 16-bit, so the program sets the sound card's format, and makes the chime once.
 -- It's written to /dev/dsp, whose write waits while the card's buffer is full, and devices.sync waits
 -- until it has played out, so a second press while it rings does not pile up rings.
@@ -33,7 +33,7 @@ local redstone = assert(devices.open("redstone0"))
 
 local was = redstone.get({BUTTON})[BUTTON].level > 0 -- (whether the button is pressed)
 while true do
-  local change = assert(redstone.read("events")) -- waits until the card's signals change
+  local change = assert(redstone.next("events")) -- waits until the card's signals change
   if change.face == BUTTON then
     local now = change.level > 0
     if now and not was then

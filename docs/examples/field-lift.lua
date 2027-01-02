@@ -14,7 +14,7 @@ local function go(forward, up)
   local action = assert(card.move(forward, 0, up)) -- (its number)
   local moved
   repeat
-    moved = assert(card.read("actions")) -- the next result, waiting for it
+    moved = assert(card.next("actions")) -- the next result, waiting for it
   until moved.action >= action
   if not moved.ok then
     if moved.why == "blocked" then -- (the block in the way, - when none is named, and the face of what it holds that met it)

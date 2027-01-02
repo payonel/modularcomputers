@@ -4,8 +4,8 @@ section: Devices
 order: 100
 ---
 
-An internet card makes HTTP and HTTPS requests, and TCP connections, to the real internet. The card
-speaks HTTP and TLS itself, because a program's Lua cannot do TLS.
+An internet card makes HTTP and HTTPS requests, TCP connections and UDP datagrams to the real internet, and can take
+connections from it. The card speaks HTTP and TLS itself, because a program's Lua cannot do TLS.
 
 <div class="infobox" markdown="1">
 
@@ -14,8 +14,8 @@ speaks HTTP and TLS itself, because a program's Lua cannot do TLS.
 |---|---|
 | Type | `internet` |
 | Address | An expansion slot path such as `exp:0` |
-| Queues | `events` (its access log; lossy); a request's own, `actions` and `data` (lossless); a connection's own, `actions` and `data` (lossless), `events` (lossy) |
-| Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each request and connection, and each 4 KiB of a body read, or of a connection's data read or written, costs power (a server setting: see [Settings](/settings/#power-cost)) |
+| Queues | `events` (its access log; lossy); a request's own, `actions` and `data` (lossless); a connection's own, `actions` and `data` (lossless), `events` (lossy); a listener's own, `actions` (lossless) and `events` (lossy); a UDP port's own, `actions` (lossless) and `data` (lossy) |
+| Power | A little at rest (a server setting: see [Settings](/settings/#power-draw)); each request, connection and port opened, and each 4 KiB of a body read, or of a connection's or a UDP port's data read or written, costs power (a server setting: see [Settings](/settings/#power-cost)) |
 | Limits | How many requests are open per card and on the server, how much of a body waits unread per request, how big a request's body may be, how much a connection holds, and the timeouts: server settings ([Settings](/settings/#internet)) |
 | Info | `kind` (`internet`) |
 
@@ -40,6 +40,10 @@ response's body each request holds unread before its download waits for the prog
 settings: see [Settings](/settings/#internet)). When it is off, `request` fails with
 `{why = "denied", reason = "disabled", value = ""}`; with only connections off, `connect` does, its
 `value` `"connect"`.
+
+Taking connections (`listen`) and datagrams (`openUdp`) are each off until the operator turns them on, and a program
+chooses only among the ports they give. Who can reach those ports isn't the card's to judge: whoever the server's own network
+lets through, its firewall and its router.
 
 A request has timeouts: to connect, waiting with nothing read, and in all; and a response's status
 line and headers together have a most they may take. Each is a server setting (see
@@ -68,57 +72,40 @@ print(sys.read(irc))                                              -- waits for s
 sys.close(irc)
 ```
 
-Under both, the card is used as any device: through its file, `/dev/internet0` (`internet1` for the next card),
-whose ioctls are its methods by name (below), in any open mode. They
-[never wait](/mcos/dev/#a-devices-methods-are-its-ioctls), so a program that uses them waits with `sys.poll`:
+Sockets [take connections](/mcos/networking/#taking-connections) and send [datagrams](/mcos/networking/#datagrams) too. These two
+ways are what nearly every program wants.
+
+Under both, the card is used as any device, through its file, `/dev/internet0` (`internet1` for the next card),
+whose [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are its methods by name (below). What
+a method answers with is a file of the program's own, a new descriptor: nobody else sees it, and it's closed
+with `sys.close`, or as the program ends.
 
 ```lua
 local sys = require("sys")
 local card = assert(sys.open("/dev/internet0"))
 local page = assert(sys.ioctl(card, "request", "https://example.com/"))
-
--- The next thing in a queue of the request's, waiting for it.
-local function take(queue)
-  sys.poll({[page] = {PRI = true, queues = {queue}}})
-  return assert(sys.ioctl(page, "read", queue))
-end
-local result = take("actions")             -- how the request went: its response, or why it failed
+local result = assert(sys.ioctl(page, "next", "actions"))  -- waits: how the request went, its response or why it failed
 if result.ok then
-  print(result.result.status, take("data"))  -- the body, a piece at a time ("": its end)
+  print(result.result.status)
+  repeat
+    local piece = assert(sys.read(page))                   -- waits for some of the body; "" at its end
+    io.write(piece)
+  until piece == ""
 end
 sys.close(page)
 ```
 
-A request is a file of the program's own, a new descriptor, as a connection is: nobody else sees it, and
-it's closed with `sys.close`, or as the program ends. Its ioctls are `read` and `listen` on its two
-[queues](/concepts/queues/), and `close`; `sys.read` and `sys.write` on it fail with `EINVAL`.
-`sys.poll` gives it `PRI` while either queue has something (`listen` says which it's polled for), so one
-poll waits for many downloads.
+| A file answered by | Its bytes, by `sys.read` and `sys.write` | Its [queues](/concepts/queues/), by `next` | Its own ioctls |
+|---|---|---|---|
+| `request` | read: the body | `actions`, `data` | `close` |
+| `connect`, `accept` | read: what comes; write: what to send | `actions`, `data`, `events` | `write`, `shutdown`, `close` |
+| `listen` | none | `actions`, `events` | `accept` (waits for a connection), `close` |
+| `openUdp` | none (datagrams aren't a stream) | `actions`, `data` | `send`, `close` |
 
-Reading the file gives its **access log**, a line for each request as it ended, as a web server's:
-the method, the URL, the status (or `-` and why it failed: its why and its fields' values), how long it
-took and the bytes it brought. A request its program closed before its end is there too, as
-`stopped`.
+They wait as any file's do, and not at all with [`O_NONBLOCK`](/mcos/dev/#a-file-that-doesnt-wait). `sys.poll` gives `PRI` while a
+queue the file is subscribed to has something, and `IN` and `OUT` for its bytes, so one poll waits for many downloads.
 
-```
-GET https://example.com/ 200 143ms 1256
-POST https://example.com/paste 201 310ms 42
-GET http://10.0.0.1/ - 2ms 0 denied private 10.0.0.1
-CONNECT irc.libera.chat:6697 ok 210ms
-```
-
-A connection has one line, as it connected or didn't: `CONNECT`, its host and port, `ok` (or `-`, and
-why after the time), and how long it took.
-
-- **Reading** gives the next line; with none waiting, a read waits for one. `cat /dev/internet0`
-  shows them as they come (Ctrl+C stops it). The card keeps as many as its `events` queue holds:
-  when more come, the oldest go, and the next one read says how many did (a `lost n` line
-  before it). They go when the computer stops.
-- **Writing** is refused: opening it for writing fails with `EACCES`.
-- **poll:** `IN` and `PRI` while a line of the log waits. A request has its own descriptor to poll.
-
-An ioctl's answer is the method's (a handle as a descriptor, then its number). A method's failure is
-`nil`, its why, `EINVAL` (`EIO` for a `fault`), and the failure itself (below); a card that has gone is `ENODEV`.
+The card's own file has no bytes: its [access log](#the-access-log) is its `events`, by `next` or with `evtest`.
 
 ## With evtest
 
@@ -135,7 +122,7 @@ Testing ... (interrupt to exit)
 ```
 
 The fields are the ones in [the access log](#the-access-log); a connection is a `connect` event. What a request brings isn't printed: a request belongs
-to the program that made it. `cat /dev/internet0` prints the same log, shorter.
+to the program that made it.
 
 ## Failures
 
@@ -148,10 +135,10 @@ server's own error (Java's) never reaches a program; it goes to the server's log
 | why | fields | when |
 |---|---|---|
 | `bad_argument` | `argument` (its position), `value` (as given), `expected`: `url`, `http`, `host`, `port`, `method`, or `header` | a request or a connection can't be made of it |
-| `bad_state` | `of`, `value`, `expected` | a request or a connection already closed (`of = "handle"`, `expected = "open"`) |
-| `denied` | `reason`, `value` (what was refused) | not allowed: `disabled` (the card is off, `""`, or connections are, `"connect"`), `port` (a port the operator refuses, `"25"`), `credentials` (the URL), `reserved_header` (the header), or the address judged (`"127.0.0.1"`): `admin` (the operator's deny list), `loopback`, `private`, `link_local`, `shared`, `reserved`, `multicast`, `unspecified`, `documentation`, `teredo`, `ipv6` (the host has only IPv6 addresses, and the server doesn't use them) |
-| `limit` | `of`, `max` | `open_requests` (the card's), `body` (its `max` in bytes), `server_requests` (every card's on the server), `memory` (the computer's RAM has no room for a connection's buffers); each `max` the server's setting as it is ([Settings](/settings/#internet)) |
-| `network` | `reason`, `message` (that reason's words) | in transit: `unknown_host` ("host not found"), `connection_refused` ("connection refused"), `timed_out` ("timed out"), `tls` ("secure connection failed"), `connection_lost` ("connection lost"); or the answer was bad: `not_http` ("not an HTTP response"), `bad_content_length` ("bad Content-Length"), `bad_chunk` ("bad chunked encoding"), `closed_early` ("connection closed early"), `headers_too_long` ("response headers too long") |
+| `bad_state` | `of`, `value`, `expected` | a handle already closed (`of = "handle"`, `expected = "open"`); a `shutdown` of a connection not connected, or said already |
+| `denied` | `reason`, `value` (what was refused) | not allowed: `disabled` (the card is off, `""`, or what was asked is: `"connect"`, `"listen"`, `"openUdp"`), `port` (a port the operator refuses, or doesn't give a program to listen on or open, `"25"`), `credentials` (the URL), `reserved_header` (the header), or the address judged (`"127.0.0.1"`): `admin` (the operator's deny list), `loopback`, `private`, `link_local`, `shared`, `reserved`, `multicast`, `unspecified`, `documentation`, `teredo`, `ipv6` (the host has only IPv6 addresses, and the server doesn't use them) |
+| `limit` | `of`, `max` | `open_requests` (the card's), `body` (its `max` in bytes), `server_requests` (every card's on the server), `memory` (the computer's RAM has no room for a connection's or a UDP port's buffers), `datagram` (longer than UDP takes), `actions` (a UDP port's results unread have filled their queue); each `max` the server's setting as it is ([Settings](/settings/#internet)) |
+| `network` | `reason`, `message` (that reason's words) | in transit: `unknown_host` ("host not found"), `connection_refused` ("connection refused"), `timed_out` ("timed out"), `tls` ("secure connection failed"), `connection_lost` ("connection lost"), `no_route` ("no route to host"); or the port is another's: `port_in_use` ("port in use"); or the answer was bad: `not_http` ("not an HTTP response"), `bad_content_length` ("bad Content-Length"), `bad_chunk` ("bad chunked encoding"), `closed_early` ("connection closed early"), `headers_too_long` ("response headers too long") |
 | `fault` | `condition`, `part`, `message` | the card itself failed: `internal_error`, part `internet` ("internal error") |
 
 ```lua
@@ -192,6 +179,19 @@ judged as it connects.
 
 It counts as one of the card's open requests only while it connects, so a card has as many
 connections as its computer's memory holds. Connecting costs power as a request does.
+
+### listen(port) → handle, number
+
+Takes the TCP connections other computers open to `port` of the Minecraft server's, and gives its [handle](#a-listener) and its
+number at once. Whether it has the port is its result: another program, or the server itself, may have it (`network`,
+`port_in_use`). It fails when it can't be tried: `bad_argument` (`port`) or `denied` (`disabled`; `port`, one the operator
+doesn't give: [Settings](/settings/#internet)). Costs power as a request does, as each connection taken does.
+
+### openUdp([port]) → handle, number
+
+Opens a UDP port of the server's, one of the operator's, or any free one with none given, and gives its [handle](#a-udp-port)
+and its number at once. Its result says which port it has, `{port}`, or that another has it (`network`, `port_in_use`). It
+fails when it can't be tried: `bad_argument`, `denied` (`disabled`, `port`) or `limit` (`memory`). Costs power as a request does.
 
 ## A request
 
@@ -265,18 +265,16 @@ board.invoke(irc, "close")
 ```
 
 In mcos a [socket](/mcos/networking/#the-internet) does all this, and waits where there's something to wait
-for. To do it yourself, the card's `connect` ioctl gives a file descriptor of the program's own, used as a
-request's is: its `read` ioctl gives a queue's next item (`nil`: none yet), `listen` says which queues
-`sys.poll` gives `PRI` for, and its methods are ioctls.
+for. The card's `connect` ioctl gives the connection itself, as a file:
 
 <!-- lua-fragment -->
 ```lua
 local irc = assert(sys.ioctl(card, "connect", "irc.libera.chat", 6697, true))
-sys.poll({[irc] = {PRI = true, queues = {"actions"}}})  -- waits until it has connected, or couldn't
-local connected = sys.ioctl(irc, "read", "actions")
-sys.ioctl(irc, "write", "NICK steve\r\n")
-sys.poll({[irc] = {PRI = true, queues = {"data"}}})     -- waits for some
-local bytes = sys.ioctl(irc, "read", "data")
+local connected = assert(sys.ioctl(irc, "next", "actions"))  -- waits until it has connected, or couldn't
+if connected.ok then
+  sys.write(irc, "NICK steve\r\n")
+  print(sys.read(irc))                                       -- waits for some; "": the other end closed
+end
 sys.close(irc)
 ```
 
@@ -286,6 +284,12 @@ Gives it bytes to send, and answers how many it took: all of them while there's 
 there isn't, and 0 until it's connected. Its `events` say when there's room again. On a connection that
 failed or broke, it fails with why. Costs power by the 4 KiB.
 
+### shutdown() → number
+
+Says nothing more will be sent, once what was written has gone: the other end reads its end, and what it sends still comes.
+It's how a program says "that's my whole question" to one that answers only then. Its result, in `actions`, says when it has
+gone. Not connected, or said already, it fails with `bad_state`; `write` does after it.
+
 ### close() → number
 
 Closes it. What's still to send goes first, and its result, in `actions`, says when it has (`ok = false`,
@@ -294,8 +298,8 @@ it). What came and wasn't read is dropped. One still connecting gives up: its `c
 Once its close's result is read, the handle is gone.
 
 In mcos `sys.close`, a socket's too, does the same and waits for nothing, as does the program's end: what it
-wrote still goes. To know it all went, use the `connect` ioctl's descriptor, call its `close` ioctl and read
-`actions` before `sys.close`.
+wrote still goes. To know it all went, use the `connect` ioctl's file, call its `close` ioctl and take its
+`next` result before `sys.close`.
 
 ### When it's cut off
 
@@ -303,11 +307,94 @@ A connection outlasts the world's autosaves. When its computer unloads, stops or
 dropped at once, with whatever was still to send. A program that comes back with a load finds it lost:
 its reads and writes fail with `{why = "network", reason = "connection_lost"}`.
 
+## A listener
+
+A port the server gives, listened on. Connections wait there, a few at a time ([Settings](/settings/#internet)), till the program
+takes each.
+
+| Queue | Lossless | Holds |
+|---|---|---|
+| `actions` | yes | whether it has the port, `{seq, event = "listen", action, ok = true}`, or `ok = false` and why; later its close's |
+| `events` | no | `{seq, event = "connection", waiting}`: another computer connected, and so many wait. Only the last is kept |
+
+At the board:
+
+<!-- lua-fragment -->
+```lua
+local _, server = board.invoke(card, "listen", 25600)
+board.waitForInterrupt(nil, {server, "actions"})
+local _, listening = board.read(server, "actions")
+while listening.ok do
+  local ok, visitor, address, port = board.invoke(server, "accept")
+  if ok and visitor then
+    board.invoke(visitor, "write", "hello, " .. address .. "\r\n")
+    board.invoke(visitor, "close")  -- (what was written goes first)
+  else
+    board.waitForInterrupt(nil, {server, "events"})
+    board.read(server, "events")    -- {event = "connection", waiting = 1}
+  end
+end
+```
+
+In mcos a [socket](/mcos/networking/#taking-connections) does this, its `sys.accept` waiting for the next.
+
+### accept() → handle, address, port
+
+Takes the connection that has waited longest: its handle, [a connection](#a-connection) already connected (it has no
+`connect` result), and the other end's address and port. `nil` when none waits. It fails with `limit`, `of = "memory"`, when the
+computer has no room for its buffers; the connection waits on.
+
+### close() → number
+
+Gives the port back. Connections not taken yet are turned away; those taken go on.
+
+## A UDP port
+
+Datagrams each way: each a message of its own, with an address. None is promised to arrive, and nobody says when one is lost.
+
+| Queue | Lossless | Holds |
+|---|---|---|
+| `actions` | yes | its port, `{seq, event = "openUdp", action, ok = true, result = {port}}`, or why it has none; each `send`'s result, and its close's |
+| `data` | no | the datagrams that come, `{seq, event = "datagram", address, port, data}`: who sent it, and its bytes. When its room is full, the oldest go, and the next says how many, in `lost` |
+
+At the board:
+
+<!-- lua-fragment -->
+```lua
+local _, udp = board.invoke(card, "openUdp")
+board.waitForInterrupt(nil, {udp, "actions"})
+local _, opened = board.read(udp, "actions")  -- opened.result.port
+board.invoke(udp, "send", "udp.example.com", 7, "ping")
+board.waitForInterrupt(2, {udp, "data"})      -- two seconds: it may never come
+local _, datagram = board.read(udp, "data")
+if datagram then
+  print(datagram.address, datagram.port, datagram.data)
+end
+board.invoke(udp, "close")
+```
+
+In mcos a [`"dgram"` socket](/mcos/networking/#datagrams) does this.
+
+### send(host, port, data) → number
+
+Sends a datagram to `port` of `host`, and answers with its number at once; its result, in `actions`, says when it has gone from
+the server, or why it couldn't (`denied`, an address the card may not reach; `network`). Whoever wrote to this port can be
+answered; any other host is judged as a request's is. It fails with `bad_argument` or `limit` (`datagram`, `actions`,
+`memory`). Costs power by the 4 KiB.
+
+### close() → number
+
+Sends what it was given first, then gives the port back.
+
+Neither a listener nor a UDP port outlasts the computer's unloading, as a connection doesn't: a program that comes back with a load finds
+it `connection_lost`, and opens it again.
+
 ## The access log
 
-Each request as it ended, and each connection as it connected or didn't, any program's, is an entry in the card's `events` queue: what its file reads
-as a line, and the file's `read` ioctl (at the board, `board.read(card, "events")`) gives as a table.
-Entries nobody has read yet are saved with the world. Its number (`action`, what its call gave), method and
+Each request as it ended, each connection as it connected or didn't, and each port listened on or opened for UDP, any program's,
+is an entry in the card's `events` queue: a table, by its file's `next` ioctl (at the board, `board.read(card, "events")`).
+The queue is lossy: when more come than it holds, the oldest go, and the next says how many did, in `lost`.
+Entries nobody has read yet are saved with the world. A request's number (`action`, what its call gave), method and
 URL are always there; then how it went:
 
 <!-- lua-fragment -->
@@ -336,6 +423,13 @@ A connection's entry has its host, port and whether it's TLS's:
 {event = "connect", action = 4, ok = false, host = "irc.libera.chat", port = 6697, tls = true,
  why = "network", reason = "timed_out", message = "timed out",
  call = {args = {"irc.libera.chat", 6697, true}, progress = {millis = 2003}}}
+```
+
+A port's has its number; a connection a listener takes has no entry of its own:
+
+<!-- lua-fragment -->
+```lua
+{event = "listen", action = 1, ok = true, port = 25600, result = {millis = 0}}
 ```
 
 A request's `result` and `progress` are how far it got: `status` (0 when no response came), `millis`, the
@@ -397,9 +491,29 @@ A socket over TLS, with what's typed, in one poll:
 ```
 [Download internet-irc.lua](/examples/internet-irc.lua)
 
+### A web server
+
+Where the operator [lets programs listen](/settings/#internet), a page for any browser that can reach the server, with a
+thread a visitor: `lua internet-web.lua 25600`.
+
+```lua
+{% include internet-web.lua %}
+```
+[Download internet-web.lua](/examples/internet-web.lua)
+
+### Ask the time
+
+The real world's, of a time server, in one datagram each way, asked again when none comes back:
+`lua internet-udp.lua pool.ntp.org`.
+
+```lua
+{% include internet-udp.lua %}
+```
+[Download internet-udp.lua](/examples/internet-udp.lua)
+
 ### Keep the access log
 
-Through the card's file, every request any program makes goes into a log:
+Every request any program makes goes into a log:
 `lua internet-log.lua &`.
 
 ```lua

@@ -267,23 +267,24 @@ class ModConfigTest {
 	@Test
 	void theInternetCardsLimitsAreSettings() {
 		assertThat(ModConfig.internetLimits()).as("the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2000, 2000,
-			2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 16 * 1024, 2, 64));
+			2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 16 * 1024, 2, 64, 8));
 		assertThat(ModConfig.apply(props("internet.connect_timeout", "2.5", "internet.read_timeout", "5", "internet.write_timeout", "4", "internet.request_timeout", "60",
 			"internet.connection_buffer_kib", "4",
-			"internet.max_header_kib", "8", "internet.max_upload_kib", "16", "internet.requests_per_card", "3", "internet.requests_per_server", "10")))
+			"internet.max_header_kib", "8", "internet.max_upload_kib", "16", "internet.requests_per_card", "3", "internet.requests_per_server", "10",
+			"internet.listen_backlog", "2")))
 			.isEmpty();
 		assertThat(ModConfig.internetLimits()).isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2500, 5000, 4000, 60_000_000_000L,
-			8 * 1024, 16 * 1024, 4 * 1024, 3, 10));
+			8 * 1024, 16 * 1024, 4 * 1024, 3, 10, 2));
 		assertThat(ModConfig.apply(props("internet.connect_timeout", "0", "internet.read_timeout", "0", "internet.write_timeout", "0", "internet.request_timeout", "0",
 			"internet.requests_per_card", "0", "internet.requests_per_server", "0"))).isEmpty();
 		assertThat(ModConfig.internetLimits()).as("0: no limit").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(0, 0, 0, 0,
-			64 * 1024, 1024 * 1024, 16 * 1024, 0, 0));
+			64 * 1024, 1024 * 1024, 16 * 1024, 0, 0, 8));
 		List<String> warnings = ModConfig.apply(props("internet.connect_timeout", "-0.5", "internet.read_timeout", "-1", "internet.request_timeout", "soon",
 			"internet.max_header_kib", "0", "internet.max_upload_kib", "1.5", "internet.requests_per_card", "2.5", "internet.requests_per_server", "-3"));
 		assertThat(warnings).hasSize(7);
 		assertThat(warnings.subList(0, 3)).allSatisfy(warning -> assertThat(warning).contains("should be a number of seconds, 0 or more (0: no limit)"));
 		assertThat(ModConfig.internetLimits()).as("bad: the defaults").isEqualTo(new com.payonel.modularcomputers.internet.InternetLimits(2000,
-			2000, 2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 16 * 1024, 2, 64));
+			2000, 2000, 600_000_000_000L, 64 * 1024, 1024 * 1024, 16 * 1024, 2, 64, 8));
 		ModConfig.apply(props("internet.request_timeout", "1e300", "internet.read_timeout", "0.0001"));
 		assertThat(ModConfig.internetLimits().requestNanos()).as("for ever, near enough: no deadline wraps round").isEqualTo(Long.MAX_VALUE / 2);
 		assertThat(ModConfig.internetLimits().readMillis()).as("never rounded to 0, no limit").isEqualTo(1);
@@ -305,11 +306,40 @@ class ModConfigTest {
 		assertThat(ModConfig.apply(props("internet.tcp", "false", "internet.lan", "true", "internet.ipv6", "true", "internet.deny_ports", "25, 587")))
 			.isEmpty();
 		assertThat(ModConfig.internet()).isEqualTo(new com.payonel.modularcomputers.internet.InternetPolicy(true, List.of(), List.of(), List.of(25, 587),
-			false, true, true));
+			false, true, true, false, false, com.payonel.modularcomputers.internet.InternetPolicy.ranges(List.of("25600-25699"))));
 		assertThat(ModConfig.apply(props("internet.deny_ports", ""))).as("none").isEmpty();
 		assertThat(ModConfig.internet().denyPorts()).isEmpty();
 		assertThat(ModConfig.apply(props("internet.deny_ports", "smtp"))).hasSize(1).first().asString().startsWith("internet.deny_ports should be port numbers");
 		assertThat(ModConfig.internet().denyPorts()).containsExactly(25);
+		ModConfig.apply(new Properties());
+	}
+
+	/** The server's own ports are given to no program till its admin says so, and then only those listed. */
+	@Test
+	@org.junit.jupiter.api.parallel.ResourceLock("InternetCard.policy")
+	void theServersPortsAreGivenOnlyAsSet() {
+		ModConfig.apply(new Properties());
+		assertThat(ModConfig.internet().listen()).isFalse();
+		assertThat(ModConfig.internet().udp()).isFalse();
+		assertThat(ModConfig.internet().notGiven(25600)).isNull();
+		assertThat(ModConfig.internet().notGiven(25565).table()).isEqualTo(java.util.Map.of("why", "denied", "reason", "port", "value", "25565"));
+		assertThat(ModConfig.internet().notGiven(0).why()).isEqualTo("bad_argument");
+		assertThat(ModConfig.apply(props("internet.listen", "true", "internet.udp", "true", "internet.listen_ports", "8080, 9000-9002"))).isEmpty();
+		var set = ModConfig.internet();
+		assertThat(set.listen() && set.udp()).isTrue();
+		for (long port : new long[] {8080, 9000, 9001, 9002}) {
+			assertThat(set.notGiven(port)).isNull();
+		}
+		for (long port : new long[] {8079, 8999, 9003, 25600}) {
+			assertThat(set.notGiven(port)).isNotNull();
+		}
+		for (String bad : List.of("http", "9002-9000", "0-5", "70000", "1-2-3")) {
+			assertThat(ModConfig.apply(props("internet.listen_ports", bad))).as(bad).hasSize(1).first().asString()
+				.startsWith("internet.listen_ports should be ports or ranges of them");
+			assertThat(ModConfig.internet().notGiven(25600)).as("the default's").isNull();
+		}
+		assertThat(ModConfig.apply(props("internet.listen_ports", ""))).as("none").isEmpty();
+		assertThat(ModConfig.internet().notGiven(25600)).isNotNull();
 		ModConfig.apply(new Properties());
 	}
 

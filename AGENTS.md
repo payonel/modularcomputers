@@ -596,9 +596,8 @@ what's made into storage, all or nothing: no room, no craft). Its commands (all 
 grid too (the user's, 2026-10-27 and -28), so each waits for the robot's moves to end. A craft's
 start costs the robot nothing: the craft is then the card's own work, a tick a craft, the card busy
 (its next command waits) and the robot free, so cards craft side by side; its `stop` is its own,
-and the robot's leaves it (one device's stop isn't another's). Its `/dev` file reads as its
-items (`name count` a line) and a line written is `drop`'s call (`drop [face] [slot [count]]`:
-its storage dumped below, or at the face named).
+and the robot's leaves it (one device's stop isn't another's). Its `/sys` file `items` says what its slots hold,
+a line each, and `echo > methods/drop` there dumps its storage below.
 A view's tabs are one mechanism (`SideTabs`, the user's): a tab for each card whose kind
 registered one, each opening its panel left of the board (the bus order is the parts view's own
 panel), the same list in the screen view; a new card's tab is a registration, nothing else.
@@ -640,14 +639,11 @@ server. A command that ran answers `true` and what the game gave of it, nothing 
 `{successes, result, message, key}`, a command block's success count, its last run's value, what it
 said, its last message's translation key. It has no `get` (the user's, 2026-12-30:
 it has no state of its own, as the internet card, and `command` answers for itself). Its
-`events` are its log, a `command` event a command run; in mcos, `/dev/operator0`'s line written runs one
-(`command time set day`, the method's call),
-and a read is its log from the file's open (a device with queues and no `get` reads as its items,
-written to as well when its driver takes lines).
+`events` are its log, a `command` event a command run.
 
 ### The internet card
 
-HTTP, HTTPS and raw TCP connections to the real internet (OC's internet card; the user's recipe: a cobweb and an eye of
+HTTP and HTTPS requests, raw TCP connections both ways, and UDP (OC's internet card; the user's recipe: a cobweb and an eye of
 ender). The card speaks HTTP itself (`HttpExchange`, its own small client), since TLS is beyond a
 program's Lua. A program uses the card as any device (the user's call: no `sys.http`): its methods
 start a request or a connection, whose answer is a **handle**, an id like any (the user's, 2026-12-30), and
@@ -658,11 +654,11 @@ the end, a read failing with why it broke; the card joins what came, never the k
 `internet.response_buffer_kib`, 64 KiB, so a request carries its buffer a tick at most, and a full one
 pauses the download). A download isn't
 kept over a world save (the user's): after a load its handle is dead, `network connection_lost`, and
-so says its entry in the log. `/dev/internet0`'s read is that log, the card's `events` (each
+so says its entry in the log, the card's `events` (each
 entry a request's end, the user's, 2026-11-05: `{event =
 "request", action, ok, method, url, ...}`, its `url` and `method` always, its `call` only a failure's and
-debug detail, a body cut to 16 bytes; a request closed first `stopped`), an
-Apache-like line a request (method, URL, status, time, bytes), read only. `lib/http.lua` is the
+debug detail, a body cut to 16 bytes; a request closed first `stopped`; a connection as it's made or not, a port as
+it's opened or not). `lib/http.lua` is the
 library on its ioctls; `wget` and `curl` are built on it. **It's a program
 running on the server's network, so it's kept to the public internet** (`InternetPolicy`):
 loopback, private, link-local (cloud metadata), CGNAT, multicast and reserved ranges are refused, in
@@ -680,11 +676,18 @@ memory); a card's default is 2 requests, and a computer that wants more takes mo
   an OS's): `connect` and `close` answer at once, and their ends are in its `actions`, a non-blocking
   socket's way; `write` takes what fits, its `events` saying when there's room, as the sound card's. `close` sends
   what's unsent first, given up after `internet.write_timeout` with none of it taken. As it
-  breaks its `events` say it's empty, so who waits for room hears. Its ioctl's descriptor takes ioctls
-  alone, as a request's, as all fds behave alike (the user's).
+  breaks its `events` say it's empty, so who waits for room hears. `shutdown` says nothing more will be sent, its result
+  saying when what was written has gone. In mcos a handle's bytes are its descriptor's (`sys.read`, `sys.write`), all
+  else its ioctls (`lib/modules/handle.lua`, which the sockets are built on too).
+- **Listening and datagrams** (the user's, 2027-01-01), each off by default (`internet.listen`, `internet.udp`) and only on
+  the server's ports listed (`internet.listen_ports`): `listen(port)` answers a handle whose `events` say how many connections
+  wait and whose `accept()` takes the next, `nil` with none (a connection's handle, connected); `openUdp([port])` one whose
+  `send(host, port, data)` is an action, and whose `data` is lossy, a datagram an item, as UDP is. Who reaches those ports is the server's
+  network's to say, so `internet.lan` and `internet.deny` don't judge who connects or writes in; where a datagram goes is judged, but for
+  an address and port that wrote to it first. No TLS on what's taken. A connection taken has no entry in the log.
 - **mcos's blocking form is a socket** (the user's): `sys.socket("stream", "inet")` (`lib/modules/inet.lua`),
-  whose `connect(fd, host, port[, {tls = true}])`, `read` and `write` wait, and whose `close` doesn't, as
-  Linux's. It fails with Linux's errnos, the card's own failure after them. TLS is the card's, so it's an
+  whose `connect(fd, host, port[, {tls = true}])`, `accept`, `read` and `write` wait, and whose `close` doesn't, as
+  Linux's; `"dgram"` is UDP. None waits with `O_NONBLOCK` (`connect`: `EINPROGRESS`, `EALREADY`, then how it went). It fails with Linux's errnos, the card's own failure after them. TLS is the card's, so it's an
   option of `connect`, not a library over the socket.
 - **Connecting counts as a request, connected doesn't** (the user's): a connection's cost is its buffers,
   both ways, in its computer's RAM. An autosave leaves it open; its computer unloading, stopping or
@@ -801,8 +804,8 @@ made: a world's disks keep their old mcos; tests copy afresh.
 A dock for disks (`DiskStationBlockEntity`, its device `DiskStation`), to format, wipe, clone and
 install them without crafting a disk alone, as a drive duplicator does. Its target disk is the one
 it works on; its source, optional, is only read (a forensic dock's write blocker), for cloning. Both
-disks, and the station itself, are on the bus of the computers wired to it. Every action is a method,
-a line written to its `/dev` file and a GUI switch alike: format (hfs), wipe (raw), clone, install
+disks, and the station itself, are on the bus of the computers wired to it. Every action is a method
+and a GUI switch alike: format (hfs), wipe (raw), clone, install
 mcos (formatted, then the mod's latest), update mcos (the mod's files written over, `/etc` too: an
 update is how a player fixes an install). An action is paid from the bus's power while a running
 computer supplies it, else from its battery, checked first, then paid in full before it starts (the user's, 2026-12-31): a refusal
@@ -828,16 +831,17 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   defaults with bash's usual bindings (Ctrl+Left/Right move a word). readline asks the terminal
   where its cursor is (`ESC[6n`) before drawing, so it draws from where the prompt really is.
 - **mcos's interfaces are Linux-shaped; the devices' are for anyone:** devices speak tables
-  (methods, events, reports), and mcos turns them into what Linux gives: text, never Lua syntax (the
-  kernel loads no user-space library). A device whose data is a table has a driver
-  (`lib/modules/drivers/<type>.lua`, found by its type) making it text: a redstone card's file is a
-  line a face (`north 7 7`), a line written (`set north 7`) takes effect at once (a sysfs
-  attribute's write); a
-  device without one (the EEPROM) takes everything written at close, all or nothing.
+  (methods, events, reports), and mcos gives them as Linux's drivers do: an ioctl's arguments and answers as they are, bytes where a
+  device has bytes, and its state as text in `/sys`, a small file a value, never Lua syntax (the
+  kernel loads no user-space library). A device with a state has a driver
+  (`lib/modules/drivers/<type>.lua`, found by its type) saying which files and from which method's answer: a redstone
+  card's `north/level` and `north/powered`, the second writable.
 - **The board never waits; waiting is mcos's, and a file's setting** (the user's, 2027-01-01): only drivers
   touch the board; bytes go through `sys.read` and `sys.write`, a device's commands through `sys.ioctl`; each
-  waits by default, as on Linux, and never on a file set `O_NONBLOCK`. Libraries (`io`, `http`, `devices`) are
-  convenience over those. What the code has yet to do of it is in `.agents/ISSUES.md`.
+  waits by default, as on Linux, and never on a file set `O_NONBLOCK` (`sys.fcntl`, or `sys.open`'s flags; the open file's, so
+  whoever shares it has it too). One place turns a call that would wait into its errno (`unwaiting`, `init.lua`), so no
+  driver knows of the flag but one whose errno is its own. Libraries (`io`, `http`, `devices`) are
+  convenience over those, always waiting: what most programs use, and what the manual shows first.
 - **Every device has a `/dev` file, and it's the device's API** (the user's call: no kernel device
   library): `/dev` is flat, `console`, `tty`, `null`, `zero` and a node for each
   device by the kernel's name, and its ioctls are the device's methods by name
@@ -848,21 +852,16 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   a method only the kernel can use, a disk's `open`, isn't offered, its ioctl a method the
   device hasn't and `/sys` not listing it, the kernel's `KERNEL_METHODS`), so
   nothing mcos makes up stands for a device's method (no invented `SIOC*`). Two ioctls beside them are the kernel's,
-  for the device's queues: `read([queue[, n]])`, the next item (no name: any queue's, in
-  `seq` order; nil: none yet), and `listen([queue, ...])`, which queues the file has (evdev's `EVIOCSMASK`; all by
-  default). Its file is ready for poll (`PRI`) while a queue it listens to has something (of those a
+  for the device's queues, named for V4L2's (`VIDIOC_DQEVENT`, `VIDIOC_SUBSCRIBE_EVENT`): `next([queue[, n]])`, the next item (no name: any queue's, in
+  `seq` order), waiting for one, and `subscribe([queue, ...])`, which queues the file has (all by
+  default). Its file is ready for poll (`PRI`) while a queue it's subscribed to has something (of those a
   poll names, when it does: `{PRI = true, queues = {"actions"}}`, the user's, 2027-01-01). **Polling
-  takes nothing:** what a poll found is the file's to give the next read. A queue only the kernel reads
-  (a network card's `data`: sockets are its door) isn't offered (`KERNEL_QUEUES`). Reading gives the
-  device's data: `get`'s answer (the EEPROM too: convenient, the user's call), what's written going
-  to `set` at close, the device deciding what `set` means; with a driver, its read is the answers
-  of the methods it names (`reads`), and **a line written is a method's call**, no exceptions
-  (the user's, 2026-11-18): the method's own name, then its arguments, the same names as its
-  methods and ioctls, so a shell line and a Lua call use one name (the driver's `line`: `walkTo 3
-  0 5` is `walkTo(3, 0, 5)`, `set north 15` is `set({north = {powered = 15}})`); booleans `true`
-  and `false` as Lua writes them, an argument left off the method's own default, and a line that
-  isn't a call fails the write (`EINVAL`); a device with nothing to read says what
-  it is (type, id, label, methods). **One door a command** (the user's, 2026-11-03): no device
+  takes nothing:** what a poll found is the file's to give the next call. A queue only the kernel reads
+  (a network card's `data`: sockets are its door) isn't offered (`KERNEL_QUEUES`). **`sys.read` and
+  `sys.write` work only where a device has bytes** (the user's, 2027-01-01): a terminal, a raw disk, the EEPROM's image (written
+  whole at close), a sound card (written), a request or a connection; `EINVAL` elsewhere, as on a Linux device whose
+  driver has neither. No text is made up for a read, and no line written to `/dev` is a command: a program gives devices commands by
+  ioctl or `devices`, and there's no program for it (the user's). **One door a command** (the user's, 2026-11-03): no device
   method stands for others (a `set` taking an action table, a `get` repeating another's answer),
   so a result's `event` is literally the method called, always; events no method caused have their
   own names (robotics' `notice`), never a method's (the user's, 2026-11-06: a hard rule, kept by
@@ -870,22 +869,21 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   frames are `send` and `broadcast` by the method that sent them, a frame that came `arrived`). A disk's node
   (`storage0`) is its bytes, as a block device's: read, written and sought by byte offset (its raw
   methods); an hfs disk's refuses (`EMEDIUMTYPE`, the user's call: Linux would let a mounted disk's
-  bytes be read). A device with queues and
-  no `get` (a sensor, the piston) has a file of its items, a line each, a read with none waiting blocking;
-  one with a `get` (robotics, the redstone card) reads as its state, its queues by the ioctls. Such
-  a file opens for reading only, but one whose driver takes lines, or whose device has a lossless
-  queue (the piston: `"w"`, to give it actions and be no reader of them). A
-  log is a device's own lossy queue (a NIC's traffic, the internet card's requests: the user's, 2026-11-06), so nothing grows: a NIC's file reads its
-  frames, one a line (out or in, remote address, distance, bytes, how it went); its data is read
-  through sockets.
+  bytes be read). Any device's file
+  opens to read, to write or both; one open only to write is no reader of its queues. A
+  log is a device's own lossy queue (a NIC's traffic, the internet card's requests: the user's, 2026-11-06), so nothing grows; a NIC's
+  frames are read through sockets.
 - **The computer's power is Linux's `/sys/class/power_supply`** (sysfs.lua, from `board.power`): a
   battery a bay (`BAT0`...) and the case's store (`case`, a UPS), Linux's files and units (µWh, µW: a
   unit a tick is a watt); `status` by the store's trend against a reading at least a second old.
 - **`/sys` makes devices learnable in the game** (the user's): Linux's `/sys/class` tree, a
-  directory a kind, a device by its `/dev` name, its attributes a read-only file each (type, id,
-  path, label), `queues/` a directory a queue (`lossless`, `capacity`, `used`, `doc`: Linux's
+  directory a kind, a device by its `/dev` name, its attributes a file each (type, id,
+  path, label, its driver's), `queues/` a directory a queue (`lossless`, `capacity`, `used`, `doc`: Linux's
   `net/eth0/queues/`) and `methods/` a file a method, its arguments and what it does, from its `@Method`
-  doc (so a doc begins with its signature: `walk(forward[, right]): ...`). A doc says what a method
+  doc (so a doc begins with its signature: `walk(forward[, right]): ...`). It's for convenience, and needn't do all a device's
+  API does (the user's): an attribute that's a setting is set by writing it, any other refuses (`EACCES`); **a line written to a
+  method's file calls it** with the line's words (numbers, `true` and `false`, else text; quoted, one argument), waiting its
+  turn, its results left to the device's queues; one that takes a table refuses the words, as the device says. A doc says what a method
   does, never how long it takes or how fast it goes (the user's, 2026-10-29), nor does the manual
   (`.agents/DOCS.md`): timing is the mod's to change (settings, other mods' recipes), so a program
   waits for an end, never for a time. No `/sys/devices` tree:
@@ -896,19 +894,18 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   redstone card, the robotic piston; a disk and a Disk Station too, whose actions are done as they're given, so
   they're never busy; the sound and internet cards stay direct, streams with their
   own flow control) runs one command at a time; a command while one runs is refused `busy`
-  at the board (the manual's layer 1, which can't wait: a board call freezes the whole program) and by its
-  ioctl (`EBUSY`; poll's `OUT` says when it can take one), and the `devices` library (`give`) and a line written
-  (devfs's `command`) block the calling thread only until the device is free, so more work in flight means threads; of several
+  at the board (the manual's layer 1, which can't wait: a board call freezes the whole program), and its
+  ioctl (devfs's `command`) blocks the calling thread only until the device is free (on a file set `O_NONBLOCK`, `EBUSY`; poll's
+  `OUT` says when it can take one), so more work in flight means threads; of several
   waiting on one device, which goes next isn't promised, and there's no queue (the user's, 2026-12-29:
   a program shouldn't expect determinism there; the manual says so). Its queues, `stop` and `sync` are free
-  (`Buffered.free`); a `stop` also ends the threads waiting on it (`ECANCELED`: its own program's, in `devices`; any program's
-  writing a line). **A reading of its
+  (`Buffered.free`); a `stop` also ends its own program's threads waiting on it (`ECANCELED`). **A reading of its
   state is a command, in order behind the commands given before it** (the user's, 2026-11-21: so a
   program reads what its own commands did, the same every run, never a set not yet propagated: the
   redstone card's `get`, robotics' `position`); a device may also have a live look, free, said to
   be live (robotics' `get`: where it really is, its drift). Every one has
   `sync` (the user's, 2026-10-29), free: whether its queue (one deep) is empty, as the sound card's
-  OSS sync; `devices.sync` waits until it is and answers `true`, taking no results.
+  OSS sync; in mcos it waits until it is and answers `true`, taking no results.
   How a command went is its result, in `actions`, read as any (no wait on one command's: the user's;
   its `action` says whose it is). A result is named after its method, `ok`, why (`DeviceQueues.ended`); a method that can run
   over time always ends in its result, even when done at once (an extend already out), so a program
@@ -993,15 +990,15 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   are read and dropped at once. A lossy one's full pipe loses its oldest, counted in the same `lost` as
   the device's; it's taken only as a reader asks, so a busy sensor wakes nobody. **No queue's name,
   and no kind of device, is known to devfs**, nor who gave an action: every reader sees every result.
-  A file open only to write is no reader (`echo walk 3 > /dev/robotics0` never fills anything), and a
-  program that gives actions and never reads their results waits on itself, unless it listens only to
-  `events`. A file reads **from its open on** (the user's, 2026-11-10: evdev's way, a
-  sitting `cat` shows what happens; never a backlog). Not wanted (the
+  A file open only to write is no reader (a method written to in `/sys` never fills anything), and a
+  program that gives actions and never takes their results waits on itself, unless it's subscribed only to
+  `events`. A file is given what comes **from its open on** (the user's, 2026-11-10: evdev's way, a
+  sitting `evtest` shows what happens; never a backlog). Not wanted (the
   user's): results only for the file that asked, one buffer for all readers, a result slot.
 - **`lib/devices.lua` is user space's convenience over `/dev`, `/sys` and inotify** (the user's;
   `sys` stays the kernel's calls): a device opened as a table of its methods (ioctls; `tostring` a
   method's doc, as OpenComputers' proxies), the bus listed, `devices.wait` for one to come,
-  `devices.event` for its next item within a time (the poll and the read), `devices.sync` until nothing's
+  `devices.event` for its next item within a time (the poll and the `next`), `devices.sync` until nothing's
   pending. Its calls wait. The manual teaches the three layers
   side by side (the board, `sys`, `devices`: concepts/device-layers, tutorials/device-layers).
 - **Threads are the kernel's tasks** (user design, 2026-10-25; Linux's, not OpenOS's): a process is
@@ -1043,8 +1040,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   (one for the computer), as the kernel serves a syscall on its own coroutine. Not open issues; the
   manual says it (`docs/mcos/sys-api.md`).
 - **`sys.poll(fds, seconds)`** is poll(2) (`IN`, `PRI`, `OUT`; `HUP`, `ERR` unasked), in `sys` (mcos's
-  POSIX layer), since Lua's `io` is C's stdio; `sys.fileno` gives an io file's descriptor. A
-  redstone file is always readable and reports a change as `PRI` (a sysfs GPIO's way).
+  POSIX layer), since Lua's `io` is C's stdio; `sys.fileno` gives an io file's descriptor.
 - **inotify** (`sys.inotify()`, `sys.watch`) gives Linux's notices as lines (`MODIFY /log`,
   `MOVED_FROM`/`MOVED_TO`, `OVERFLOW`), from the disks' reports turned into paths by their mounts;
   it watches paths, not inodes, and a change on a disk's host isn't seen.
@@ -1138,8 +1134,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   with its meaning: `FieldDictionaryTest` scans the devices' sources and fails until it's there.
 - **A new cabled block's entity** holds `CablePorts`, and `Cabling` learns its ports and kind.
 - **A new device with something to give** says its queues (`Device.queues`: a `DeviceQueues`, each lossless
-  or lossy, with its doc) and their `lastBus`, a row in the queues' table (`docs/concepts/queues.md`), a stimulus in `DeviceInterruptsTest`; **a device whose
-  `get`/`set` take tables** gets a driver (`lib/modules/drivers/<type>.lua`).
+  or lossy, with its doc) and their `lastBus`, a row in the queues' table (`docs/concepts/queues.md`), a stimulus in `DeviceInterruptsTest`; **a device with a
+  state** gets a driver (`lib/modules/drivers/<type>.lua`): its files in `/sys`, those that are settings writable.
 - **A new block that holds devices** gets: `Cabling` (its ports, and its kind for the walk), a branch
   in the case's `scanCables` (its devices on the bus; those behind its own device name it as their
   host), its devices' `saved()` state saved with it (`DeviceSave`; a device made only once its level
@@ -1173,13 +1169,13 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **A host that shows a changed power state sends its board's state:** the board doesn't then (a
   case's block update carries its block entity); a golem's entity data doesn't.
   (`BotGolemClientGameTest`)
-- **A poll takes nothing:** what a poll has to take to answer is the file's to give the next read.
+- **A poll takes nothing:** what a poll has to take to answer is the file's to give the next call.
   (`pollingADeviceFileTakesNothingAReadWouldGive`)
 - **An ioctl passes exactly the arguments given:** `table.pack(arg, ...)` adds a nil, and a
   method can tell nil from left out.
 - **News is pending until the program looks:** interrupts are level-triggered, so news a device
   raises once and doesn't hold pending is lost if nothing waits at that moment. A read that blocks has
-  looked at nothing. (`theLogProgramKeepsEvery...`, `aProgramBlockedReading...`)
+  looked at nothing. (`theLogProgramKeepsEvery...`, `aProgramWaitingForTheCardsLog...`)
 - **A call answers for its own news only:** a device's news stays pending till what it's about is taken;
   another call on the device never clears it, or its reader never wakes.
   (`aLogEntryStaysPendingTillItsTaken...`)
@@ -1202,7 +1198,7 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **An ignored signal stays ignored across spawn** (as across exec): a caller ignoring ^C while it
   waits (`os.execute`, as `system(3)`) gives its child SIGINT back (`sys.spawn`'s `default`), or the
   command can't be stopped. (`controlCDuringOsExecute...`)
-- **A device file reads from its open, so a test's event comes after it:** an event made before the
+- **A device's file is given what comes after its open, so a test's event comes after it:** an event made before the
   program opens its file is never read. A test makes its event once the program waits, or keeps the
   stimulus going till it's read (a pig stepping back and forth, in reach).
   (`mcosReadsAMotionSensorPutInWhileItRunsAsAMobMoves`)
@@ -1332,9 +1328,8 @@ What's easy to get wrong here, and why, each with the test that catches it:
   ground yet, so a fall needs it to be going down. (`itTakesFromAChestAndPutsBack`)
 - **A close that must send can't block after its descriptor's gone:** a file's `flush` runs first,
   waiting with the descriptor still open, and every way a file is closed goes through it. An ending
-  process sends its files' last lines first, as Linux's exit flushes them, and is a zombie once they've
-  gone (SIGKILL drops them). (`aClosesLastLineWaitsForABusyRobotAndGoes`,
-  `aLastLineAProcessLeavesForABusyRobotGoesAsItEnds`)
+  process's files are flushed first, as Linux's exit does, and it's a zombie once they
+  are (SIGKILL drops what's left). (`aCloseWhoseDiskCantWriteItFails`)
 - **A golem resting on its own legs is on the ground:** `fly()` takes off where it stands, its torso
   on its legs (solid), so `onGround()` stays true while it hovers. Whether it stands asks `standing()`
   (on the ground, thrusters off). (`shovedInTheAirItSaysSoAndStaysWhereItWasPut`)
@@ -1349,7 +1344,7 @@ What's easy to get wrong here, and why, each with the test that catches it:
   (`aFallIsSaidAsItBeginsAndAsItLandsAndWhileItFallsItsBusy`, `aFallLeavesWhereItsLastCommandLeftItTillAStop`)
 - **A robot body's `stop` is its board's reset too:** power-on stops it (`accepting(false)`) while a golem
   just placed is still settling. What a program's stop means goes in the device's `stop`, never the
-  body's. (`stopWithForceStopsAFallWhereItIs`; the hands tests' first commands)
+  body's. (`aFallLeavesWhereItsLastCommandLeftItTillAStop`; the hands tests' first commands)
 - **An API shape nobody asked for is a spec departure:** a `set(action)` dispatcher is a second door into
   every command, and its results are named after an action table, not the method called; a `get` that gives a
   call's last answer again is another. A `/dev` file's text is its driver's to map onto the methods; a
@@ -1421,9 +1416,13 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **A test never waits on its own thread for what its ticks bring:** nothing ticks a computer but the test, so a
   blocking `accept()` before the program has connected waits for ever. Settle on a file it writes first.
   (`anInternetSocketResetEndsTheWriteWaitingOnIt`)
-- **What a program polls for and never takes makes every poll ready:** a file's `PRI` is every queue it
-  listens to. Reading a state file from its start drops its events (what's lossy), never its results, so
-  a program that sets a card and only reads its state again must listen to `events` alone, or its own
+- **`a and f() or b` keeps one of f's answers:** a call in the middle of an expression is cut to its first
+  value, so a failure's why, errno and table are lost. Write the branch out when a call answers several.
+- **A log's reader meets every kind of its entries:** the internet card's log has requests, connections and
+  ports, each with fields of its own; a program reading one shape fails at the first of another.
+  (`theManualsWebServerAnswersEachVisitorWhileAnotherIsSlow`)
+- **What a program polls for and never takes makes every poll ready:** a file's `PRI` is every queue it's
+  subscribed to, so a program that sets a card and only takes its changes subscribes to `events` alone, or its own
   sets' results wake it for ever. (`theDoorOpensOnAPressAndClosesWhenNothingChanges`)
 - **One word for two limits is a trap:** a frame too long and a full card are two limits, and only the
   second is worth another try, so each has its own `of` (`frame`, `data`).

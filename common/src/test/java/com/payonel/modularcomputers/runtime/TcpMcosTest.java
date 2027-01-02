@@ -202,6 +202,45 @@ class TcpMcosTest extends McosHarness {
 		assertThat(read(root().resolve("result")).trim()).isEqualTo("EHOSTUNREACH");
 	}
 
+	/** A connect that doesn't wait goes on by itself: EALREADY till it's open or has failed, which poll says and connect says once. */
+	@Test
+	void aConnectThatDoesntWaitGoesOnByItself() {
+		devices.put(Motherboard.exp(0), networkCard(world, mine));
+		Peer peer = new Peer(7);
+		peer.draining = false; // (its kernel isn't reading yet: no answer)
+		file("c.lua", """
+			local sys = require("sys")
+			local function errno(...)
+			  local ok, _, e = ...
+			  return ok and "true" or e
+			end
+			local s = assert(sys.socket("stream"))
+			sys.fcntl(s, "F_SETFL", {O_NONBLOCK = true})
+			local first = errno(sys.connect(s, arg[1], 7))
+			local again, read, write = errno(sys.connect(s, arg[1], 7)), errno(sys.read(s)), errno(sys.write(s, "x"))
+			local quiet = next(sys.poll({[s] = {IN = true, OUT = true}}, 0)) == nil
+			io.open("/trying", "w"):close()
+			local ready = sys.poll({[s] = {OUT = true}})[s].OUT
+			local done, over = errno(sys.connect(s, arg[1], 7)), errno(sys.connect(s, arg[1], 7))
+			local r = assert(sys.socket("stream"))
+			sys.fcntl(r, "F_SETFL", {O_NONBLOCK = true})
+			local nobody = errno(sys.connect(r, "nobody", 7))
+			local state = sys.poll({[r] = {OUT = true}})[r]
+			local out = io.open("/result", "w")
+			out:write(table.concat({first, again, read, write, tostring(quiet), tostring(ready), done, over, nobody, tostring(state.ERR),
+			  errno(sys.connect(r, "nobody", 7)), errno(sys.connect(r, "nobody", 7))}, " "))
+			out:close()
+			""");
+		boot();
+		type("lua /c.lua " + peer.card.address() + " 2> /err; touch /done\r");
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("trying")));
+		server.add(() -> peer.draining = true);
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("result"))).isEqualTo(
+			"EINPROGRESS EALREADY EAGAIN EAGAIN true true true EISCONN EINPROGRESS true EHOSTUNREACH EINPROGRESS");
+	}
+
 	/** A peer whose card goes away mid-connection ends it at once, as its card's refusal says: no route to the host. */
 	@Test
 	void aPeerWhoseCardGoesAwayEndsTheConnectionAtOnce() {

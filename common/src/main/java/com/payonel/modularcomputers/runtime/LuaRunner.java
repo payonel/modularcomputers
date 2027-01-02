@@ -196,6 +196,12 @@ public final class LuaRunner implements Runner {
 		com.payonel.lungolua.object.Lnames.lua_registerobjectkind(com.payonel.modularcomputers.device.InternetConnection.KIND, (L, ints, count, bytes) ->
 			new HandleObject(com.payonel.modularcomputers.device.InternetCard.lostConnection(
 				java.util.Arrays.copyOfRange(bytes.array(), bytes.offset(), bytes.offset() + bytes.size()))));
+		com.payonel.lungolua.object.Lnames.lua_registerobjectkind(com.payonel.modularcomputers.device.InternetListener.KIND, (L, ints, count, bytes) ->
+			new HandleObject(com.payonel.modularcomputers.device.InternetCard.lostListener(
+				java.util.Arrays.copyOfRange(bytes.array(), bytes.offset(), bytes.offset() + bytes.size()))));
+		com.payonel.lungolua.object.Lnames.lua_registerobjectkind(com.payonel.modularcomputers.device.InternetUdp.KIND, (L, ints, count, bytes) ->
+			new HandleObject(com.payonel.modularcomputers.device.InternetCard.lostUdp(
+				java.util.Arrays.copyOfRange(bytes.array(), bytes.offset(), bytes.offset() + bytes.size()))));
 	}
 
 	/** One of an id's queues, by the name the program gave the id. */

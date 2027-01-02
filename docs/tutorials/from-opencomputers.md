@@ -40,13 +40,13 @@ Every device's methods are listed in the game too: `ls /sys/class/robotics/robot
 ## Signals are files you wait on
 
 OpenComputers queued *signals* that a program pulled with `event.pull`. mcos has no signal queue:
-what a device has to say waits in its own [queues](/concepts/queues/), read through its `/dev` file, and a
-program waits for files with [`sys.poll`](/mcos/sys-api/), as Linux's `poll`. One wait can cover devices, the keyboard (standard
+what a device has to say waits in its own [queues](/concepts/queues/), and its `next` gives the next of it, waiting for one. For
+several things at once there's [`sys.poll`](/mcos/sys-api/), as Linux's `poll`: one wait can cover devices, the keyboard (standard
 input), sockets and timers at once.
 
 | OpenComputers | Modular Computers |
 |---|---|
-| `event.pull("redstone_changed")` | `card.read("events")`, `card` being `devices.open("redstone0")`: the next change, waiting for it |
+| `event.pull("redstone_changed")` | `card.next("events")`, `card` being `devices.open("redstone0")`: the next change, waiting for it |
 | `event.pull(5)` | `devices.event(card, 5)`: its next item, or `nil` after 5 seconds; for several things at once, `sys.poll(fds, 5)` |
 | `os.sleep(1)` | `sys.sleep(1)`, or `sleep 1` in the shell |
 | `event.listen(...)` (callbacks) | one loop around `sys.poll`, or a [service](/mcos/services/) |
@@ -115,7 +115,7 @@ libraries. `df` and `mount` show the disks. Labels are `label`.
 OpenComputers' modem sent messages on ports. Here [network cards](/devices/network-card/) carry UDP
 and TCP sockets (`sys.socket`, `sys.sendto`, `sys.connect`; see [networking](/mcos/networking/)),
 and [`rsh`](/programs/rsh/) and [`rcp`](/programs/rcp/) run commands and copy files between computers.
-A wake message is a card's method, `setWake`, on its `/dev` file. The internet card is
+A wake message is a card's method, `setWake`. The internet card is
 `wget`, `curl`, or the `http` library, and a TCP connection through it is a socket too
 ([the internet](/mcos/networking/#the-internet)).
 
@@ -123,11 +123,11 @@ A wake message is a card's method, `setWake`, on its `/dev` file. The internet c
 
 The bot golem's moves are its [robotics device](/devices/robotics/)'s methods. A move answers as it
 starts, and how it went comes as its result; the device does one at a time, so the next waits for it (that
-thread only), and a program that wants to know how a move went reads its result:
+thread only), and a program that wants to know how a move went takes its result:
 
 | OpenComputers | Modular Computers |
 |---|---|
-| `robot.forward()` | `robot.walk(1)`, then `robot.read("actions")`: waits for its result, `ok` or not and why |
+| `robot.forward()` | `robot.walk(1)`, then `robot.next("actions")`: waits for its result, `ok` or not and why |
 | `robot.turnLeft()` | `robot.turn("left")` |
 | `robot.detect()`, `robot.detectUp()`... | `robot.scan()`: all six faces at once, by name |
 | `robot.swing()` | `robot.swing("front")`: its result says when the block's broken |

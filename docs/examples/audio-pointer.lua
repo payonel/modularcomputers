@@ -12,7 +12,7 @@ local LOOK = 0.5 -- seconds between looks
 
 local sensor = assert(devices.open("hearing0"))
 local card = assert(devices.open("redstone0"))
-card.listen("events") -- (not how its sets went: this program doesn't read that)
+card.subscribe("events") -- (not how its sets went: this program doesn't take that)
 
 -- The face toward a direction: the axis it is most along.
 local function toward(forward, right, up)

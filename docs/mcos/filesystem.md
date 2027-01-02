@@ -13,7 +13,7 @@ different places in it.
 |---|---|---|
 | `/` | The boot disk | On the disk |
 | `/dev` | The devices as files: see [/dev](/mcos/dev/) | The kernel's |
-| `/sys` | What each device is and can do, as Linux's `/sys/class`: a directory a kind and a device, a read-only file an attribute and a method: see [/sys](/mcos/dev/#sys-what-a-device-is-and-can-do) | The kernel's |
+| `/sys` | What each device is, how it is now and what it can do, as Linux's `/sys/class`: a directory a kind and a device, a small text file a value and a method: see [/sys](/mcos/dev/#sys-the-devices-as-text) | The kernel's |
 | `/tmp` | A filesystem in the computer's memory | Until the computer is turned off |
 | `/run` | Another one, for services' pids; made by `/etc/rc` | Until the computer is turned off |
 | `/mnt/...` | Every other disk on the bus | On the disk |

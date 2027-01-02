@@ -759,6 +759,45 @@ class LuaQueuesTest {
 		}
 	}
 
+	/** Nor are its ports: whoever waited for a connection or a datagram hears. */
+	@Test
+	@ResourceLock("InternetCard.policy")
+	void portsSavedSayTheyreLostAfterTheLoad() throws Exception {
+		InternetCard card = new InternetCard();
+		bus.cable("id:net", card);
+		TestInternet.local();
+		int port = TestInternet.ports();
+		try {
+			boot("""
+				local _, l = board.invoke("id:net", "listen", %1$d)
+				local _, u = board.invoke("id:net", "openUdp", %1$d)
+				board.waitForInterrupt(nil, {l, "actions"})
+				board.waitForInterrupt(nil, {u, "actions"})
+				say(select(2, board.read(l, "actions")).ok, select(2, board.read(u, "actions")).ok)
+				local woke = board.waitForInterrupt(nil, {l, "events"}, {u, "data"})
+				say(names(woke[l]), names(woke[u]))
+				local ok, why = board.invoke(l, "accept")
+				say(ok, why.reason)
+				ok, why = board.invoke(u, "send", "127.0.0.1", 9, "x")
+				say(ok, why.reason)
+				park()
+				""".formatted(port));
+			settle(() -> {
+				card.tick();
+				return said(machine).size() == 1 && machine.runner().orElseThrow().state() == Runner.State.WAITING;
+			});
+			byte[] saved = machine.persistProgram().orElseThrow();
+			machine.unload();
+			Machine again = reloaded(new SlowDevice());
+			again.resumeProgram(saved);
+			settle(again, () -> Parked.parked(again));
+			assertThat(said(again)).containsExactly("[events] [data]", "false connection_lost", "false connection_lost");
+			again.pressPower();
+		} finally {
+			TestInternet.restore();
+		}
+	}
+
 	/** What the program knew of the bus is told as it changes: a device come, one gone, each once. */
 	@Test
 	void theBusesEventsSayWhatCameAndWhatWent() {

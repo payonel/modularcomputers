@@ -180,18 +180,17 @@ class BufferedWaitsMcosTest extends McosHarness {
 	}
 
 	/**
-	 * A line written to a crafting card's file is drop's call by its own name, its arguments as the
-	 * method takes them (the user's: no exceptions), its face left off its own default (below); the
-	 * old lines (a face alone, an empty line) aren't calls: EINVAL.
+	 * A line written to drop's file in /sys calls it, its words its arguments as the method takes them: an
+	 * empty line none, its face left off the method's own default (below).
 	 */
 	@Test
-	void aLineWrittenToACraftingCardsFileCallsDropWithItsArguments() {
+	void aLineWrittenToDropsFileInSysCallsItWithItsArguments() {
 		card();
 		file("lines.lua", """
 			local sys = require("sys")
 			local out = io.open("/out", "w")
-			for _, line in ipairs({"drop", "drop up", "drop up 3", "drop up 3 2", "drop 4", "down", "", "drop up 3 2 1", "drop up x"}) do
-			  local fd = assert(sys.open("/dev/crafting0", "w"))
+			for _, line in ipairs({"", "up", "up 3", "up 3 2", "4", "sideways", "up x"}) do
+			  local fd = assert(sys.open("/sys/class/crafting/crafting0/methods/drop", "w"))
 			  local wrote, why, errno = sys.write(fd, line .. "\\n")
 			  sys.close(fd)
 			  out:write("[", line, "] ", tostring(errno or "ok"), "\\n")
@@ -200,12 +199,11 @@ class BufferedWaitsMcosTest extends McosHarness {
 			""");
 		boot();
 		type("lua /lines.lua\r");
-		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).lines().count() == 9);
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).lines().count() == 7);
 		int all = Integer.MAX_VALUE; // (no count given: all of it)
 		assertThat(asked).as("drop's calls, in order").containsExactly("drop down 0 " + all, "drop up 0 " + all, "drop up 3 " + all,
 			"drop up 3 2", "drop down 4 " + all);
-		assertThat(read(root().resolve("out"))).as("the old lines, and too many or bad arguments, are no calls")
-			.contains("[down] EINVAL\n", "[] EINVAL\n", "[drop up 3 2 1] EINVAL\n", "[drop up x] EINVAL\n");
+		assertThat(read(root().resolve("out"))).as("what it doesn't take").contains("[sideways] EINVAL\n", "[up x] EINVAL\n");
 	}
 
 	/** A card's craft is its own: its robot's stop leaves it, and the card's stop ends it, which says so. */
@@ -239,11 +237,12 @@ class BufferedWaitsMcosTest extends McosHarness {
 		card();
 		file("cardout.lua", """
 			local sys = require("sys")
-			local robot, card = assert(sys.open("/dev/robotics0")), assert(sys.open("/dev/crafting0"))
+			local robot, card = assert(sys.open("/dev/robotics0")), assert(sys.open("/dev/crafting0", "r", {O_NONBLOCK = true}))
 			assert(sys.ioctl(robot, "walk", 60))
 			local _, _, errno, failure = sys.ioctl(card, "store", "front")
 			local early = next(sys.poll({[card] = {OUT = true}}, 0))
 			sys.poll({[card] = {OUT = true}})
+			assert(sys.fcntl(robot, "F_SETFL", {O_NONBLOCK = true}))
 			local idle, stored = sys.ioctl(robot, "sync"), sys.ioctl(card, "store", "front")
 			local file = io.open("/sys/class/robotics/robotics0/id")
 			local out = io.open("/out", "w")
@@ -287,20 +286,22 @@ class BufferedWaitsMcosTest extends McosHarness {
 		assertThat(asked).as("the card's store never went").containsExactly("walk 60");
 	}
 
-	/** "stop" written as a line (a set's stop) ends the threads waiting to give the robot commands, as stop() does. */
+	/** A command written to its method's file in /sys waits its turn, and a stop written to stop's ends its wait, as stop() does. */
 	@Test
-	void aStopWrittenAsALineEndsTheWaitsAsAStopDoes() {
+	void aStopWrittenInSysEndsTheWaitsAsAStopDoes() {
 		file("linestop.lua", """
 			local sys = require("sys")
 			local thread = require("thread")
-			local fd = assert(sys.open("/dev/robotics0", "w"))
+			local function call(method, line)
+			  return sys.write(assert(sys.open("/sys/class/robotics/robotics0/methods/" .. method, "w")), line .. "\\n")
+			end
 			local answer
 			local feeder = thread.create(function()
-			  answer = table.pack(sys.write(fd, "walk 60\\nturn right\\nwalk 2\\n")) -- the turn waits for the walk
+			  assert(call("walk", "60"))
+			  answer = table.pack(call("turn", "right")) -- waits for the walk
 			end)
 			while feeder:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its write)
-			local stop = assert(sys.open("/dev/robotics0", "w"))
-			assert(sys.write(stop, "stop\\n"))
+			assert(call("stop", ""))
 			feeder:join()
 			local out = io.open("/out", "w")
 			out:write(tostring(answer[1]), " ", tostring(answer[3]), "\\n")
@@ -312,67 +313,24 @@ class BufferedWaitsMcosTest extends McosHarness {
 		assertThat(asked).as("nothing after the stop").containsExactly("walk 60");
 	}
 
-	/** A last line with no end, written to a busy robot, goes at the close, which waits for it (its descriptor open meanwhile). */
-	@Test
-	void aClosesLastLineWaitsForABusyRobotAndGoes() {
-		file("lastline.lua", """
-			local sys = require("sys")
-			local fd = assert(sys.open("/dev/robotics0", "w"))
-			assert(sys.write(fd, "walk 2\\nturn right"))
-			local closed, why, errno = sys.close(fd)
-			local out = io.open("/out", "w")
-			out:write(tostring(closed), " ", tostring(errno), "\\n")
-			out:close()
-			""");
-		boot();
-		type("lua /lastline.lua\r");
-		untilFile(root().resolve("out"), "true nil\n");
-		assertThat(asked).containsExactly("walk 2", "turn 90");
-	}
 
-	/**
-	 * A last line with no end, written to a busy robot by a process that ends without closing its
-	 * file, goes as it ends (its files closed as close does, Linux's filp_close flushing them), and
-	 * the process ends only once it's gone: however it ends (its end, os.exit, an error), its exit
-	 * status as it was. Its exit released the descriptor straight to the file's close, which
-	 * dropped the line the busy robot refused.
-	 */
-	@Test
-	void aLastLineAProcessLeavesForABusyRobotGoesAsItEnds() {
-		file("ends.lua", """
-			local sys = require("sys")
-			local fd = assert(sys.open("/dev/robotics0", "w"))
-			assert(sys.write(fd, "walk 2\\nturn " .. arg[1]))
-			if arg[2] == "exit" then
-			  os.exit(3)
-			elseif arg[2] == "error" then
-			  error("ends here")
-			end
-			""");
-		boot();
-		type("lua /ends.lua right; echo $? > /st1; lua /ends.lua left exit; echo $? > /st2; "
-			+ "lua /ends.lua around error 2> /dev/null; echo $? > /st3; touch /done\r");
-		untilFile(root().resolve("done"), "");
-		assertThat(asked).as("each last line went, each after its walk")
-			.containsExactly("walk 2", "turn 90", "walk 2", "turn -90", "walk 2", "turn 180");
-		assertThat(read(root().resolve("st1"))).isEqualTo("0\n");
-		assertThat(read(root().resolve("st2"))).isEqualTo("3\n");
-		assertThat(read(root().resolve("st3"))).isEqualTo("1\n");
-	}
 
-	/** A write that waited and never came back (its thread killed) leaves nothing behind: the next write on the file is its own. */
+	/** A write to a method's file whose thread is killed as it waits is never given. */
 	@Test
-	void aWriteThatNeverCameBackLeavesNoLinesForTheNext() {
+	void aWriteThatNeverCameBackIsNeverGiven() {
 		file("killed.lua", """
 			local sys = require("sys")
 			local thread = require("thread")
-			local fd = assert(sys.open("/dev/robotics0", "w"))
+			local function call(method, line)
+			  return sys.write(assert(sys.open("/sys/class/robotics/robotics0/methods/" .. method, "w")), line .. "\\n")
+			end
 			local feeder = thread.create(function()
-			  sys.write(fd, "walk 3\\nturn right\\n") -- the turn waits for the walk
+			  assert(call("walk", "3"))
+			  call("turn", "right") -- waits for the walk
 			end)
 			while feeder:status() ~= "suspended" do sys.sleep(0.05) end -- (waiting in its write)
 			feeder:kill()
-			assert(sys.write(fd, "walk 1\\n")) -- waits for the walk 3, then goes: only it
+			assert(call("walk", "1")) -- waits for the walk 3, then goes: only it
 			local out = io.open("/out", "w")
 			out:write("done\\n")
 			out:close()
@@ -493,12 +451,12 @@ class BufferedWaitsMcosTest extends McosHarness {
 	}
 
 	/**
-	 * A field's stop never waits (the user's: a stop is a stop): written as a line while a move runs,
+	 * A field's stop never waits (the user's: a stop is a stop): written in /sys while a move runs,
 	 * it ends the move, stopped, and the field holds on; a release after it lets go. (One door: a
 	 * release is a command, waiting for a move under way.)
 	 */
 	@Test
-	void aStopWrittenAsALineEndsAMoveAtOnceAndAReleaseThenLetsGo() {
+	void aStopWrittenInSysEndsAMoveAtOnceAndAReleaseThenLetsGo() {
 		com.payonel.modularcomputers.device.FieldCard field = new com.payonel.modularcomputers.device.FieldCard();
 		boolean[] holding = {false};
 		boolean[] stopped = {false};
@@ -545,9 +503,11 @@ class BufferedWaitsMcosTest extends McosHarness {
 			local field = assert(devices.open("field0"))
 			assert(field.capture("pig"))
 			assert(field.move(0, 0, 3)) -- (it never arrives)
-			local f = assert(io.open("/dev/field0", "w"))
-			f:write("stop\\nrelease\\n")
-			f:close()
+			for _, method in ipairs({"stop", "release"}) do
+			  local f = assert(io.open("/sys/class/field/field0/methods/" .. method, "w"))
+			  assert(f:write("\\n"))
+			  assert(f:close())
+			end
 			local ended = devices.event(field)
 			while ended.event ~= "move" do
 			  ended = devices.event(field)
@@ -562,28 +522,5 @@ class BufferedWaitsMcosTest extends McosHarness {
 		untilFile(root().resolve("out"), "false stopped\n");
 		assertThat(stopped[0]).as("stopped, still holding").isTrue();
 		assertThat(holding[0]).as("then let go").isFalse();
-	}
-
-	/** A redstone file read anew from its start (seek, the GPIO way) keeps an action's result for its read (a lossless queue): only the faces' changes are in the state. */
-	@Test
-	void aRedstoneFileReadAnewKeepsASetsEnd() {
-		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
-		devices.put(Motherboard.exp(1), card);
-		file("seek.lua", WAITS + """
-			local sys = require("sys")
-			local fd = assert(sys.open("/dev/redstone0"))
-			assert(sys.ioctl(fd, "set", {north = {powered = 7}}))
-			sys.sleep(0.5) -- (its tick applies it: its end waits)
-			sys.poll({[fd] = {PRI = true}}, 1) -- (a poll takes what's come into the file)
-			assert(sys.lseek(fd, 0))
-			sys.read(fd, 1000)
-			local ended = waitread(fd)
-			local out = io.open("/out", "w")
-			out:write(tostring(ended and ended.event), " ", tostring(ended and ended.ok), "\\n")
-			out:close()
-			""");
-		boot();
-		type("lua /seek.lua\r");
-		untilFile(root().resolve("out"), "set true\n");
 	}
 }

@@ -86,14 +86,14 @@ are now on that computer's bus while it runs. In mcos, run:
 
 ```
 lsdev
-cat /dev/diskstation0
+cd /sys/class/disk_station/diskstation0
+cat target/mode target/used
 ```
 
-You will see the station and its disks in the list, and a line for each slot: `target`, then its
-tier, format, bytes used, capacity and label; `source -` when its slot is empty. Writing a word to
-the station's file does the action: `echo format > /dev/diskstation0`. The same five words work:
-`format`, `wipe`, `clone`, `install`, `update`. See
-[the Disk Station device](/devices/disk-station/) and [dev](/mcos/dev/).
+You will see the station and its disks in the list, then the target's format and the bytes used on it (`-` when the slot is
+empty); `source` has the same files. An empty line written to an action's file does it: `echo > methods/format`. The same five
+are there: `format`, `wipe`, `clone`, `install`, `update`. See
+[the Disk Station device](/devices/disk-station/) and [/sys](/mcos/dev/#sys-the-devices-as-text).
 
 ## Congratulations
 

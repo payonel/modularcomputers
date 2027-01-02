@@ -35,24 +35,27 @@ lsdev
 ```
 
 You will see a table that includes a row named `redstone0`, type `redstone`, and the slot it is in
-(`exp:0`, say). Devices with data have a file in `/dev`, so there is now `/dev/redstone0`
-([devices in mcos](/mcos/dev/)).
+(`exp:0`, say). That name is how you reach it, from the shell and from a program.
 
 ### 3. Read the card
 
-```
-cat /dev/redstone0
-```
-
-You will see one line per face, each `face level powered`:
+Each device has a directory in [`/sys`](/mcos/dev/#sys-the-devices-as-text), with what it says as small files. Go to the card's, and
+look:
 
 ```
-north 0 0
-south 0 0
-east 0 0
-west 0 0
-up 0 0
-down 0 0
+cd /sys/class/redstone/redstone0
+ls
+```
+
+You will see a directory for each face, and in each there are two files, a number in each:
+
+```
+cat east/level east/powered
+```
+
+```
+0
+0
 ```
 
 `level` is the redstone signal on that face of the case, 0 to 15, from outside or from any card in
@@ -61,30 +64,28 @@ this block. `powered` is the signal this card puts out there. The names are the 
 
 ### 4. Read a lever
 
-Place a lever against the case (on its east face, say), and flip it. Run `cat /dev/redstone0`
-again: you will see the `east` line change, `east 15 0` (a signal coming in, none of it from the
-card). Flip it back and the line returns to zero.
+Place a lever against the case (on its east face, say), and flip it. Run `cat east/level east/powered`
+again: you will see `15` and `0` (a signal coming in, none of it from the
+card). Flip it back and it returns to zero.
 
-To wait for a change instead of asking again, run `tail -f /dev/redstone0`: it shows all
-six faces again each time one changes (after a line saying `file truncated`), until you press `Ctrl+C`. See [tail](/programs/tail/).
+To watch for changes instead of asking again, run `evtest redstone0`: it prints a line each time a face
+changes, until you press `Ctrl+C`. See [evtest](/programs/evtest/).
 
 ### 5. Drive a lamp
 
-Put a redstone lamp on the west side of the case, touching it. Write a line to the card's file:
-`set`, the name of the card's method that sets its outputs, then a face and a strength:
+Put a redstone lamp on the west side of the case, touching it. The card's signal there is a file you can write:
 
 ```
-echo "set west 15" > /dev/redstone0
+echo 15 > west/powered
 ```
 
-You will see the lamp light at once. A line written takes effect immediately.
+You will see the lamp light at once.
 
 ```
-echo "set west 0" > /dev/redstone0
+echo 0 > west/powered
 ```
 
-and it goes dark. A line written to a device's file is always a call of one of its methods, by its
-name, then its arguments. If you write a line that is not one (`west 0`, without the `set`), the
+and it goes dark. A file that only says something, such as `west/level`, can't be written: the
 write fails and the shell tells you.
 
 ### 6. A blinking lamp, forever
@@ -123,24 +124,24 @@ time at all while the lever stays where it is:
 
 Put a lamp on the east side, a lever on the west, and run it with `lua mirror.lua`. Flip the lever:
 the lamp follows. `devices.open` gives the card as a table of its methods, and the call that waits is
-`card.read()`: it gives the card's next change. The line `card.listen("events")`, near the top, says the program wants only what the world changes: the card also has a result for each `set`,
-which this program doesn't read (see [Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)).
+`card.next()`: it gives the card's next change. The line `card.subscribe("events")`, near the top, says the program wants only what the world changes: the card also has a result for each `set`,
+which this program never takes (see [Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up)).
 
 ### 8. Relative faces
 
 A face named `west` is west wherever the case is turned. If you would rather name a side by the case
 itself, the card also takes `front`, `back`, `left` and `right`, measured from the case's front: its
 own left and right, as if it faced out of its front (standing in front of it, facing it, its left is
-on your right). A program written that way works however the case is placed. The card's file always reports the world's names. See [faces](/concepts/faces/).
+on your right). A program written that way works however the case is placed. The card always answers with the world's names. See [faces](/concepts/faces/).
 
 ## When something is missing
 
 | What you see | What it means | The fix |
 |---|---|---|
 | No `redstone0` in `lsdev` | The card is not in a socket, or the bus is full (a tier 1 CPU's holds four devices). | Fit the card (the computer can be on), or take another device off the bus. |
-| `/dev/redstone0: No such file or directory` | Same as above. | The same. |
+| `/sys/class/redstone/redstone0: No such file or directory` | Same as above. | The same. |
 | The lamp does not light | The card has no power, or the lamp is not touching that face. | Check the computer is on and that the face you wrote is the one the lamp touches. |
-| A write fails | The line is not `set face number`. | Write `set west 15`, not `west 15` or `set west on`. |
+| A write fails | It isn't a whole number, or the file isn't a `powered` one. | Write `15` or `0`, to `west/powered`. |
 
 ## Congratulations
 

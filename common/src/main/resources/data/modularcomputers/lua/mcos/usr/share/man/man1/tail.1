@@ -28,18 +28,12 @@ until it's stopped (^C, or
 .BR kill ).
 Everything is shown the moment it comes: files on a disk or in
 .B /tmp
-are watched (inotify: a disk reports each change made on it), and pipes
-and device files are waited on with
-.BR poll ,
-all together. A file rewritten rather than
-added to (a disk file grown shorter, or a device whose state changed, as a
-redstone card's) is shown again from its start, after
+are watched (inotify: a disk reports each change made on it). A file
+rewritten rather than added to (one grown shorter) is shown again from its
+start, after
 .BI "tail: " file ": file truncated"
 on standard error. A heading names the file when the text is another
-file's than the last shown. Standard input isn't followed. A device file is
-read only as far as it has something now, so one that never ends (a motion
-sensor's: an event a line) shows each event as it comes, from when tail
-opened it.
+file's than the last shown. Standard input isn't followed.
 .TP
 .BI \-n " lines"
 The last
@@ -76,8 +70,7 @@ opened (the other files are still shown).
 tail \-n 3 /init.lua
 tail \-n +2 list.txt
 ps | tail \-c 100
-tail \-f /dev/redstone0
-tail \-f /dev/motion0
+tail \-f /home/visitors.log
 .fi
 .SH NOTES
 What another program writes to a file on a disk shows when it closes the
@@ -86,15 +79,12 @@ file (a disk's files take writes at close), so
 sees a line once its writer has closed the file;
 .B >>
 in the shell closes it at once.
-GNU
-.B tail
-reads a device's file to its end first, so on one that never ends (a
-sensor's events) it shows nothing; with
-.BR \-f ,
-this one reads only what the device has now, then follows it.
+To see what a device gives as it comes, use
+.BR evtest (1).
 A change made to a disk's file outside the computer (on the disk's host)
 isn't seen until the next change made inside it.
 .SH SEE ALSO
 .BR head (1),
 .BR cat (1),
+.BR evtest (1),
 .BR grep (1)

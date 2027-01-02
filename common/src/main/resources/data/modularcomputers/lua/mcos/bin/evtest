@@ -210,7 +210,7 @@ local function watch(path, device, queues)
     if not fd then
       die(path, ": ", why)
     end
-    local ok, err = sys.ioctl(fd, "listen", queue.name)
+    local ok, err = sys.ioctl(fd, "subscribe", queue.name)
     if not ok then
       die(path, ": ", err)
     end
@@ -229,8 +229,8 @@ local function watch(path, device, queues)
       os.exit(0)
     end
     for fd in pairs(ready) do
-      local item, why = sys.ioctl(fd, "read", names[fd])
-      if item == nil and why then
+      local item, why = sys.ioctl(fd, "next", names[fd])
+      if item == nil then
         die(path, ": ", why)
       end
       heads[fd] = item

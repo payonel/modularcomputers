@@ -482,7 +482,7 @@ public class CardGameTest {
 	 * The whole way, in a world: mcos on a case with the least RAM (no cache: every read a call), a
 	 * motion sensor card put in while it runs, a pig, and a program reading the card's file.
 	 */
-	/** How often the pig steps on while head reads, in ticks. */
+	/** How often the pig steps on while evtest watches, in ticks. */
 	private static final int MOVE_EVERY = 5;
 
 	@GameTest(maxTicks = 3000) // (mcos boots off the disk, a board call a read: a loaded host's ticks are many)
@@ -510,16 +510,16 @@ public class CardGameTest {
 				.orElse(false) && computer.terminal().buffer().rows().stream().anyMatch(row -> row.contains("$")), "at the shell"))
 			.thenExecute(() -> computer.parts().setItem(CaseMenu.EXP_SLOTS + 1, new ItemStack(ModItems.MOTION_SENSOR_CARD))) // (put in while it runs)
 			.thenIdle(10)
-			.thenExecute(() -> "head -n 2 /dev/motion0 > /seen\r".chars().forEach(c -> computer.terminal().press(String.valueOf((char) c))))
+			.thenExecute(() -> "evtest motion0 | head -n 5 > /seen\r".chars().forEach(c -> computer.terminal().press(String.valueOf((char) c))))
 			.thenWaitUntil(() -> {
 				// It steps back and forth (staying in the sensor's reach), a step every few ticks, till two of
-				// its motions are read: a file shows what comes after its open (evdev's way), so moves before
-				// head opened it aren't its to read.
+				// its motions are read (after evtest's heading): a file shows what comes after its open (evdev's
+				// way), so moves before evtest opened it aren't its to read.
 				if (++ticks[0] % MOVE_EVERY == 0) {
 					pig.teleportTo(home + (ticks[0] / MOVE_EVERY % 2 == 0 ? 1 : 0), pig.getY(), pig.getZ());
 				}
 				try {
-					helper.assertTrue(java.nio.file.Files.isRegularFile(seen) && java.nio.file.Files.readString(seen).lines().count() == 2,
+					helper.assertTrue(java.nio.file.Files.isRegularFile(seen) && java.nio.file.Files.readString(seen).lines().count() == 5,
 						"two motions read; the screen: " + computer.terminal().buffer().rows());
 				} catch (java.io.IOException e) {
 					throw new java.io.UncheckedIOException(e);

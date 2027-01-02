@@ -47,25 +47,27 @@ read [Network Card](/devices/network-card/) for it.
 ## In mcos
 
 mcos reaches it through sockets as `wlan0` (`wlan1` for the next); see
-[Networking](/mcos/networking/). Its file in `/dev` is a network card's (`network0`, counted with
-the wired ones): its traffic, a line a frame, read only. The distance in each line is the card's
-own measure, which no socket gives:
-
-```
-in 5f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70 3.0m 9 broadcast
-out broadcast - 9 2 took it
-```
-
-Reading gives the next line and waits for one; opening it for writing fails with `EACCES`; `poll`
-gives `IN` and `PRI` while a line waits. Its methods are the file's ioctls too, and a program calls them with
-the [devices library](/mcos/devices-library/):
+[Networking](/mcos/networking/). The card itself is a network card's device (`network0`, counted with
+the wired ones). With the [devices library](/mcos/devices-library/):
 
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("network0"))
 print(card.setStrength(16))  -- 16: how far it reaches now
 print(card.getStrength())
+local frame = card.next()    -- waits for the next frame in or out
+print(frame.address, frame.distance)
 ```
+
+The distance in its [traffic log](/devices/network-card/#the-traffic-log) is the card's own measure, which no socket gives.
+
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has its `strength`, which is set by writing it, beside a wired card's files:
+
+```sh
+echo 16 > /sys/class/network/network0/strength
+```
+
+Its methods are `/dev/network0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -131,7 +133,7 @@ Says the computer's name over the air every few seconds, only as far as it shoul
 
 ### A site survey
 
-Listens for a while through the card's file, and writes down every card heard and how far, nearest
+Watches the card's traffic for a while, and writes down every card heard and how far, nearest
 first: `lua wlan-survey.lua /home/survey.txt 30`.
 
 ```lua

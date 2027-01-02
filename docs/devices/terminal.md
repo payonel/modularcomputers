@@ -39,25 +39,16 @@ Terminals are grouped into the **console**: mcos reads the keys typed at any of 
 all of them through `/dev/console`. The console's size is the largest every terminal in the group
 can show. See [/dev](/mcos/dev/).
 
-Each terminal also has a file of its own, `/dev/terminal0` (`terminal1` for the next):
+Each terminal also has a file of its own, `/dev/terminal0` (`terminal1` for the next), which skips the tty: what's written
+reaches that one terminal, raw (no `\r` added), from a program with no terminal of its own too (a service). Every terminal is in
+the console's group, so what the console writes shows there as well.
 
-- **Read:** it has no data of its own, so a read says what it is, a line each:
+```sh
+echo hello > /dev/terminal0
+cat /sys/class/terminal/terminal0/size  # its columns and rows
+```
 
-  ```
-  type terminal
-  id id:3f2a...
-  path -
-  label -
-  methods getSize write
-  ```
-
-- **Write:** refused. Opening it to write fails with `EACCES`; a program writes to the terminal
-  with its `write` method.
-- **Poll:** always ready for `IN` (that text). Ready for `PRI` while keys wait
-  that this file hasn't read.
-- **ioctls:** the terminal's methods below, by name, with their arguments. A method that answers
-  nothing gives `true`; a failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (see
-  [/dev](/mcos/dev/)), or `ENODEV` once the terminal is gone. `setLabel` sets its label, as on every device file.
+With the [devices library](/mcos/devices-library/), it's a table of the methods below:
 
 ```lua
 local devices = require("devices")
@@ -66,10 +57,9 @@ local columns, rows, mostColumns, mostRows = screen.getSize()
 screen.write("\27[2J")  -- clears it
 ```
 
-A write with the terminal's method skips the tty: it reaches that one terminal, raw (no `\r` added),
-and works from a program with no terminal of its own (a service). Every terminal is in the console's
-group, so what the console writes shows there too. Its file has the `read` ioctl on its `data`
-[queue](/concepts/queues/), but read keys through the tty: the kernel reads the console for it.
+Reading its file gives the keys typed there that the console hasn't taken: each goes to whoever reads first, as on a serial line with two readers,
+and the kernel reads the console for it. So read keys through the tty. Its [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are the
+same methods, by name.
 
 ## With evtest
 

@@ -21,19 +21,25 @@ onto it and leaves.
 
 ## In mcos
 
-`/dev/charger0` is read only: a line saying what it's doing, the robot on it (its board's id, or
-`-`), and its buffer:
+With the [devices library](/mcos/devices-library/):
 
-```
-charging 4f0c2a9e-... 1200/26400
-idle - 26400/26400
+```lua
+local devices = require("devices")
+local pad = assert(devices.open("charger0"))
+local now = pad.get()
+print(now.charging, now.docked, now.buffer .. " of " .. now.capacity)
+local event = pad.next()  -- waits until something comes onto it, or leaves
+print(event.event, event.id)
 ```
 
-The state is taken at the first read after opening or seeking to the start. Opening it to write
-fails with `EACCES`. A robot docking or undocking makes the file ready for `sys.poll`'s
-`PRI`. The file's ioctls are the device's methods, by name, in any open mode, and `read`, its next event
-(`nil`: none yet); with the [devices library](/mcos/devices-library/), `devices.open("charger0").read()` waits
-for one.
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has its `state` (`charging` or `idle`), `docked` (the board on it, `-` for
+none), `buffer` and `capacity`:
+
+```sh
+cat /sys/class/charger/charger0/state
+```
+
+Its methods are `/dev/charger0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -48,7 +54,7 @@ Testing ... (interrupt to exit)
 2 events event=undocked id=4f0c2a9e-41d7-4c4e-9b0a-2f3c4d5e6f70
 ```
 
-How full the pad is isn't an event: `cat /dev/charger0` says it.
+How full the pad is isn't an event: `/sys/class/charger/charger0/buffer` says it.
 
 ## Methods
 

@@ -32,7 +32,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	/** What a program of these starts with: out(...) writes /out whole; say(name) and heard(name) are files between it and the test. */
-	private static final String START = WAITS + """
+	private static final String START = """
+			local sys = require("sys")
 		local DEV = "/dev/fabricator0"
 		local function mark(name) io.open("/" .. name, "w"):close() end
 		local function out(...)
@@ -107,7 +108,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 		local function give(fd)
 		  return sys.thread(function()
 		    while true do
-		      local action, _, errno = waitcall(fd, "work", 1)
+		      local action, _, errno = sys.ioctl(fd, "work", 1)
 		      if not action then failed = errno return end
 		      assert(math.type(action) == "integer")
 		      given = given + 1
@@ -121,28 +122,29 @@ class DeviceQueuesMcosTest extends McosHarness {
 		end
 		""";
 
-	// An ioctl never waits, as the board's calls: poll does.
+	// An ioctl waits, as Linux's, unless its file is set O_NONBLOCK: then poll does.
 
-	/** Nothing to read is nil at once, a busy device's refusal EBUSY with the board's failure, sync whether it's idle; OUT waits till it can take a command. */
+	/** On a file set O_NONBLOCK, no item is EAGAIN, a busy device's refusal EBUSY with the board's failure, a sync that isn't done EAGAIN; OUT waits till it can take a command. */
 	@Test
-	void anIoctlNeverWaitsAndPollSaysWhenToAskAgain() {
+	void onAFileSetNonblockNoIoctlWaitsAndPollSaysWhenToAskAgain() {
 		boot();
 		run("never", """
-			local fd = assert(sys.open(DEV))
+			local fd = assert(sys.open(DEV, "r", {O_NONBLOCK = true}))
 			local function can(seconds) return next(sys.poll({[fd] = {OUT = true}}, seconds)) ~= nil end
-			local nothing, named = select("#", sys.ioctl(fd, "read")), select("#", sys.ioctl(fd, "read", "actions"))
+			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
+			local nothing, named, idle = errno(sys.ioctl(fd, "next")), errno(sys.ioctl(fd, "next", "actions")), errno(sys.ioctl(fd, "sync"))
 			local before = can(0)
 			local first = assert(sys.ioctl(fd, "work", 200))
-			local idle, during = sys.ioctl(fd, "sync"), can(0)
-			local none, why, errno, failure = sys.ioctl(fd, "work", 1)
-			local refused, unread = can(0), sys.ioctl(fd, "read", "actions")
+			local working, during = errno(sys.ioctl(fd, "sync")), can(0)
+			local none, why, busy, failure = sys.ioctl(fd, "work", 1)
+			local refused, unread = can(0), errno(sys.ioctl(fd, "next", "actions"))
 			assert(can()) -- (it waits)
-			local done = sys.ioctl(fd, "read", "actions")
+			local done = sys.ioctl(fd, "next", "actions")
 			local second = sys.ioctl(fd, "work", 1)
-			out(nothing, named, tostring(before), tostring(idle), tostring(during), tostring(none), why, errno, failure.why, failure.queue,
-			  tostring(refused), tostring(unread), tostring(done.action == first), math.type(second))
+			out(nothing, named, idle, tostring(before), working, tostring(during), tostring(none), why, busy, failure.why, failure.queue,
+			  tostring(refused), unread, tostring(done.action == first), math.type(second))
 			""");
-		says("1 1 true false false nil busy EBUSY busy actions false nil true integer");
+		says("EAGAIN EAGAIN ok true EAGAIN false nil busy EBUSY busy actions false EAGAIN true integer");
 	}
 
 	/** Its own results, unread, fill their queue: an action is refused for now too, and a read of one makes room. */
@@ -150,7 +152,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 	void anActionWithItsResultsUnreadIsRefusedForNowTillOneIsRead() {
 		boot();
 		run("unread", """
-			local fd = assert(sys.open(DEV))
+			local fd = assert(sys.open(DEV, "r", {O_NONBLOCK = true}))
 			local function can(seconds) return next(sys.poll({[fd] = {OUT = true}}, seconds)) ~= nil end
 			local why, errno, failure
 			repeat
@@ -161,7 +163,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local full = can(0.5)
 			local action
 			repeat -- (the first reads make room in what the firmware had taken ahead, not in the device yet)
-			  if can(0) then action = sys.ioctl(fd, "work", 1) else assert(sys.ioctl(fd, "read", "actions")) end
+			  if can(0) then action = sys.ioctl(fd, "work", 1) else assert(sys.ioctl(fd, "next", "actions")) end
 			until action
 			out(errno, failure.of, tostring(full), math.type(action))
 			""");
@@ -182,11 +184,11 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local any = has(nil, 60)
 			local actions, events, nosuch = has({"actions"}, 0.2), has({"actions", "events"}, 0), has({"events", "nosuch"}, 0)
 			local name, none, set = has("events", 0), has({}, 0), has({events = true}, 0)
-			assert(sys.ioctl(fd, "listen", "events"))
+			assert(sys.ioctl(fd, "subscribe", "events"))
 			local unheard = has({"actions"}, 0)
-			assert(sys.ioctl(fd, "listen"))
+			assert(sys.ioctl(fd, "subscribe"))
 			assert(sys.ioctl(fd, "work", 5))
-			out(any, actions, events, nosuch, name, none, set, unheard, has({"actions"}, 60), sys.ioctl(fd, "read", "actions").event)
+			out(any, actions, events, nosuch, name, none, set, unheard, has({"actions"}, 60), sys.ioctl(fd, "next", "actions").event)
 			""");
 		marked("open");
 		at(() -> slow.newsBurst(3));
@@ -200,9 +202,9 @@ class DeviceQueuesMcosTest extends McosHarness {
 		boot();
 		run("a", """
 			local fd = assert(sys.open(DEV))
-			local first = assert(waitcall(fd, "work", 2))
-			local second = assert(waitcall(fd, "work", 1))
-			local a, b = waitread(fd, "actions"), waitread(fd, "actions")
+			local first = assert(sys.ioctl(fd, "work", 2))
+			local second = assert(sys.ioctl(fd, "work", 1))
+			local a, b = sys.ioctl(fd, "next", "actions"), sys.ioctl(fd, "next", "actions")
 			out(tostring(a.action == first), tostring(b.action == second), tostring(first < a.seq and a.seq < second and second < b.seq),
 			  a.event, tostring(a.ok), math.type(first))
 			""");
@@ -215,11 +217,11 @@ class DeviceQueuesMcosTest extends McosHarness {
 		boot();
 		run("burst", """
 			local fd = assert(sys.open(DEV))
-			local action = assert(waitcall(fd, "work", 3))
+			local action = assert(sys.ioctl(fd, "work", 3))
 			mark("working")
 			sys.sleep(1) -- (a storm of events meanwhile)
-			local done = waitread(fd, "actions")
-			out(tostring(done.action == action), tostring(done.ok), tostring(waitread(fd, "events").lost))
+			local done = sys.ioctl(fd, "next", "actions")
+			out(tostring(done.action == action), tostring(done.ok), tostring(sys.ioctl(fd, "next", "events").lost))
 			""");
 		marked("working");
 		at(() -> slow.newsBurst(DEVICE + 100));
@@ -227,7 +229,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	/**
-	 * A program that only writes to a device's file goes on for ever (the manual's blink example): a file
+	 * A program that only gives a device commands goes on for ever (the manual's blink example): a file
 	 * open only to write has no pipes, and with no readers a lossless queue's items are dropped.
 	 */
 	@Test
@@ -239,10 +241,10 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local fd = assert(sys.open("/dev/redstone0", "w"))
 			local writes = 0
 			for i = 1, %d do
-			  assert(sys.write(fd, "set north " .. i %% 16 .. "\\n"))
+			  assert(sys.ioctl(fd, "set", {north = {powered = i %% 16}}))
 			  writes = writes + 1
 			end
-			assert(waitsync(fd))
+			assert(sys.ioctl(fd, "sync"))
 			local late = assert(sys.open("/dev/redstone0")) -- (from its open on: none of them)
 			out(writes, tostring(more(late)))
 			""".formatted(DEVICE + PIPE + 60));
@@ -285,7 +287,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			while not more(fd) do sys.sleep(0.1) end
 			give(fd)
 			local was = stuck() -- its own pipe full, and the device behind it
-			while given == was do assert(waitread(fd, "actions")) end -- (room in its pipe, so in the device)
+			while given == was do assert(sys.ioctl(fd, "next", "actions")) end -- (room in its pipe, so in the device)
 			out("goes on")
 			""");
 		marked("open");
@@ -293,15 +295,15 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("goes on");
 	}
 
-	/** With listen("events") a file isn't given results, so it needn't read them. */
+	/** With subscribe("events") a file isn't given results, so it needn't read them. */
 	@Test
-	void aFileListeningOnlyToEventsHoldsNoActionUp() {
+	void aFileSubscribedOnlyToEventsHoldsNoActionUp() {
 		boot();
 		run("events", """
 			local fd = assert(sys.open(DEV))
-			assert(sys.ioctl(fd, "listen", "events"))
-			for i = 1, %d do assert(waitcall(fd, "work", 1)) end
-			assert(waitsync(fd))
+			assert(sys.ioctl(fd, "subscribe", "events"))
+			for i = 1, %d do assert(sys.ioctl(fd, "work", 1)) end
+			assert(sys.ioctl(fd, "sync"))
 			out(sys.ioctl(fd, "peek"), tostring(more(fd)))
 			""".formatted(DEVICE + PIPE + 10));
 		says((DEVICE + PIPE + 10) + " false");
@@ -313,9 +315,9 @@ class DeviceQueuesMcosTest extends McosHarness {
 		run("gone", """
 			local other = assert(sys.open(DEV))
 			local fd = assert(sys.open(DEV, "w"))
-			local action = assert(waitcall(fd, "work", 5))
+			local action = assert(sys.ioctl(fd, "work", 5))
 			sys.close(fd) -- (the action goes on)
-			local done = waitread(other, "actions")
+			local done = sys.ioctl(other, "next", "actions")
 			out(tostring(done.action == action), tostring(done.ok))
 			""");
 		says("true true");
@@ -333,7 +335,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 		background("late", """
 			local late, quick = assert(sys.open(DEV)), assert(sys.open(DEV))
 			local function take(fd, seen)
-			  local item = waitread(fd, "events")
+			  local item = sys.ioctl(fd, "next", "events")
 			  seen.n, seen.lost = seen.n + 1, seen.lost + (item.lost or 0)
 			  if seen.last and item.seq ~= seen.last + 1 + (item.lost or 0) then seen.wrong = seen.wrong + 1 end
 			  seen.last = item.seq
@@ -371,7 +373,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			for i, name in ipairs({"few", "full"}) do
 			  local fd = assert(sys.open(DEV))
 			  mark(name)
-			  local a, b = waitread(fd, "events"), waitread(fd, "events")
+			  local a, b = sys.ioctl(fd, "next", "events"), sys.ioctl(fd, "next", "events")
 			  seen[#seen + 1] = tostring(b.seq == a.seq + 1) .. " " .. tostring(a.lost) .. " " .. tostring(b.lost) .. " " .. tostring(more(fd))
 			  sys.close(fd)
 			  mark("closed" .. i)
@@ -414,7 +416,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			  sys.ioctl(w, "peek")
 			  local fd = assert(sys.open(DEV))
 			  mark("open" .. i)
-			  local a, b = waitread(fd, "events"), waitread(fd, "events")
+			  local a, b = sys.ioctl(fd, "next", "events"), sys.ioctl(fd, "next", "events")
 			  seen[#seen + 1] = tostring(b.seq == a.seq + (b.lost or 0) + 1)
 			  sys.close(fd)
 			end
@@ -439,8 +441,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 			more(holder) -- (its pipe has what it holds; the rest wait in the device)
 			local before = more(new)
 			sys.close(holder)
-			local action = assert(waitcall(new, "work", 1))
-			local done = waitread(new, "actions")
+			local action = assert(sys.ioctl(new, "work", 1))
+			local done = sys.ioctl(new, "next", "actions")
 			out(tostring(before), tostring(done.action == action), tostring(more(new)))
 			""");
 		marked("open");
@@ -461,7 +463,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			mark("open")
 			local seen, last, ordered = {}, 0, true
 			for i = 1, 6 do
-			  local item = waitread(fd)
+			  local item = sys.ioctl(fd, "next")
 			  ordered, last = ordered and item.seq > last, item.seq
 			  seen[i] = item.event
 			end
@@ -478,20 +480,20 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	@Test
-	void listenPicksWhatAFileReadsAndPollsFromNowOn() {
+	void subscribePicksWhatAFileIsGivenAndPollsFromNowOn() {
 		boot();
 		run("listen", """
 			local fd = assert(sys.open(DEV))
-			assert(sys.ioctl(fd, "listen", "actions"))
+			assert(sys.ioctl(fd, "subscribe", "actions"))
 			mark("actions")
 			while not sys.stat("/news") do sys.sleep(0.1) end
 			local quiet = more(fd) -- (news came, which it doesn't listen to)
-			local none, why, errno, failure = waitread(fd, "events")
-			assert(waitcall(fd, "work", 1))
-			local done = waitread(fd) -- (named or not, it's all it listens to)
-			assert(sys.ioctl(fd, "listen")) -- all of them again, from now on
+			local none, why, errno, failure = sys.ioctl(fd, "next", "events")
+			assert(sys.ioctl(fd, "work", 1))
+			local done = sys.ioctl(fd, "next") -- (named or not, it's all it listens to)
+			assert(sys.ioctl(fd, "subscribe")) -- all of them again, from now on
 			mark("all")
-			local item = waitread(fd)
+			local item = sys.ioctl(fd, "next")
 			out(tostring(quiet), tostring(none), why, errno, failure.kind, failure.value, done.event, item.event, tostring(item.lost), tostring(more(fd)))
 			""");
 		marked("actions");
@@ -505,7 +507,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	@Test
-	void whatAFileCantReadOrListenToSaysWhy() {
+	void whatAFileCantTakeOrSubscribeToSaysWhy() {
 		RoboticPiston piston = new RoboticPiston();
 		devices.put("id:piston", piston);
 		boot();
@@ -513,9 +515,9 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
 			local w, r = assert(sys.open(DEV, "w")), assert(sys.open(DEV))
 			local arm = assert(sys.open("/dev/actuator0", "w")) -- (takes no text, but its actions are ioctls)
-			out(errno(waitread(w)), errno(waitread(w, "actions")), errno(sys.ioctl(w, "listen", "events")),
-			  errno(waitread(r, "nosuch")), errno(waitread(r, 5)), errno(sys.ioctl(r, "listen", "nosuch")),
-			  errno(sys.ioctl(r, "listen", "events", "nosuch")), errno(waitread(r, "actions", 0)), errno(sys.write(arm, "push\\n")),
+			out(errno(sys.ioctl(w, "next")), errno(sys.ioctl(w, "next", "actions")), errno(sys.ioctl(w, "subscribe", "events")),
+			  errno(sys.ioctl(r, "next", "nosuch")), errno(sys.ioctl(r, "next", 5)), errno(sys.ioctl(r, "subscribe", "nosuch")),
+			  errno(sys.ioctl(r, "subscribe", "events", "nosuch")), errno(sys.ioctl(r, "next", "actions", 0)), errno(sys.write(arm, "push\\n")),
 			  errno(sys.open("/dev/fabricator0/x")))
 			""");
 		settle(() -> Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n") || errors().length() > 0);
@@ -528,41 +530,15 @@ class DeviceQueuesMcosTest extends McosHarness {
 		boot();
 		run("poll", """
 			local fd = assert(sys.open(DEV))
-			assert(sys.ioctl(fd, "listen", "actions"))
-			assert(waitcall(fd, "work", 30))
+			assert(sys.ioctl(fd, "subscribe", "actions"))
+			assert(sys.ioctl(fd, "work", 30))
 			local early = next(sys.poll({[fd] = {PRI = true}}, 0.1)) ~= nil
 			local late = next(sys.poll({[fd] = {PRI = true}}, 60)) ~= nil
 			local again = more(fd)
-			local done = waitread(fd)
+			local done = sys.ioctl(fd, "next")
 			out(tostring(early), tostring(late), tostring(again), done.event, tostring(more(fd)))
 			""");
 		says("false true true work false");
-	}
-
-	/** A file sought back to its start reads the state anew, so what the world changed is in it; a result isn't, and stays. */
-	@Test
-	void seekingToTheStartDropsWhatsLossyAndKeepsWhatsLossless() {
-		RedstoneCard card = new RedstoneCard();
-		devices.put(Motherboard.exp(1), card);
-		boot();
-		run("seek", """
-			local fd = assert(sys.open("/dev/redstone0"))
-			assert(sys.ioctl(fd, "set", {north = {powered = 3}}))
-			assert(waitsync(fd))
-			mark("open")
-			while not sys.stat("/sensed") do sys.sleep(0.1) end
-			assert(more(fd)) -- (taken into its pipe)
-			assert(sys.lseek(fd, 0, "set"))
-			local left = {}
-			while more(fd) do left[#left + 1] = waitread(fd).event end
-			out(#left, table.unpack(left))
-			""");
-		marked("open");
-		at(() -> {
-			card.sense(3, 9);
-			file("sensed", "");
-		});
-		says("1 set");
 	}
 
 	// What there is to know of them.
@@ -593,7 +569,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 		run("net", """
 			local fs = require("fs")
 			local fd = assert(sys.open("/dev/network0"))
-			local a, why, errno, failure = waitread(fd, "data")
+			local a, why, errno, failure = sys.ioctl(fd, "next", "data")
 			local names = {}
 			for _, entry in ipairs(fs.list("/sys/class/network/network0/queues")) do names[#names + 1] = entry.name end
 			out(tostring(a), why, errno, failure.value, table.unpack(names))
@@ -611,30 +587,30 @@ class DeviceQueuesMcosTest extends McosHarness {
 			assert(sys.watch(watch, "/home"))
 			mark("home/seen")
 			local notice, change = sys.read(watch, 4096), nil
-			repeat change = waitread(disk, "events") until tostring(change.path):find("seen")
+			repeat change = sys.ioctl(disk, "next", "events") until tostring(change.path):find("seen")
 			out(tostring(notice:find("seen") ~= nil), change.path)
 			""");
 		says("true /home/seen");
 	}
 
 	@Test
-	void theDevicesLibraryReadsAndListensAsItsMethodsAreCalled() {
+	void theDevicesLibraryTakesItemsAndSubscribesAsItsMethodsAreCalled() {
 		boot();
 		run("library", """
 			local devices = require("devices")
 			local slow = assert(devices.open("fabricator0"))
 			local action = assert(slow.work(1))
-			local done = slow.read("actions")
-			slow.listen("events")
+			local done = slow.next("actions")
+			slow.subscribe("events")
 			local none, why = devices.event(slow, 0.1)
 			mark("open")
 			local item = devices.event(slow, 60)
 			local eeprom = assert(devices.open("eeprom"))
-			out(tostring(done.action == action), tostring(none), why, item.event, tostring(eeprom.read), tostring(slow.read):match("^read%b()"))
+			out(tostring(done.action == action), tostring(none), why, item.event, tostring(eeprom.next), tostring(slow.next):match("^next%b()"))
 			""");
 		marked("open");
 		at(() -> slow.newsBurst(1));
-		says("true nil timed out news nil read([queue[, n]])");
+		says("true nil timed out news nil next([queue[, n]])");
 	}
 
 	// A device that goes, and comes back.
@@ -652,8 +628,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local before = seen(r) .. " " .. seen(w)
 			mark("open")
 			sys.poll({[w] = {PRI = true}}) -- (till it goes)
-			local _, _, errno = waitread(r, "events")
-			out(before, seen(w), sys.poll({[r] = {PRI = true}}, 0)[r].HUP and "HUP", errno, select(3, waitcall(w, "work", 1)))
+			local _, _, errno = sys.ioctl(r, "next", "events")
+			out(before, seen(w), sys.poll({[r] = {PRI = true}}, 0)[r].HUP and "HUP", errno, select(3, sys.ioctl(w, "work", 1)))
 			""");
 		marked("open");
 		watchedAndIdle();
@@ -716,13 +692,13 @@ class DeviceQueuesMcosTest extends McosHarness {
 		boot();
 		run("two", """
 			local slowpoke, reader = assert(sys.open(DEV)), assert(sys.open(DEV))
-			assert(sys.ioctl(slowpoke, "listen", "actions"))
-			assert(sys.ioctl(reader, "listen", "actions"))
+			assert(sys.ioctl(slowpoke, "subscribe", "actions"))
+			assert(sys.ioctl(reader, "subscribe", "actions"))
 			mark("open")
-			for i = 1, %d do assert(waitread(reader)) end
+			for i = 1, %d do assert(sys.ioctl(reader, "next")) end
 			mark("waiting")
-			local none, _, errno = waitread(reader)
-			out(tostring(none), errno, tostring(waitread(slowpoke).event)) -- (what its pipe holds is still its)
+			local none, _, errno = sys.ioctl(reader, "next")
+			out(tostring(none), errno, tostring(sys.ioctl(slowpoke, "next").event)) -- (what its pipe holds is still its)
 			""".formatted(PIPE));
 		marked("open");
 		at(() -> slow.resultsUnread(PIPE + 5));
@@ -740,13 +716,13 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local fd = assert(sys.open(DEV))
 			mark("open")
 			while not sys.stat("/filled") do sys.sleep(0.1) end
-			waitread(fd) -- (to give the first of all it looked at both: a result is in its pipe)
+			sys.ioctl(fd, "next") -- (to give the first of all it looked at both: a result is in its pipe)
 			mark("taken")
 			while not sys.stat("/replugged") do sys.sleep(0.1) end
 			sys.sleep(0.2)
 			local seen = {}
 			repeat
-			  local item = waitread(fd)
+			  local item = sys.ioctl(fd, "next")
 			  seen[#seen + 1] = item.event .. item.seq
 			until item.event == "work" and item.seq == 3
 			out(table.unpack(seen))
@@ -790,8 +766,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 			mark("waiting")
 			while not sys.stat("/replugged") do sys.sleep(0.1) end
 			sys.sleep(0.2)
-			local action = assert(waitcall(fd, "work", 1))
-			out(tostring(waitread(fd, "actions").action == action))
+			local action = assert(sys.ioctl(fd, "work", 1))
+			out(tostring(sys.ioctl(fd, "next", "actions").action == action))
 			""");
 		marked("open");
 		at(() -> {
@@ -839,14 +815,14 @@ class DeviceQueuesMcosTest extends McosHarness {
 		run("lost", """
 			local first = assert(sys.open(DEV))
 			mark("reading")
-			waitread(first, "events") -- (it's a queue the program reads, from now on)
+			sys.ioctl(first, "next", "events") -- (it's a queue the program reads, from now on)
 			sys.close(first)
 			mark("closed")
 			while not sys.stat("/filled") do sys.sleep(0.1) end
 			sys.sleep(0.5) -- (a wait: what's taken ahead comes with its end)
 			local fd = assert(sys.open(DEV))
 			mark("open")
-			local item = waitread(fd, "events")
+			local item = sys.ioctl(fd, "next", "events")
 			out(tostring(item.lost), item.seq)
 			""");
 		marked("reading");
@@ -859,71 +835,6 @@ class DeviceQueuesMcosTest extends McosHarness {
 		marked("open");
 		at(() -> slow.newsBurst(1));
 		says("nil " + (1 + DEVICE + 40 + 1));
-	}
-
-	// A file's end.
-
-	/** Writes sets to the card through 'fd' till one is held up, however many that takes: what's here and in the firmware full, the device too. */
-	private static final String FILL = """
-		local fd = assert(sys.open("/dev/redstone0", "r+"))
-		assert(sys.ioctl(fd, "listen", "actions"))
-		local function fill()
-		  local total = 0
-		  repeat -- (the firmware takes a few ahead between, which makes room for as many more)
-		    local n, was = 0, nil
-		    local filler = sys.thread(function()
-		      while true do assert(sys.write(fd, "set north " .. n % 8 .. "\\n")) n = n + 1 end
-		    end)
-		    repeat was = n sys.sleep(2) until n == was
-		    sys.cancel(filler)
-		    total = total + n
-		  until n == 0
-		  assert(total > 500)
-		  return total
-		end
-		""";
-
-	/** A program ends though its last line waits for room its own unread results take: a file closing reads no more. */
-	@Test
-	void aFileClosingIsntHeldUpByItsOwnUnreadResults() {
-		RedstoneCard card = new RedstoneCard();
-		devices.put(Motherboard.exp(1), card);
-		boot();
-		run("ends", FILL + "fill() assert(sys.write(fd, 'set north 9')) mark('ending')");
-		marked("ending");
-		settle(() -> card.output(0) == 9);
-		run("closes", FILL + "fill() assert(sys.write(fd, 'set north 10')) assert(sys.close(fd)) out('closed')");
-		says("closed");
-		settle(() -> card.output(0) == 10);
-	}
-
-	/** A close that a signal ended left its file open (EINTR), and it reads on: nothing given from then on is missed. */
-	@Test
-	void aCloseEndedByASignalLeavesItsFileReading() {
-		RedstoneCard card = new RedstoneCard();
-		devices.put(Motherboard.exp(1), card);
-		boot();
-		run("eintr", FILL + """
-			local me = sys.getpid()
-			local other = assert(sys.open("/dev/redstone0"))
-			assert(sys.ioctl(other, "listen", "actions"))
-			local given = fill()
-			assert(sys.write(fd, "set north 9"))
-			sys.signal("SIGTERM", function() end)
-			sys.thread(function()
-			  while sys.threads()[1].state ~= "suspended" do sys.sleep(0.1) end -- (the main thread, in its close)
-			  sys.kill(me, "SIGTERM")
-			end)
-			local closed, _, errno = sys.close(fd) -- (held up by the other's results)
-			local n, m = 0, 0
-			while more(fd) or more(other) do
-			  if more(fd) then waitread(fd) n = n + 1 end
-			  if more(other) then waitread(other) m = m + 1 end
-			end
-			assert(sys.close(fd))
-			out(tostring(closed), errno, tostring(n == given), tostring(m == given))
-			""");
-		says("nil EINTR true true");
 	}
 
 	// The kernel's turns, and what a program gives it.
@@ -973,8 +884,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 		run("args", """
 			local fd = assert(sys.open(DEV))
 			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
-			out(errno(waitcall(fd, "work", print)), errno(sys.ioctl(fd, "peek", coroutine.create(print))), errno(sys.ioctl(fd, "setLabel", print)),
-			  errno(waitread(fd, print)), errno(sys.ioctl(fd, "peek", {print, {print}})), sys.ioctl(fd, "peek"))
+			out(errno(sys.ioctl(fd, "work", print)), errno(sys.ioctl(fd, "peek", coroutine.create(print))), errno(sys.ioctl(fd, "setLabel", print)),
+			  errno(sys.ioctl(fd, "next", print)), errno(sys.ioctl(fd, "peek", {print, {print}})), sys.ioctl(fd, "peek"))
 			""");
 		says("EINVAL EINVAL EINVAL EINVAL ok 0");
 	}
@@ -1004,7 +915,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local seen, count, twice = {}, 0, 0
 			local function reader()
 			  while count < 200 do
-			    local item = waitread(fd, "actions")
+			    local item = sys.ioctl(fd, "next", "actions")
 			    twice, seen[item.seq], count = twice + (seen[item.seq] and 1 or 0), true, count + 1
 			  end
 			end
@@ -1029,15 +940,15 @@ class DeviceQueuesMcosTest extends McosHarness {
 		run("follow", """
 			local fd = assert(sys.open(DEV))
 			local got = {}
-			local any = sys.thread(function() got.any = waitread(fd).event end)
-			local named = sys.thread(function() got.named = select(3, waitread(fd, "events")) end)
+			local any = sys.thread(function() got.any = sys.ioctl(fd, "next").event end)
+			local named = sys.thread(function() got.named = select(3, sys.ioctl(fd, "next", "events")) end)
 			local function waiting(thread)
 			  for _, each in ipairs(sys.threads()) do if each.tid == thread then return each.state == "suspended" end end
 			end
 			while not (waiting(any) and waiting(named)) do sys.sleep(0.05) end
-			assert(sys.ioctl(fd, "listen", "actions"))
+			assert(sys.ioctl(fd, "subscribe", "actions"))
 			assert(sys.join(named, 10))
-			assert(waitcall(fd, "work", 1))
+			assert(sys.ioctl(fd, "work", 1))
 			assert(sys.join(any, 10))
 			out(got.any, got.named)
 			""");
@@ -1046,7 +957,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 
 	// What a call's failure is to a program: its errno.
 
-	/** The device's own fault is EIO, as Linux's drivers say, by an ioctl and by a line written; a wrong argument stays EINVAL (the user's, 2026-12-31). */
+	/** The device's own fault is EIO, as Linux's drivers say, by an ioctl and by a line written in /sys; a wrong argument stays EINVAL (the user's, 2026-12-31). */
 	@Test
 	void aDevicesOwnFaultIsEioAndAWrongArgumentEinval() {
 		devices.put(Motherboard.exp(1), new com.payonel.modularcomputers.device.CraftingCard()); // (in no robot: its methods are faults, robotics missing)
@@ -1055,8 +966,11 @@ class DeviceQueuesMcosTest extends McosHarness {
 		run("errnos", """
 			local card = assert(sys.open("/dev/crafting0", "r+"))
 			local none, why, errno, failure = sys.ioctl(card, "craft")
-			local line = select(3, sys.write(card, "drop\\n"))
-			local notaline = select(3, sys.write(card, "dance\\n"))
+			local function write(method, line)
+			  return (select(3, sys.write(assert(sys.open("/sys/class/crafting/crafting0/methods/" .. method, "w")), line .. "\\n")))
+			end
+			local line = write("drop", "")
+			local notaline = write("drop", "\\"up")
 			local dsp = assert(sys.open("/dev/dsp", "w"))
 			local _, wrong, wrongerrno = sys.ioctl(dsp, "setFormat", {rate = 9})
 			out(tostring(none), why, errno, failure.condition, failure.part, line, notaline, wrong, wrongerrno)
@@ -1154,11 +1068,11 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local rate, queued = sys.ioctl(fd, "getFormat").rate, sys.ioctl(fd, "getDelay")
 			local wrote, read = select(3, sys.write(fd, "x")), select(3, sys.read(fd, 1))
 			mark("full")
-			out(rate, queued, wrote, read, waitread(fd, "events").event)
+			out(rate, queued, wrote, read, sys.ioctl(fd, "next", "events").event)
 			""");
 		marked("full");
 		plays[0] = true;
-		says("11025 11025 EBADF EBADF buffer");
+		says("11025 11025 EBADF EINVAL buffer");
 	}
 
 	/** Open to write and to read, a sound card's file gives its events, with a time limit too; the devices library opens it so. */
@@ -1174,8 +1088,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 			assert(dsp.write(("\\128"):rep(8000)) == 8000)
 			local before = more(fd)
 			mark("full")
-			local half = waitread(fd, "events")
-			local same = dsp.read("events")
+			local half = sys.ioctl(fd, "next", "events")
+			local same = dsp.next("events")
 			local last = devices.event(dsp, 60)
 			out(tostring(before), half.event, half.used, half.capacity, same.seq - half.seq, last.used)
 			""");
@@ -1184,25 +1098,25 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("false buffer 4000 8000 0 0");
 	}
 
-	/** /dev/dsp can be written to (OUT) till a write fills it, then once its event says it has played down to half; its sync says whether it has all played. */
+	/** /dev/dsp can be written to (OUT) till a write fills it, then once its event says it has played down to half; its sync, not waiting, says whether it has all played. */
 	@Test
 	void aFullSoundCardCantBeWrittenToTillItHasPlayedDown() {
 		boolean[] plays = {false};
 		sound(plays);
 		boot();
 		run("fill", """
-			local dsp = assert(sys.open("/dev/dsp", "w"))
+			local dsp = assert(sys.open("/dev/dsp", "w", {O_NONBLOCK = true}))
 			local function can(seconds) return next(sys.poll({[dsp] = {OUT = true}}, seconds)) ~= nil end
 			local empty, idle = can(0), sys.ioctl(dsp, "SNDCTL_DSP_SYNC")
 			local taken = sys.ioctl(dsp, "write", ("\\128"):rep(9000))
-			local full, playing = can(0.2), sys.ioctl(dsp, "sync")
+			local full, playing, same = can(0.2), select(3, sys.ioctl(dsp, "sync")), select(3, sys.ioctl(dsp, "SNDCTL_DSP_SYNC"))
 			mark("full")
 			assert(can())
 			local more = sys.ioctl(dsp, "write", ("\\128"):rep(100))
-			out(tostring(empty), tostring(idle), taken, tostring(full), tostring(playing), sys.ioctl(dsp, "SNDCTL_DSP_SYNC") == playing and "same" or "differs", more)
+			out(tostring(empty), tostring(idle), taken, tostring(full), playing, same, more)
 			""");
 		marked("full");
 		plays[0] = true;
-		says("true true 8000 false false same 100");
+		says("true true 8000 false EAGAIN EAGAIN 100");
 	}
 }

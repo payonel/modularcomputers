@@ -1,10 +1,8 @@
--- A charging pad's driver, for its /dev file (as a sysfs attribute: text, read whole). A read
--- gives what it's doing and its buffer, e.g.
---   charging 4f0c2a9e-... 26400/26400   (something on it, by its board's id)
---   idle - 1200/26400                   (nothing)
--- Its events (something docked or undocked) are its queue events' (poll's PRI, the read ioctl).
+-- A charging pad's files in /sys: state (charging or idle), docked (the board id of what's on it, - for
+-- nothing), and its buffer and capacity, in power units.
 return {
-  get = function(now)
-    return (now.charging and "charging" or "idle") .. " " .. (now.docked ~= "" and now.docked or "-") .. " " .. now.buffer .. "/" .. now.capacity .. "\n"
-  end,
+  state = {get = "get", text = function(now) return now.charging and "charging" or "idle" end},
+  docked = {get = "get", text = function(now) return now.docked end},
+  buffer = {get = "get", text = function(now) return now.buffer end},
+  capacity = {get = "get", text = function(now) return now.capacity end},
 }

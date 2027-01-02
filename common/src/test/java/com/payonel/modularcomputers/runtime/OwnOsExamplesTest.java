@@ -106,6 +106,62 @@ class OwnOsExamplesTest extends McosHarness {
 		untilOff();
 	}
 
+	/** The tiny kernel: two programs at once, one blinking a lamp while the other waits for a line. */
+	@Test
+	void theTinyKernelRunsTwoProgramsAtOnceAndTurnsOffWhenBothHaveEnded() {
+		RedstoneCard card = new RedstoneCard();
+		devices.put(Motherboard.exp(0), card);
+		file("main.lua", example("os-kernel-main"));
+		file("blink.lua", example("os-kernel-blink"));
+		bootOwn(example("os-kernel"));
+		settle(() -> card.output(0) == 15);
+		type("helo\u007F\u007Flo\r");
+		settle(() -> card.output(0) == 0);
+		settle(() -> card.output(0) == 15); // (on, whatever's typed)
+		type("off\r");
+		untilOff();
+		assertThat(card.output(0)).as("blink went on to its end").isZero();
+	}
+
+	/**
+	 * What the page says of it: a program that never makes a call keeps none of the others from running, one whose
+	 * file is set not to wait is told EAGAIN, and a wrong argument is its error, not the kernel's end.
+	 */
+	@Test
+	void theTinyKernelsProgramsCantStopEachOtherAndNeedntWait() {
+		RedstoneCard card = new RedstoneCard();
+		devices.put(Motherboard.exp(0), card);
+		file("spin.lua", "while true do end");
+		file("main.lua", """
+			sys.spawn("/spin.lua")
+			local card = sys.open("/dev/redstone0")
+			local function show(face, signal)
+			  assert(sys.ioctl(card, "set", {[face] = {powered = signal}}))
+			  assert(sys.ioctl(card, "next", "actions").ok)
+			end
+			local ok, why = sys.sleep({})
+			assert(ok == nil and why == "EINVAL", why)
+			assert(board == nil)
+			ok, why = sys.open("/dev/nosuch0")
+			assert(ok == nil and why == "ENOENT", why)
+			ok, why = sys.ioctl(card, "nosuch")
+			assert(ok == nil and why == "not_found", why)
+			sys.fcntl(card, "F_SETFL", {O_NONBLOCK = true})
+			ok, why = sys.ioctl(card, "next", "events")
+			assert(ok == nil and why == "EAGAIN", why)
+			sys.fcntl(card, "F_SETFL", {O_NONBLOCK = false})
+			sys.ioctl(card, "set", {south = {powered = 1}})
+			sys.ioctl(card, "set", {south = {powered = 3}}) -- (busy, or not any more: it waits its turn)
+			sys.ioctl(card, "next", "actions")
+			sys.ioctl(card, "next", "actions")
+			show("north", 9)
+			""");
+		bootOwn(example("os-kernel"));
+		settle(() -> card.output(0) == 9);
+		assertThat(card.output(1)).isEqualTo(3);
+		assertThat(machine.runner()).as("spin runs on").isPresent();
+	}
+
 	/** The manual's layer 1: an OS of its own working the redstone card straight from the board. */
 	@Test
 	void theBoardLayersLampFollowsTheLever() {

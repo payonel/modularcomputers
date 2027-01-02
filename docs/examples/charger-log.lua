@@ -2,27 +2,18 @@
 --
 --   lua charger-log.lua [log]   (run it with & to keep it going)
 --
--- The pad's file says what it's doing ("charging <board id> 26400/26400"); its events (docked,
--- undocked) are read with its read, which waits for the next one, so the program uses no time
--- while nothing comes or goes.
+-- The pad's events say each coming and going (docked, undocked); its next waits for one, so the program
+-- uses no time meanwhile. Its get says how it is now.
 local devices = require("devices")
 
 local LOG = arg[1] or "/home/charger.log"
 
 local pad = assert(devices.open("charger0"))
 
--- The pad's state now: its file's line.
-local function state()
-  local file = assert(io.open("/dev/charger0"))
-  local line = file:read("l")
-  file:close()
-  return line
-end
-
 while true do
-  local event = assert(pad.read("events")) -- waits until a robot comes or goes
-  local text = event.event .. " " .. event.id
+  local event = assert(pad.next()) -- waits until a robot comes or goes
+  local now = pad.get()
   local log = assert(io.open(LOG, "a"))
-  log:write(text, " (", state(), ")\n")
+  log:write(event.event, " ", event.id, " (buffer ", now.buffer, "/", now.capacity, ")\n")
   log:close()
 end

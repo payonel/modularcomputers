@@ -39,7 +39,7 @@ class InternetPolicyTest {
 	}
 
 	private static InternetPolicy policy(List<String> deny, boolean lan, boolean ipv6) {
-		return new InternetPolicy(true, List.of(), deny, List.of(25), true, lan, ipv6);
+		return new InternetPolicy(true, List.of(), deny, List.of(25), true, lan, ipv6, false, false, List.of());
 	}
 
 	/** The LAN's setting opens the private ranges, and nothing else of the server's. */

@@ -2,7 +2,7 @@
 title: How data reaches a running program
 nav: The host's inbox
 section: Your own OS
-order: 5
+order: 6
 ---
 
 A program on a Modular Computers computer can sit in a busy loop that never yields and never calls

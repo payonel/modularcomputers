@@ -2,8 +2,10 @@
 -- whose id matches one of WATCH is appended to a log with the world's time and where it came from
 -- ("Day 2 14:03:10 minecraft:block.chest.open 2.5 0.0 -1.5").
 --
--- It reads the sensor's file, a line a sound: read blocks until one is heard. The log is opened and
--- closed for each line, so it is on the disk at once (a disk's file shows its writes at close).
+-- The sensor's next waits until a sound is heard. The log is opened and closed for each line, so it is on
+-- the disk at once (a disk's file shows its writes at close).
+local devices = require("devices")
+
 local LOG = "/home/sounds.log"
 local WATCH = {               -- Lua patterns over a sound's id
   "door%.",                   -- any door or trapdoor opening or closing
@@ -21,16 +23,19 @@ local function watched(sound)
   return false
 end
 
-local sensor = assert(io.open("/dev/hearing0"))
-for line in sensor:lines() do
-  local sound = line:match("^(%S+) %S+ %S+ %S+$")
-  if sound and watched(sound) then
-    local log = assert(io.open(LOG, "a"))
-    log:write(os.date("%c"), " ", line, "\n")
-    log:close()
-  elseif line:match("^lost ") then
-    local log = assert(io.open(LOG, "a"))
-    log:write(os.date("%c"), " (", line, " sounds)\n")
-    log:close()
+local function note(...)
+  local log = assert(io.open(LOG, "a"))
+  log:write(os.date("%c"), " ", table.concat({...}, " "), "\n")
+  log:close()
+end
+
+local sensor = assert(devices.open("hearing0"))
+while true do
+  local heard = assert(sensor.next())
+  if heard.lost then -- (more came at once than the sensor holds)
+    note("lost", heard.lost)
+  end
+  if watched(heard.name) then
+    note(heard.name, heard.at.forward, heard.at.right, heard.at.up)
   end
 end

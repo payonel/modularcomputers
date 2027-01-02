@@ -25,8 +25,25 @@ import java.util.Locale;
  * @param tcp whether programs may open raw connections, not only make requests
  * @param lan whether the server's own network (the private ranges) is reached; never the server itself
  * @param ipv6 whether IPv6 addresses are used; else a host's are as if it had none
+ * @param listen whether programs may take connections (listen on a port of the server's)
+ * @param udp whether they may send and take datagrams
+ * @param ports the server's ports a program may choose, to listen on or for UDP; no other is given
  */
-public record InternetPolicy(boolean enabled, List<String> allow, List<String> deny, List<Integer> denyPorts, boolean tcp, boolean lan, boolean ipv6) {
+public record InternetPolicy(boolean enabled, List<String> allow, List<String> deny, List<Integer> denyPorts, boolean tcp, boolean lan, boolean ipv6,
+	boolean listen, boolean udp, List<PortRange> ports) {
+	/** Ports from {@code first} to {@code last}, both among them. */
+	public record PortRange(int first, int last) {
+		/** One as a setting lists it, {@code 25600} or {@code 25600-25699}; not that: a NumberFormatException. */
+		static PortRange of(String listed) {
+			String[] ends = listed.split("-", 2);
+			PortRange range = new PortRange(Integer.parseInt(ends[0].strip()), Integer.parseInt(ends[ends.length - 1].strip()));
+			if (range.first < 1 || range.last > TcpConnection.PORT_MAX || range.first > range.last) {
+				throw new NumberFormatException(listed);
+			}
+			return range;
+		}
+	}
+
 	/** The default: on, the public internet only. */
 	public static final InternetPolicy DEFAULT = new InternetPolicy(Defaults.Internet.ENABLED, List.of(), List.of());
 	/** What an address of the server's own network is refused as. */
@@ -34,7 +51,27 @@ public record InternetPolicy(boolean enabled, List<String> allow, List<String> d
 
 	/** One with the defaults for what isn't given. */
 	public InternetPolicy(boolean enabled, List<String> allow, List<String> deny) {
-		this(enabled, allow, deny, ports(List.of(Defaults.Internet.DENY_PORTS.split(","))), Defaults.Internet.TCP, Defaults.Internet.LAN, Defaults.Internet.IPV6);
+		this(enabled, allow, deny, ports(List.of(Defaults.Internet.DENY_PORTS.split(","))), Defaults.Internet.TCP, Defaults.Internet.LAN, Defaults.Internet.IPV6,
+			Defaults.Internet.LISTEN, Defaults.Internet.UDP, ranges(List.of(Defaults.Internet.LISTEN_PORTS.split(","))));
+	}
+
+	/** The same, but for what programs may have of the server's: whether they listen, whether they use UDP, on which ports. */
+	public InternetPolicy withPorts(boolean listen, boolean udp, String ports) {
+		return new InternetPolicy(enabled, allow, deny, denyPorts, tcp, lan, ipv6, listen, udp, ranges(List.of(ports.split(","))));
+	}
+
+	/** Ports and ranges of them as a setting lists them; not those: a NumberFormatException. */
+	public static List<PortRange> ranges(List<String> listed) {
+		return listed.stream().map(String::strip).filter(range -> !range.isEmpty()).map(PortRange::of).toList();
+	}
+
+	/** Why a port of the server's isn't a program's to choose, or null: it is. */
+	public com.payonel.modularcomputers.runtime.Failure notGiven(long port) {
+		if (port < 1 || port > TcpConnection.PORT_MAX) {
+			return com.payonel.modularcomputers.runtime.Failure.badArgument(1, port, "port");
+		}
+		return ports.stream().anyMatch(range -> port >= range.first && port <= range.last) ? null
+			: com.payonel.modularcomputers.runtime.Failure.denied("port", String.valueOf(port));
 	}
 
 	/** Ports as a setting lists them; not a number: a NumberFormatException. */

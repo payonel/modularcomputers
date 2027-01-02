@@ -26,6 +26,16 @@ public final class TestInternet {
 		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()));
 	}
 
+	/** And their programs may have one of this machine's ports, free as this is asked, for listening and UDP: which. */
+	public static int ports() throws java.io.IOException {
+		int port;
+		try (java.net.ServerSocket free = new java.net.ServerSocket(0)) {
+			port = free.getLocalPort();
+		}
+		InternetCard.policyFrom(() -> new InternetPolicy(true, List.of("127.0.0.1"), List.of()).withPorts(true, true, String.valueOf(port)));
+		return port;
+	}
+
 	/** The defaults again. */
 	public static void restore() {
 		InternetCard.policyFrom(() -> InternetPolicy.DEFAULT);

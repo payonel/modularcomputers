@@ -202,7 +202,7 @@ class HttpExchangeTest {
 
 	/** Limits as the settings give them (an admin's units: seconds, KiB), the counts the defaults. */
 	private static InternetLimits limits(double connect, double read, double request, int headerKib, int uploadKib) {
-		return InternetLimits.of(connect, read, 2, request, headerKib, uploadKib, 16, DEFAULTS.perCard(), DEFAULTS.perServer());
+		return InternetLimits.of(connect, read, 2, request, headerKib, uploadKib, 16, DEFAULTS.perCard(), DEFAULTS.perServer(), DEFAULTS.backlog());
 	}
 
 	/**

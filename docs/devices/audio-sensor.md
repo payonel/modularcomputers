@@ -30,31 +30,22 @@ computer powers it.
 
 ## In mcos
 
-`/dev/hearing0` (`hearing1` for the next) is a read-only file, an event a line:
+With the [devices library](/mcos/devices-library/), its `next` waits for the next [event](#events):
 
-```
-minecraft:entity.pig.ambient 1.5 -3.0 0.0
-```
-
-That is `sound forward right up`: the sound's id, and where it came from, in blocks, from its
-computer's middle (1.5 ahead and 3 to its left). A read with nothing waiting waits for the next event, and `poll` reports the
-file readable (`IN`) while one waits. When events were dropped, a line `lost n` comes before the
-next one. Opening it to write fails with `EACCES`.
-
-```sh
-tail -f /dev/hearing0
+```lua
+local devices = require("devices")
+local sensor = assert(devices.open("hearing0"))  -- (hearing1 for the next)
+local heard = sensor.next()                     -- waits for one
+print(heard.name, heard.at.forward, heard.at.right, heard.at.up)
+local soon = devices.event(sensor, 5)        -- or for 5 seconds at most: nil, when nothing came
 ```
 
-The [devices library](/mcos/devices-library/) gives the events as tables, with numbers for their coordinates:
-`devices.open("hearing0").read()` waits for the next one, and `devices.event(sensor, 5)` waits at most that
-long. The file's ioctls are the sensor's methods, by name, in any open mode, and `read`, which
-[never waits](/mcos/dev/#a-devices-methods-are-its-ioctls) (`nil`: none yet; `sys.poll`'s `PRI` says when). A
-sensor that is gone answers `ENODEV`. `setLabel` labels it, as for any device (see
-[The sys library](/mcos/sys-api/)).
+Where is in blocks, from its computer's middle: 1.5 forward and -3 right is ahead and to its left. Each file
+open on the sensor is given everything from its opening on: two programs each see it all.
 
-Each file open on the sensor gets everything from its opening on (a program and a `tail -f` each see it
-all). Within one file, its lines and `read` take from the same events, in order: one read as a line
-is gone from that file's `read`, and the other way round.
+From the shell, [`evtest hearing0`](#with-evtest) prints them as they come. Its state is nothing but what it is, so it has only what
+every device has in [`/sys`](/mcos/dev/#sys-the-devices-as-text); `/dev/hearing0` has no bytes, and its
+[ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are `next`, `subscribe` and the methods every device has.
 
 ## With evtest
 
@@ -82,7 +73,7 @@ Each sound heard waits in its one [queue](/concepts/queues/), `events`: at the b
 
 <!-- lua-fragment -->
 ```lua
-local event = sensor.read()  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
+local event = sensor.next()  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
 ```
 
 | Field | Value |
@@ -111,9 +102,9 @@ yielding, see [Writing programs](/mcos/programs/).
 ### Count the first five sounds
 
 ```lua
-local f = io.open("/dev/hearing0")
+local sensor = assert(require("devices").open("hearing0"))
 for i = 1, 5 do
-  print(i, f:read("l"))  -- waits for each sound
+  print(i, sensor.next().name)  -- waits for each sound
 end
 ```
 

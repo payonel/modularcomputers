@@ -1,14 +1,13 @@
 -- Keep a diary of the weather: each change the weather sensor reports is appended to a log with the
 -- world's time ("Day 4 11:20:00 rain"), so `cat /home/weather.log` shows a world's history.
 --
--- It reads the sensor's file, a line a change: read blocks until the weather changes, which may be
--- a long while. A first line notes the weather when the program started (the sensor's getWeather
--- method), since that is not a change.
+-- The sensor's next waits until the weather changes, which may be a long while. A first line notes the
+-- weather when the program started (the sensor's getWeather), since that is not a change.
 local devices = require("devices")
 
 local LOG = "/home/weather.log"
 
-local sensor = assert(io.open("/dev/weather0"))
+local sensor = assert(devices.open("weather0"))
 
 local function note(text)
   local log = assert(io.open(LOG, "a"))
@@ -16,7 +15,7 @@ local function note(text)
   log:close() -- (on the disk at once)
 end
 
-note(devices.open("weather0").getWeather() .. " (started)")
-for line in sensor:lines() do
-  note(line) -- "rain", or "lost n" when changes were dropped
+note(sensor.getWeather() .. " (started)")
+while true do
+  note(assert(sensor.next()).new) -- (rain, say)
 end

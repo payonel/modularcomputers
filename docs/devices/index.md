@@ -6,7 +6,7 @@ order: 0
 
 A device is anything on a computer's [bus](/concepts/bus/): a terminal, a disk, a card, a sensor, a
 piston. This section is the programming reference for every one: what it is called, which methods
-it has, what its queues hold, and what its file in `/dev` does. For how a device is built,
+it has, what its queues hold, and how to use it in mcos. For how a device is built,
 crafted or placed, see the [Hardware](/hardware/) section.
 
 ## What every device has
@@ -55,30 +55,34 @@ files (`sys`), and the `devices` library over them. Which you use depends on whe
 [Three ways to reach a device](/concepts/device-layers/) compares them, and the tutorial
 [One device, three ways](/tutorials/device-layers/) does one job at each.
 
-### In mcos: files in /dev
+### In mcos: the devices library, /dev and /sys
 
-Programs under [mcos](/mcos/) never call a device directly. The kernel owns every device and shows
-every one as a file in [/dev](/mcos/dev/). You open a file, read it, write it, or poll it, as on
-Linux, and the [devices library](/mcos/devices-library/) gives it as a table of its methods:
-`piston.push("front")`. Under that, the file's ioctls are the methods by name (`sys.ioctl(fd, "push",
-"front")`), for a program that wants to do its own waiting. Each device page has an *In mcos* section saying what its file does.
+Programs under [mcos](/mcos/) never call the board: the kernel owns every device. What nearly every program uses is the
+[devices library](/mcos/devices-library/), which gives a device as a table of its methods. Its calls wait for what they need, so a program
+reads from top to bottom:
+
+```lua
+local devices = require("devices")
+local card = assert(devices.open("redstone0"))
+card.set({north = {powered = 15}})
+local change = card.next("events")  -- waits until a face changes
+```
+
+Under it, every device is a file in [`/dev`](/mcos/dev/), as on Linux: its methods are the file's ioctls, by name
+(`sys.ioctl(fd, "set", {...})`), and the few devices that have bytes (a terminal, a raw disk, the EEPROM, a sound card) are read and
+written as any file. From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has each device's state as small text files, and
+[`evtest`](/programs/evtest/) prints what a device gives as it comes:
 
 ```sh
 lsdev -i
-cat /dev/redstone0
-echo "set north 15" > /dev/redstone0
+cat /sys/class/redstone/redstone0/north/level
+echo 15 > /sys/class/redstone/redstone0/north/powered
+evtest redstone0
 ```
 
-A device whose data is a table (a redstone card, a sensor) has a driver that turns it into text: a
-line a face, an event a line. A line written to a device's file is a call of one of its methods,
-by the method's own name, then its arguments, as its ioctl is (`set north 15` is
-`set({north = {powered = 15}})`); a line that isn't one fails the write with `EINVAL`. A device
-with no data says what it is when read (its type, id and
-methods), and is used through its methods. A network card's data goes through sockets
-([Networking](/mcos/networking/)); its file is its traffic. Terminals are merged into the console
-(`/dev/console`).
-
-For everything else mcos offers (processes, sockets, polling), see the [sys API](/mcos/sys-api/).
+Each device page has an *In mcos* section. A network card's data goes through sockets
+([Networking](/mcos/networking/)), and terminals are merged into the console (`/dev/console`). For everything else mcos
+offers (processes, sockets, polling), see [Programming with sys](/mcos/sys-guide/) and the [sys API](/mcos/sys-api/).
 
 ### From the EEPROM: the board API
 
@@ -148,6 +152,39 @@ end
 Values are Lua's: strings are bytes (one character a byte), numbers are integers or floats,
 tables are sequences or maps.
 
+#### The computer itself
+
+The motherboard answers for itself too:
+
+| Call | Gives |
+|---|---|
+| `board.uptime()` | ticks since it was turned on (20 a second). It's answered with no trip to the server, so it costs nothing to ask |
+| `board.time()` | the world's clock, in ticks |
+| `board.status()` | the bus: `{capacity, devices, saved, missing, waiting, internal}`, counts of devices |
+| `board.type(address)` | a device's type; nil if there is no such device |
+| `board.power()` | `{store, batteries, load}`: what the case holds, its batteries, and what the computer draws |
+| `board.hardware()` | `{caseTier, cpu = {tier, busCapacity}, memory, memoryTotal, memoryUsed}`: `memory` is a list, `{slot, tier, capacity}` a stick; bytes |
+| `board.lastShutdown()` | why it last stopped, `{cause, message, time}` (see [aborts](/hardware/cpu/#aborts)) |
+| `board.poweroff()`, `board.reboot()` | turns it off, or off and on again. Neither returns. They're the only clean ways to end: a program that returns from the EEPROM aborts |
+
+The bus is an id too, `"bus"`: its `events` [queue](/concepts/queues/) says which devices `joined` and `left`.
+
+#### For an OS that runs several programs
+
+Five calls are for a scheduler: code that runs other code, and must get the computer back from it.
+[How system calls are built](/os/syscalls/) makes a small kernel with them.
+
+| Call | Does |
+|---|---|
+| `board.addstop(co)` | names a coroutine as a *stop*: when something inside it traps, or the slice of time runs out, it's frozen where it is, and the `coroutine.resume` (or `debug.thaw`) that was running it returns |
+| `board.removestop(co)` | takes that back |
+| `board.trap()` | the syscall instruction: freezes the code that calls it, up to the nearest stop. It returns once that coroutine is thawed; with no stop round it, at once |
+| `board.expired()` | whether a slice ran out since it was last asked. A slice that runs out in the kernel's own code stops nothing, so a kernel asks this after serving a call, to give the next program its turn |
+| `board.ring(id, queue, size)` | a table the board fills with a queue's items as they come, with no call to ask for them: `{head, tail, size, [1] ... [size]}`, at most 1024 slots. New items go in as `tail` grows; the program reads the ones between `head` and `tail`, the nth in slot `n % size + 1` counting from 0, and moves `head` on. When the program had taken them all, new ones also stop whatever is running inside a stop, as an interrupt does |
+
+Two functions of `debug` go with them: `debug.isfrozen(co)` says whether a coroutine was stopped so (it didn't yield, and can't
+tell), and `debug.thaw(co)` goes on with it.
+
 ## Faces
 
 A device that takes a face takes it as a string. Either a world name (`north`, `south`, `east`,
@@ -185,7 +222,7 @@ printable characters. A device with no item to keep it on cannot have one.
 | [WLAN cards](/devices/wlan-card/) | Frames through the air, with a tier's range |
 | [Bluetooth card](/devices/bluetooth-card/) | Reads and sets the board a card is linked to |
 | [Sound card](/devices/sound-card/) | Plays samples written to it |
-| [Internet card](/devices/internet-card/) | HTTP and HTTPS requests, and TCP connections, to the real internet |
+| [Internet card](/devices/internet-card/) | HTTP and HTTPS requests, TCP connections and UDP datagrams, out to the real internet and in from it |
 | [Operator card](/devices/operator-card/) | Runs server commands (creative only) |
 | [Motion sensor](/devices/motion-sensor/) | Reports living things moving nearby |
 | [Audio sensor](/devices/audio-sensor/) | Reports sounds a player there would hear |

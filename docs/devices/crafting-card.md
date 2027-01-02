@@ -42,7 +42,7 @@ A golem with a crafting card carries a tiny chest on its back.
 
 ## Robotics needed
 
-Programs work the card only in a robot: crafting, moving its items and its file need a robot's
+Programs work the card only in a robot: crafting and moving its items need a robot's
 robotics to do the work. In a case, or an expansion hub, every method but `stop` and `sync` fails with a fault,
 `{why = "fault", condition = "missing", part = "robotics", message}` (the card's details, with Shift
 held, say so); its tab still works by hand.
@@ -50,7 +50,7 @@ held, say so); its tab still works by hand.
 Its methods are [commands](/devices/robotics/#one-command-at-a-time) that come after the robot's:
 each waits while the robot is doing something else (a walk, a swing), and a robot held in a field
 waits until it's let go, so what a program does at a chest comes after its walk there. Its face
-actions (`drop`, `store`, `take`, `pickup`, a line written) act where its last command left the
+actions (`drop`, `store`, `take`, `pickup`) act where its last command left the
 robot (positional, always): off that spot, after a shove or a fall, they fail at once, `drifted`,
 doing nothing, and the program takes it back (`walk()`, `fly()`) or takes where it is (`stop()`). A craft costs the robot nothing: once started it's the
 card's own work, and the card is busy until it's crafted (its next command waits for it) while the
@@ -67,31 +67,35 @@ waits then).
 
 ## In mcos
 
-Reading `/dev/crafting0` lists what its slots hold, a line each, its item and how many:
+With the [devices library](/mcos/devices-library/), in a robot:
 
-```
-minecraft:oak_log 12
-minecraft:stick 4
+```lua
+local devices = require("devices")
+local card = assert(devices.open("crafting0"))
+card.take("front", nil, 2, 1)       -- two planks from a chest in front of it, into its grid: one over the other
+card.move(1, 4, 1)
+card.craft(1)                       -- waits for the robot's moves, then starts
+local done = card.next("actions")   -- waits until it's crafted, or couldn't be
+if done.ok then
+  print(done.result.count, done.result.name)
+end
+card.drop("down")                   -- its whole storage: into a container below, or the world
 ```
 
-A line written is a call of the card's `drop` method, by its own name, as an ioctl is:
-`drop [face] [slot [count]]`, its arguments as `drop` takes them. With no face it drops below the
-robot, `drop`'s own default; with no slot, everything in its storage (not its grid). A container
-there is filled first; the rest go into the world. So a golem back from mining empties itself into
-a hopper under it, or a chest in front of it, in one write. A line that is not `drop`'s call (a
-face alone, an empty line) fails the write with `EINVAL`.
+From the shell, `items` in [`/sys`](/mcos/dev/#sys-the-devices-as-text) is what its slots hold, a line each (the slot, the item and how
+many), and its methods are called by writing their arguments:
 
 ```sh
-echo drop > /dev/crafting0
-echo drop front > /dev/crafting0
-echo drop up 12 16 > /dev/crafting0
+cd /sys/class/crafting/crafting0
+cat items
+echo > methods/drop              # everything in its storage, below
+echo front > methods/drop
+echo up 12 16 > methods/drop     # 16 from slot 12, the third of its storage, above
 ```
 
-The last drops 16 items from slot 12 (the third of its storage) above it.
+So a golem back from mining empties itself into a hopper under it in one line.
 
-From a program, the [devices library](/mcos/devices-library/) has its methods, and waits for its turn and for
-its results: `card.craft(4)`, then `card.read("actions")`. Its file's ioctls are the same methods, by name,
-and `read`, and [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls).
+Its methods are `/dev/crafting0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -184,8 +188,9 @@ value = the face}` (no container there), or `kind = "slot"`, `value = from` (no 
 
 ### sync() → boolean
 
-Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
+Whether it's idle: `true` when no action of its own is under way, else `false`. At the board
+it answers at once; in mcos it waits until it's idle, as [`devices.sync`](/mcos/devices-library/) does. How its
+actions went is in its results.
 
 ## Results
 

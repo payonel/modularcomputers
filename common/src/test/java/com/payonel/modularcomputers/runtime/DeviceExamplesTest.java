@@ -272,7 +272,7 @@ class DeviceExamplesTest extends McosHarness {
 		file("day.lua", example("operator-daylight").replace("local DUSK = 18 ", "local DUSK = 0 ").replace("local CHECK = 50 ", "local CHECK = 1 ")
 			.replace("\"time set day\"", "\"bogus\""));
 		type("lua /day.lua 2>&1 | head -n 2 > /err\r");
-		untilFile(root().resolve("err"), "daylight: bogus failed\ndaylight: bogus failed\n");
+		untilFile(root().resolve("err"), "daylight: bogus: Unknown or incomplete command\ndaylight: bogus: Unknown or incomplete command\n");
 		assertThat(ran).startsWith("bogus", "weather clear", "bogus");
 	}
 

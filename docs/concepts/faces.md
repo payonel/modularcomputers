@@ -38,16 +38,14 @@ for `front` fails with a message saying so. `left` and `right` also fail on a bl
 
 ## Example
 
-A redstone card in a case whose front faces north. In mcos, a line written to its `/dev` file is
-its `set` method's call, a face and its signal (see [/dev](/mcos/dev/)):
+A redstone card in a case whose front faces north:
 
-```
-$ echo "set front 15" > /dev/redstone0
-$ cat /dev/redstone0
-north 15 15
-...
+```lua
+local devices = require("devices")
+local card = assert(devices.open("redstone0"))
+card.set({front = {powered = 15}})
+print(card.get().north.powered)   -- 15
 ```
 
-The first line puts a signal of 15 out of the case's front. The card answers with the world's name:
-that face is `north`. Each line is `face level powered`: the signal now on that face, and how much of
-it this card puts out. The other faces follow, one a line.
+`set` puts a signal of 15 out of the case's front. The card answers with the world's names: that face is
+`north`.

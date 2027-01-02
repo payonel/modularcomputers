@@ -49,6 +49,8 @@ local ERRNO = {
   EDEADLK = "Resource deadlock avoided",
   ETIMEDOUT = "Connection timed out",
   ECANCELED = "Operation canceled",
+  EINPROGRESS = "Operation now in progress",
+  EALREADY = "Operation already in progress",
 }
 
 function vfs.fail(name)

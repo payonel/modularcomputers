@@ -694,7 +694,7 @@ function net.accept(socket, request)
   if not c then
     return k.BLOCK
   end
-  local conn = streamfile({type = "socket", kind = "stream", queue = {}, port = c.lport}, c)
+  local conn = streamfile({type = "socket", kind = "stream", queue = {}, port = c.lport, opened = true}, c)
   conn.close = function()
     if c.state ~= CLOSED then
       shut(c)
@@ -706,15 +706,17 @@ end
 
 -- connect(address, port): a connection to the socket listening there; it waits until it's open
 -- (or refused, or no card took its SYN in time: EHOSTUNREACH, or ETIMEDOUT when one there was busy).
+-- One still connecting (a call that didn't wait, or that a signal ended) is waited for, and how it went
+-- said once; EISCONN after that. A socket whose connect failed may try another.
 function net.connect(socket, request, address, port)
   if socket.kind ~= "stream" then
     return fail("EOPNOTSUPP")
-  elseif socket.listening or socket.conn and not request.c then
+  elseif socket.listening or socket.opened then
     return fail("EISCONN")
   elseif type(address) ~= "string" or math.type(port) ~= "integer" or port < 1 or port > MAX_PORT then
     return fail("EINVAL")
   end
-  local c = request.c
+  local c = socket.conn
   if not c then
     if not socket.port then
       local ok, why, errno = bind(socket, 0)
@@ -725,14 +727,16 @@ function net.connect(socket, request, address, port)
     c = newconn((address:gsub("^id:", "")), socket.port, port, socket)
     c.state = SYN_SENT
     streamfile(socket, c)
-    request.c = c
     c.snd_nxt = c.snd_nxt + 1 -- (its SYN's number: sent now, or tried again from snd_una)
     segment(c, SYN, c.snd_una) -- (no card here: closed at once, ENETUNREACH)
   end
   pump()
   if c.state == ESTABLISHED then
+    socket.opened = true
     return true
   elseif c.state == CLOSED then
+    socket.conn = nil
+    ports[TCP][socket.port] = ports[TCP][socket.port] or socket -- (its port is its own still)
     return fail(c.error or "ECONNREFUSED")
   end
   return k.BLOCK

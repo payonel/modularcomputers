@@ -15,9 +15,10 @@ package com.payonel.modularcomputers.internet;
  * @param connectionBytes what a connection holds each way: come and unread, written and unsent
  * @param perCard requests a card has open at once, one a connection while it connects
  * @param perServer requests running at once on the whole server
+ * @param backlog connections waiting to be accepted at once on a port that's listened on
  */
 public record InternetLimits(int connectMillis, int readMillis, int writeMillis, long requestNanos, int maxHeaderBytes, int maxUploadBytes,
-	int connectionBytes, int perCard, int perServer) {
+	int connectionBytes, int perCard, int perServer, int backlog) {
 	/** No limit: a timeout's, a count's. */
 	public static final int NONE = 0;
 	/** The longest a request may be given in all, in nanoseconds (146 years): any longer is for ever, and still fits a long. */
@@ -25,9 +26,9 @@ public record InternetLimits(int connectMillis, int readMillis, int writeMillis,
 
 	/** Limits from settings in an admin's units: seconds (0: no limit) and KiB, as {@code ModConfig} reads them. */
 	public static InternetLimits of(double connectSeconds, double readSeconds, double writeSeconds, double requestSeconds, int maxHeaderKib,
-		int maxUploadKib, int connectionKib, int perCard, int perServer) {
+		int maxUploadKib, int connectionKib, int perCard, int perServer, int backlog) {
 		return new InternetLimits(millis(connectSeconds), millis(readSeconds), millis(writeSeconds), nanos(requestSeconds), bytes(maxHeaderKib),
-			bytes(maxUploadKib), bytes(connectionKib), perCard, perServer);
+			bytes(maxUploadKib), bytes(connectionKib), perCard, perServer, backlog);
 	}
 
 	/** Whether {@code open} requests are as many as {@code most} allows. */

@@ -58,6 +58,8 @@ public final class Failure {
 		Map.entry("closed_early", "connection closed early"),
 		Map.entry("headers_too_long", "response headers too long"),
 		Map.entry("connection_lost", "connection lost"),
+		Map.entry("no_route", "no route to host"),
+		Map.entry("port_in_use", "port in use"),
 		Map.entry("unreachable", "no card in reach"));
 	private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(com.payonel.modularcomputers.ModularComputers.MOD_ID);
 	/** An argument it can't use: which ({@code argument}), as given ({@code value}), what it takes ({@code expected}). */

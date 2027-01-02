@@ -13,14 +13,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A TCP connection an internet card opened ({@link InternetCard#connect}), for its program to use as
+ * A TCP connection an internet card opened ({@link InternetCard#connect}), or one another computer opened to
+ * a port it listens on ({@link InternetListener#accept}: connected already, no start's result), for its program to use as
  * any id ({@link InternetHandle}): its start's result says how connecting went, its close's comes once
- * all it had to send has gone; {@code write} takes what there's room for, and {@code events} says when
+ * all it had to send has gone, and so does a {@code shutdown}'s; {@code write} takes what there's room for, and {@code events} says when
  * there's room again. What it holds each way is its program's memory, given back once it's over.
  */
 public final class InternetConnection extends InternetHandle implements TcpConnection.Listener {
 	/** A connection's kind, for a saved program's: a dead one after a load. */
 	public static final String KIND = "modularcomputers.connection";
+	private static final String SHUTDOWN = "shutdown";
+	/** What its program no longer sends, as its failures name it. */
+	private static final Failure ENDED = Failure.badState("output", "", "open");
 	private final String host;
 	private final long port;
 	private final boolean tls;
@@ -29,11 +33,9 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 	TcpConnection tcp;
 	/** What it holds of its program's memory. Server thread. */
 	private long charged;
-	/** How full what it has to send is, as last said; and how many of those went unread. */
-	private Map<String, Object> latest;
-	private long lost;
-	/** After a load: its events' reader has been told it's lost. */
-	private boolean toldLost;
+	/** Its program said it sends nothing more; that action's number. */
+	private boolean shut;
+	private volatile long shutAction;
 
 	InternetConnection(InternetCard card, String host, long port, boolean tls, List<Object> given, MemoryAccount account, InternetLimits limits) {
 		super(card, given, limits.connectionBytes());
@@ -61,6 +63,12 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 		}
 		charged = bytes;
 		return true;
+	}
+
+	/** Its start's result, its shutdown's and its close's. */
+	@Override
+	int results() {
+		return START_AND_CLOSE + 1;
 	}
 
 	@Override
@@ -105,8 +113,7 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 
 	@Override
 	void event(Map<String, Object> event) {
-		lost += latest != null ? 1 : 0;
-		latest = event;
+		events.put(event);
 	}
 
 	// Its threads'.
@@ -144,6 +151,11 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 	}
 
 	@Override
+	public void shut(Failure why, long sent) {
+		did(SHUTDOWN, shutAction, null, why, List.of(), Map.of("sent", sent));
+	}
+
+	@Override
 	public void failed(Failure why, boolean cut) {
 		error = why;
 		ended &= !cut; // (after why: a read finds one or the other)
@@ -171,10 +183,31 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 			return Result.fail(Disk.CLOSED);
 		} else if (error != null) {
 			return Result.fail(error);
+		} else if (shut) {
+			return Result.fail(ENDED);
 		}
 		int took = tcp.write(data);
 		card.chargeData(took);
 		return Result.ok((long) took);
+	}
+
+	@Method(doc = "shutdown(): says nothing more will be sent, once what was written has gone: the other end reads its end, and what it sends still comes. Returns its number, its result in actions once it has gone: {event = \"shutdown\", action, ok = true}, or why it couldn't; or false and why: bad_state (not connected, or said already)")
+	public Result shutdown(Arguments args) {
+		if (closing) {
+			return Result.fail(Disk.CLOSED);
+		} else if (error != null) {
+			return Result.fail(error);
+		} else if (shut) {
+			return Result.fail(ENDED);
+		} else if (!tcp.connected()) {
+			return Result.fail(Failure.badState("connection", "", "connected"));
+		}
+		shutAction = another(); // (before it's asked: its thread may say so at once)
+		shut = true;
+		if (!tcp.shutdown()) { // (it broke just now: nothing left to send)
+			shut(Failure.network("connection_lost", null), tcp.sent());
+		}
+		return Result.ok(shutAction);
 	}
 
 	@Override
@@ -182,51 +215,6 @@ public final class InternetConnection extends InternetHandle implements TcpConne
 		return queues;
 	}
 
-	private final List<DeviceQueue> queues = List.of(actions, data, new DeviceQueue() {
-		@Override
-		public String name() {
-			return EVENTS;
-		}
-
-		@Override
-		public boolean lossless() {
-			return false;
-		}
-
-		@Override
-		public long capacity() {
-			return 1;
-		}
-
-		@Override
-		public long used() {
-			return latest == null ? 0 : 1;
-		}
-
-		@Override
-		public String doc() {
-			return "how full what it has to send is, as it falls to half and as it empties (it broke: none of it is left): {seq, event = \"buffer\", used, capacity}, in bytes; only the last waits";
-		}
-
-		@Override
-		public Result read(long max) {
-			if (card == null && !toldLost) {
-				toldLost = true;
-				return Result.fail(error);
-			}
-			Map<String, Object> event = latest;
-			if (event != null && lost > 0) {
-				event.put("lost", lost);
-			}
-			latest = null;
-			lost = 0;
-			return Result.ok((Object) event);
-		}
-
-		/** After a load, once: a program that waited for room hears that none will come. */
-		@Override
-		public boolean ready() {
-			return used() > 0 || card == null && !toldLost;
-		}
-	});
+	private final Latest events = new Latest("how full what it has to send is, as it falls to half and as it empties (it broke: none of it is left): {seq, event = \"buffer\", used, capacity}, in bytes; only the last waits");
+	private final List<DeviceQueue> queues = List.of(actions, data, events);
 }

@@ -65,7 +65,7 @@ A refusal's (`Failure`'s builders) and a result's or notice's (`DeviceQueues`').
 | `bad_state` | `of`, `value`, `expected` | the call is fine; what it acts on isn't in the state it needs |
 | `denied` | `reason`, `value` | not allowed |
 | `limit` | `of`, `max` | over a limit (`of` a lossless queue's name: it's full, its results or frames unread; `arguments`: a call given more than the computer's RAM holds, `max` in bytes) |
-| `network` | `reason`, `message` | failed in transit, or the other end answered badly |
+| `network` | `reason`, `message` | failed in transit, the other end answered badly, or the port is another's |
 | `not_found` | `kind`, `value` | what it names isn't there |
 | `symbolic_link` | `at`, `target` | a disk path met a link: the OS goes on from it |
 | `missing_inputs` | `name`, `call` | a craft's grid makes nothing (a result) |
@@ -93,6 +93,8 @@ An event's `event` is the method that caused it, or one of the device's own-news
 | charging pad | `ChargingPad` | `docked`, `undocked` |
 | sound card | `SoundCard` | `buffer` (how full its buffer is) |
 | an internet connection | `InternetConnection` | `buffer` (how full what it has to send is) |
+| an internet listener | `InternetListener` | `connection` (another computer connected) |
+| an internet UDP port | `InternetUdp` | `datagram` (one came) |
 | the bus | `Bus` | `joined`, `left` |
 | disk | `Disk` | `create`, `modify`, `format` |
 
@@ -107,7 +109,7 @@ reads this table and the Fields below and checks the code against them.
 | Field | Means | Type | Where |
 |---|---|---|---|
 | `action` | the number the action's call answered: this is its result; in the internet card's log, the number its request's or connection's call answered | number | results, internet card |
-| `address` | another card's address (its id) | string | network card's frames and log |
+| `address` | the other end's, on its network: another card's (its id), or an internet one (`93.184.216.34`) | string | network card's frames and log, datagrams |
 | `amount` | how much fluid, in the game's units | number | a scan's fluid |
 | `args` | an action's arguments, as the program gave them | list | `call` |
 | `argument` | which argument, from 1 | number | `bad_argument` |
@@ -128,7 +130,7 @@ reads this table and the Fields below and checks the code against them.
 | `count` | how many items | number | items |
 | `current` | the boot entry booted now (`-1` none) | number | EEPROM's `getBoot` |
 | `damage` | an item's wear | number | items |
-| `data` | a frame's bytes | string | received frames |
+| `data` | a frame's or a datagram's bytes | string | received frames, datagrams |
 | `disk` | a disk's id (a boot entry's) | string | EEPROM's boot entries |
 | `doc` | what a queue is for, a sentence | string | `board.queues` |
 | `docked` | the board id of what's on a charging pad (`""` nothing) | string | charging pad's `get` |
@@ -177,7 +179,7 @@ reads this table and the Fields below and checks the code against them.
 | `path` | a path on a disk | string | disk |
 | `pathfinding` | whether the robot finds its way round things | boolean | robotics |
 | `planned` | where its last command left it, as a position | table | robotics' `get` |
-| `port` | the port connected to | number | internet log |
+| `port` | the port connected to, listened on or opened; a datagram's, its sender's | number | internet log, `openUdp`'s result, datagrams |
 | `position` | where it really is: `{forward, right, up, heading}` from its origin | table | robotics (`get`; its `blocked` notice: where it stood as it met it) |
 | `prefetched` | how much of a queue is in the computer's memory already, off the device | number | `board.queues` |
 | `powered` | what a redstone card puts out on a face | number | redstone |
@@ -204,6 +206,7 @@ reads this table and the Fields below and checks the code against them.
 | `url` | a URL | string | internet card |
 | `used` | how much is in use (a disk's bytes; a sound card's bytes left to play; a connection's left to send; what's still in a device's queue) | number | disk, sound card, internet connection, `board.queues` |
 | `value` | what was given or named, as given | any | `bad_argument`, `bad_state`, `denied`, `not_found` |
+| `waiting` | how many connections wait to be accepted | number | internet listener's events |
 | `why` | a failure's word | word | failures, results, notices |
 | `wireless` | whether a network card is a WLAN card | boolean | network card info |
 

@@ -1,13 +1,14 @@
 -- Keep a census of what walks past: a count of each kind of mob the motion sensor reports, kept in
 -- a file, a line a kind ("minecraft:pig 12"), sorted by name. `cat /home/census.txt` shows it.
 --
--- It reads the sensor's file, a line an event ("minecraft:pig 1.5 0.0 -3.0"): read blocks until
--- the sensor has one, so the loop never spins. A mob that keeps moving is counted each time it is
--- seen moving: this counts sightings, not mobs.
+-- The sensor's next waits until it sees something, so the loop never spins. A mob that keeps moving is
+-- counted each time it is seen moving: this counts sightings, not mobs.
+local devices = require("devices")
+
 local CENSUS = "/home/census.txt"
 
 local counts = {}
-local sensor = assert(io.open("/dev/motion0"))
+local sensor = assert(devices.open("motion0"))
 
 local function save()
   local kinds = {}
@@ -22,10 +23,8 @@ local function save()
   out:close()
 end
 
-for line in sensor:lines() do -- (each read waits for the next event)
-  local mob = line:match("^(%S+) %S+ %S+ %S+$") -- ("lost n" lines are not sightings)
-  if mob then
-    counts[mob] = (counts[mob] or 0) + 1
-    save()
-  end
+while true do
+  local seen = assert(sensor.next())
+  counts[seen.name] = (counts[seen.name] or 0) + 1
+  save()
 end

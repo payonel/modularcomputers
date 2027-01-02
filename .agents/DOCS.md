@@ -57,14 +57,13 @@ order: 10                   # place within the section (lower first)
 - **Block or item:** one-sentence summary; infobox (kind, stack size, tiers, recipe in words,
   power if any); *Use* (what it is for and how to place or use it); *Crafting* (the recipe, in words,
   with its quirks, e.g. a disk in a recipe loses its files); *Notes*.
-- **Device (card, sensor, disk...):** summary; infobox (slot, tier, power); *In mcos* (its `/dev`
-  file's name, what a read gives, with a sample, what a write does or that it's refused, how it
-  polls, and that its ioctls are its methods); *With evtest* (the user's, 2026-12-31: what `evtest` prints for it, a
+- **Device (card, sensor, disk...):** summary; infobox (slot, tier, power); *In mcos* (first the
+  `devices` library, a short program that gives a command and takes what comes; then the shell, its files in `/sys` and a method
+  called there; then that its `/dev` file's ioctls are its methods, and its bytes if it has any); *With evtest* (the user's, 2026-12-31: what `evtest` prints for it, a
   real sample, or that it has no queues; `docs_check.py` requires it); *Methods* (every method the device has, none
   missing, checked against its `@Method`s: each as a `### name(args) → results` heading, a
   sentence, then the notes and failures); *Events* (each event's fields, and its interrupt); *Faces*
-  if it takes them; *Examples* (several complete programs, the user's ask: through its file and
-  through its methods, real uses, each included from `docs/examples/` and run by a test).
+  if it takes them; *Examples* (several complete programs, the user's ask: real uses, each included from `docs/examples/` and run by a test).
 - **Program:** from its man page and its header comment: synopsis, options, exit statuses, an
   example, and where it differs from GNU. The man page is the source; keep the two in agreement.
 - **Tutorial:** a prerequisites list, then **the whole thing first** (the user's: show the code,
@@ -82,10 +81,11 @@ order: 10                   # place within the section (lower first)
   published there, for download). Show a whole program, not a fragment: the manual teaches that a
   program blocks (a read, `sys.sleep`, `sys.poll`) and never yields.
 - **An example uses the calls that wait** (the user's, 2026-12-31): the `devices` library, `http`, `io` and
-  `sys`, and stays simple. The board never waits, and the pages about it and about calls that don't wait
-  (`mcos/dev`, `mcos/sys-api`, `concepts/queues`, `concepts/device-layers`) show the loop to
+  `sys`, and stays simple. Most players need only `devices` and `io`, so a device's page shows those.
+  The board never waits, and the pages about it and about files that don't wait
+  (`mcos/dev`, `mcos/sys-guide`, `mcos/sys-api`, `os/syscalls`, `concepts/queues`, `concepts/device-layers`) show the loop to
   write round `sys.poll` or `board.waitForInterrupt`. Only an example about lower-level programming
-  (`layers-sys`, `layers-board`, `os-*`) has such a loop.
+  (`sys-*`, `layers-board`, `os-*`), or one that waits for several things at once, has such a loop.
 - Every example in `docs/examples/` is run by a test, and `DocsLuaTest` compiles every `lua` block
   in every page. The tests are in `common/src/test/.../runtime/` (`ExamplesTest` and one class a
   group of devices, `*ExamplesTest`, each on `McosHarness`: a computer booting mcos); a device only

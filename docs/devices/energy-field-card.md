@@ -52,7 +52,7 @@ A move that meets a block stops there: its result says what was in the way.
 
 The card does [one action at a time](/concepts/interrupts/#one-action-at-a-time): its `move`. A
 `capture`, `move` or `release` given while a move runs waits (in mcos, its thread only) until
-the move ends, and so does a line written doing one. `scan`, `get` and `stop` never wait:
+the move ends. `scan`, `get` and `stop` never wait:
 a `stop` ends a move under way where it is, and the field holds on. To let go at once, `stop`, then
 `release`.
 
@@ -63,35 +63,36 @@ then).
 
 ## In mcos
 
-Reading `/dev/field0` gives what it's doing, and what it holds and where:
+With the [devices library](/mcos/devices-library/):
 
+```lua
+local devices = require("devices")
+local card = assert(devices.open("field0"))
+for _, thing in ipairs(card.scan()) do
+  print(thing.name, thing.id)
+end
+if card.capture(2) then              -- what's nearest the point two ahead
+  card.move(0, 0, 4)                 -- four up
+  local done = card.next("actions")  -- waits until it's there, or something stops it
+  print(done.ok, done.why or "")
+  card.release()
+end
 ```
-holding minecraft:pig 2.0 0.0 3.0
-idle
-```
 
-A line written is an action:
-
-| Line | Does |
-|---|---|
-| `capture self` | Holds its own robot |
-| `capture ID` | Holds what has that id (from `scan`) |
-| `capture forward [right [up]]` | Holds what's nearest that point, within a block and a half |
-| `move forward [right [up]]` | Moves the field by that much |
-| `release` | Lets go (after a move under way) |
-| `stop` | Ends a move under way where it is, holding on |
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has its `state` (`idle`, `holding` or `moving`) and, in `held`, the `name`, `id` and
+place (`at`: forward, right, up) of what it holds, `-` for nothing; and its methods, each called by writing its arguments:
 
 ```sh
-echo "capture 2" > /dev/field0
-echo "move 0 0 4" > /dev/field0
-echo stop > /dev/field0
-echo release > /dev/field0
+cd /sys/class/field/field0
+echo 2 > methods/capture         # what's nearest that point
+echo 0 0 4 > methods/move
+cat state held/name held/at
+echo > methods/stop
+echo > methods/release
+echo self > methods/capture      # its own robot
 ```
 
-From a program, the [devices library](/mcos/devices-library/) has its methods, and waits for its turn and for
-what it gives: `card.move(0, 0, 4)`, then `card.read("actions")`. Its file's ioctls are the same methods, by
-name, and `read`, and [never wait](/mcos/dev/#a-devices-methods-are-its-ioctls).
-`ls /sys/class/field/field0/methods` lists its methods.
+Its methods are `/dev/field0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -173,8 +174,9 @@ local idle = {state = "idle"}
 
 ### sync() → boolean
 
-Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
+Whether it's idle: `true` when no action of its own is under way, else `false`. At the board
+it answers at once; in mcos it waits until it's idle, as [`devices.sync`](/mcos/devices-library/) does. How its
+actions went is in its results.
 
 ## Results and notices
 

@@ -25,7 +25,7 @@ local function go(method, ...)
   end
   local done
   repeat
-    done = assert(robot.read("actions")) -- the next result, waiting for it
+    done = assert(robot.next("actions")) -- the next result, waiting for it
   until done.action >= action
   return done.ok, reason(done)
 end

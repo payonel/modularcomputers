@@ -79,7 +79,7 @@ first, say) and leave the rest out.
 
 ## A daemon that loops forever
 
-The visitor log waits on a sensor, so a read is its loop. Most daemons you write will instead do
+The visitor log waits on a sensor, so the sensor's `next` is its loop. Most daemons you write will instead do
 something, sleep, and do it again, forever, until they're stopped. Here is one whole: a ticker that
 writes the world's time to a log every few seconds, and ends cleanly on `rc ticker stop`.
 
@@ -122,8 +122,8 @@ shell, and `rc stop` reaches it wherever it is.
 
 Yes, and it should. `sys.sleep(seconds)` waits that long (the world's seconds: 20 ticks each) without
 using the CPU, so the computer draws its waiting power, not its running power (see
-[Power](/concepts/power/)). Any call that waits does the same: reading a device's file (as the
-visitor log does), `sys.poll`, reading a socket. A loop that never waits (`while true do end`)
+[Power](/concepts/power/)). Any call that waits does the same: a device's `next` (as the
+visitor log's), `sys.poll`, reading a socket. A loop that never waits (`while true do end`)
 still works and still stops, but keeps the CPU busy and the computer at its running power the whole
 time, for nothing.
 

@@ -159,13 +159,11 @@ class BufferedMcosTest extends McosHarness {
 	}
 
 	/**
-	 * A line written to a robot's file is a method's call by the method's own name (the user's,
-	 * 2026-11-18: one name, the shell's and Lua's alike): walkTo, flyTo, land true, setPosition and
-	 * setPathfinding reach the methods they name, and the old words (walkto, land force, position,
-	 * pathfinding on) are no lines at all.
+	 * A line written to a method's file in /sys calls it, the line's words its arguments: numbers, true and
+	 * false as Lua writes them, any other word as it is; what the method doesn't take is its refusal.
 	 */
 	@Test
-	void aLineWrittenToARobotsFileCallsTheMethodItNames() {
+	void aLineWrittenToAMethodsFileInSysCallsItWithItsWords() {
 		com.payonel.modularcomputers.device.RoboticsDevice robotics = new com.payonel.modularcomputers.device.RoboticsDevice();
 		java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
 		boolean[] moving = {false}; // (a move under way, ended at the next tick, as a body's moves end)
@@ -227,11 +225,14 @@ class BufferedMcosTest extends McosHarness {
 			local sys = require("sys")
 			local out = io.open("/out", "w")
 			for _, line in ipairs({"setPathfinding true", "walkTo 3 0 5", "land true", "setPosition 1 2 0 0", "setPathfinding false",
-			    "walkto 3 0 5", "land force", "position 1 2 0 0", "pathfinding on"}) do
-			  local fd = assert(sys.open("/dev/robotics0", "w"))
-			  local wrote, why, errno = sys.write(fd, line .. "\\n")
-			  sys.close(fd)
-			  out:write(line, " ", tostring(errno or "ok"), "\\n")
+			    "walkto 3 0 5", "land force", "setPathfinding on", "walkTo 3 \\"0"}) do
+			  local method, words = line:match("^(%S+) (.*)$")
+			  local fd, why, errno = sys.open("/sys/class/robotics/robotics0/methods/" .. method, "w")
+			  if fd then
+			    errno = select(3, sys.write(fd, words .. "\\n"))
+			    sys.close(fd)
+			  end
+			  out:write(line, " ", errno or "ok", "\\n")
 			end
 			out:close()
 			""");
@@ -240,13 +241,13 @@ class BufferedMcosTest extends McosHarness {
 		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).lines().count() == 9);
 		assertThat(asked).as("the methods named, in order").containsExactly("setPathfinding true", "walkTo 3 0 5", "land true",
 			"setPosition 1 2 0 0", "setPathfinding false");
-		assertThat(read(root().resolve("out"))).as("the old words are no lines").contains("walkto 3 0 5 EINVAL\n", "land force EINVAL\n",
-			"position 1 2 0 0 EINVAL\n", "pathfinding on EINVAL\n");
+		assertThat(read(root().resolve("out"))).as("no such method, words it doesn't take, and a quote with no end").contains("walkto 3 0 5 ENOENT\n",
+			"land force EINVAL\n", "setPathfinding on EINVAL\n", "walkTo 3 \"0 EINVAL\n");
 	}
 
-	/** A robot's file says how far it's off where its last command left it, one only turned there too: its heading last. */
+	/** A robot's drift in /sys is how far it's off where its last command left it, one only turned there too: its heading last. */
 	@Test
-	void aRobotsFileSaysItsDriftAndItsHeadingInIt() {
+	void aRobotsDriftInSysHasItsHeadingInIt() {
 		var drift = new java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Object>>();
 		var robotics = new com.payonel.modularcomputers.device.RoboticsDevice();
 		robotics.moveWith(new com.payonel.modularcomputers.device.RoboticsDevice.Body() {
@@ -276,13 +277,11 @@ class BufferedMcosTest extends McosHarness {
 		});
 		devices.put(Motherboard.exp(com.payonel.modularcomputers.machine.GolemLayout.ROBOTICS_LANE), robotics);
 		boot();
-		type("cat /dev/robotics0 > /on\r");
-		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("on")) && read(root().resolve("on")).contains("position"));
-		assertThat(read(root().resolve("on"))).as("on its spot").doesNotContain("drift");
+		type("cat /sys/class/robotics/robotics0/drift > /on\r");
+		untilFile(root().resolve("on"), "0 0 0 0\n");
 		drift.set(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", -90L));
-		type("cat /dev/robotics0 > /turned\r");
-		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("turned")) && read(root().resolve("turned")).contains("position"));
-		assertThat(read(root().resolve("turned"))).endsWith("drift 0 0 0 -90\n");
+		type("cat /sys/class/robotics/robotics0/drift > /turned\r");
+		untilFile(root().resolve("turned"), "0 0 0 -90\n");
 	}
 
 	@Test
@@ -333,15 +332,15 @@ class BufferedMcosTest extends McosHarness {
 	}
 
 	/** A reader that keeps reading, however late, until it has its action's result: its events, how many were lost. */
-	private static final String READER = WAITS + """
-		local sys = require("sys")
+	private static final String READER = """
+			local sys = require("sys")
 		local fd = assert(sys.open("/dev/fabricator0"))
 		local started = io.open("/started", "w") started:close()
 		assert(sys.ioctl(fd, "work", %d))
 		sys.sleep(%s) -- (late: more than its file's pipe holds come meanwhile)
 		local news, lost, ended = 0, 0, false
 		while not ended do
-		  local event = waitread(fd)
+		  local event = sys.ioctl(fd, "next")
 		  lost = lost + (event.lost or 0)
 		  if event.event == "work" then ended = true else news = news + 1 end
 		end

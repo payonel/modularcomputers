@@ -1,6 +1,6 @@
 -- Walk the robot round a square, SIDE blocks a side, coming back where it started, facing as it
 -- did. Each move is a method of the robotics device that answers with its number, and its result
--- comes later in the device's actions queue, saying whether it got there (ok) or why not: read waits
+-- comes later in the device's actions queue, saying whether it got there (ok) or why not: next waits
 -- for the next one. A result's action is the number of the move it's for. If a walk is blocked, it stops there and says why (exit status 1).
 local devices = require("devices")
 
@@ -25,7 +25,7 @@ local function go(method, ...)
   end
   local done
   repeat
-    done = assert(robot.read("actions")) -- the next result, waiting for it
+    done = assert(robot.next("actions")) -- the next result, waiting for it
   until done.action >= action
   return done.ok, reason(done)
 end

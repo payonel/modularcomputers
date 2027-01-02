@@ -4,8 +4,8 @@
 -- It asks the card's get for a face's level now, and devices.event, given no time to wait, for each
 -- change the card kept since the last look. The card keeps its changes (as many as its queue holds) while the
 -- program sleeps, so sys.sleep is the whole wait and no pulse between looks is missed. Changes it
--- had to drop are counted in the next one's "lost". It listens to the events queue alone: were it to
--- listen to actions too (every program's sets) and sleep, the others' sets would wait for it.
+-- had to drop are counted in the next one's "lost". It subscribes to the events queue alone: were it to
+-- take actions too (every program's sets) and sleep, the others' sets would wait for it.
 local sys = require("sys")
 local devices = require("devices")
 
@@ -14,7 +14,7 @@ local PERIOD = 60              -- seconds between counts
 local LOG = "/home/pulses.log" -- a line a count, appended
 
 local card = assert(devices.open("redstone0"))
-card.listen("events")
+card.subscribe("events")
 
 local was = card.get({FACE})[FACE].level
 

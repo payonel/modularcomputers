@@ -18,7 +18,7 @@ local rounds = tonumber(arg[2]) or 1
 local function ended(piston, action)
   local got
   repeat
-    got = assert(piston.read("actions"))
+    got = assert(piston.next("actions"))
   until got.action >= action
   return got
 end

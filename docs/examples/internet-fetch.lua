@@ -1,7 +1,7 @@
 -- Download a URL into a file, with the http library that wget and curl use.
 --
 -- http.request waits for the answer, and gives its status, message and headers, and a reader for its
--- body, whose read waits for the next piece and gives "" at its end.
+-- body, whose next waits for the next piece and gives "" at its end.
 --
 -- usage: lua internet-fetch.lua URL FILE
 local http = require("http")

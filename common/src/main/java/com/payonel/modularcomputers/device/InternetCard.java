@@ -37,7 +37,9 @@ import java.util.function.Supplier;
  * At most so many requests at a time, a card and on the server ({@code internet.requests_per_card},
  * {@code internet.requests_per_server}: {@link InternetLimits}, the server's settings).
  * {@link #connect} gives a raw TCP connection's handle the same way ({@link InternetConnection}), TLS's
- * too; it's a request while it connects, and counted as one only then.
+ * too; it's a request while it connects, and counted as one only then. {@link #listen} gives a listener's
+ * ({@link InternetListener}), which takes connections from others on a port of the server's, and {@link #openUdp}
+ * a UDP port's ({@link InternetUdp}), if the server's settings allow those.
  * <p>
  * Its own queue, {@code events}, is its access log, as a web server's: each request as it ends, as a
  * command's end (the user's, 2026-11-05: a request is a command over time), its method and URL
@@ -45,7 +47,8 @@ import java.util.function.Supplier;
  * millis, bytes}}}, or {@code {event = "request", action, ok = false, method, url, why, ...its fields, call
  * = {args, progress = {status, millis, bytes, sent}}}} (its why flat, as an end's; stopped when its
  * program closed it first; its call the arguments as given, a body cut to {@link #BODY_KEPT} bytes).
- * A connection's entry is its {@code connect}'s end, with its host, port and tls.
+ * A connection's entry is its {@code connect}'s end, with its host, port and tls; a listener's and a UDP
+ * port's, their {@code listen}'s and {@code openUdp}'s, with the port.
  */
 public final class InternetCard extends Card {
 	/** Requests running on the whole server, every card's (bounded by {@link InternetLimits#perServer}: their threads). */
@@ -68,6 +71,11 @@ public final class InternetCard extends Card {
 	public static final String CONNECT = "connect";
 	/** A body's bytes a failed request's call keeps (the user's: its start, enough to tell which; its size is the progress's sent). */
 	public static final int BODY_KEPT = 16;
+	/** What its ports are opened by: one that takes connections, and one for UDP. Each in the log as it's opened, or wasn't. */
+	public static final String LISTEN = "listen";
+	public static final String OPEN_UDP = "openUdp";
+	/** The card's part, as an internal error names it. */
+	private static final String PART = "internet";
 	/** How many bytes of a body cost its data cost ({@code power.cost.internet.data}; a part of them costs it whole): 4 KiB. */
 	public static final int DATA_UNIT = 4096;
 	/** How long what's downloaded waits for room before looking again whether its request was closed, in milliseconds. */
@@ -92,7 +100,7 @@ public final class InternetCard extends Card {
 	 * request's thread wait in {@link #ending} for the next tick.
 	 */
 	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.INTERNET, line, this::changed, this::isAccepting)
-		.withEvents("its access log: each request as it ended and each connection as it connected or didn't, a program's or another's, action the number its call gave: {event = \"connect\", action, ok = true, host, port, tls, result = {millis}}; {event = \"request\", action, ok = true, method, url, result = {status, millis, bytes}}, or {event = \"request\", action, ok = false, method, url, why (network, denied, stopped: closed first, or a fault), its why's fields, call = {args (a body cut to its first 16 bytes), progress = {status (0: no response), millis, bytes, sent}}}");
+		.withEvents("its access log: each request as it ended and each connection as it connected or didn't, a program's or another's, action the number its call gave: {event = \"connect\", action, ok = true, host, port, tls, result = {millis}}; {event = \"listen\" or \"openUdp\", action, ok = true, port, result = {millis}}; {event = \"request\", action, ok = true, method, url, result = {status, millis, bytes}}, or {event = \"request\", action, ok = false, method, url, why (network, denied, stopped: closed first, or a fault), its why's fields, call = {args (a body cut to its first 16 bytes), progress = {status (0: no response), millis, bytes, sent}}}");
 	/**
 	 * Requests' ends made on their threads, for the next tick to put in the log, in order. Its lock is held
 	 * as a request is marked logged and its entry put here, and as a save looks at both: between the two, a
@@ -117,6 +125,16 @@ public final class InternetCard extends Card {
 	/** A connection a saved program held, after a load: it's gone, and says so. */
 	public static InternetConnection lostConnection(byte[] kept) {
 		return new InternetConnection(kept, LOST);
+	}
+
+	/** A listener a saved program held, after a load: gone, as a connection is. */
+	public static InternetListener lostListener(byte[] kept) {
+		return new InternetListener(kept, LOST);
+	}
+
+	/** And a UDP port. */
+	public static InternetUdp lostUdp(byte[] kept) {
+		return new InternetUdp(kept, LOST);
 	}
 
 	/** A request: its start's result is its response's status and headers, its data its body as it comes. */
@@ -317,6 +335,73 @@ public final class InternetCard extends Card {
 		}
 		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetRequest());
 		return start(connection, connection.tcp);
+	}
+
+	@Method(doc = "listen(port): takes TCP connections other computers open to a port of the server's; returns its handle and its number at once, or false and why, {why, ...}: bad_argument, or denied (disabled; port: not one the server gives). Its result, in the handle's actions, says whether it has the port (network port_in_use: another has). The handle's events say a connection waits, its accept takes it; close it when done")
+	public Result listen(Arguments args) {
+		InternetPolicy policy = InternetCard.policy.get();
+		long port = args.checkInteger(0);
+		Failure refused = !policy.enabled() || !policy.listen() ? Failure.denied("disabled", policy.enabled() ? LISTEN : "") : policy.notGiven(port);
+		if (refused != null) {
+			return Result.fail(refused);
+		}
+		InternetLimits limits = com.payonel.modularcomputers.config.ModConfig.internetLimits(); // (the settings as it starts)
+		InternetListener listener = new InternetListener(this, port, DeviceQueues.given(args.values()), limits);
+		return bind(listener, () -> {
+			listener.listening = new com.payonel.modularcomputers.internet.TcpPort((int) port, policy, limits.backlog(), listener::came);
+			listener.listening.start();
+			return null;
+		});
+	}
+
+	@Method(doc = "openUdp([port]): opens a UDP port of the server's (one it picks, without one given); returns its handle and its number at once, or false and why, {why, ...}: bad_argument, denied (disabled; port: not one the server gives) or limit (memory). Its result, in the handle's actions, says which it has, {port}, or that another has it (network port_in_use). The handle's send sends a datagram, its data is those that come; close it when done")
+	public Result openUdp(Arguments args) {
+		InternetPolicy policy = InternetCard.policy.get();
+		long port = args.optInteger(0, 0);
+		Failure refused = !policy.enabled() || !policy.udp() ? Failure.denied("disabled", policy.enabled() ? OPEN_UDP : "")
+			: args.get(0) == null ? null : policy.notGiven(port);
+		if (refused != null) {
+			return Result.fail(refused);
+		}
+		InternetUdp udp = new InternetUdp(this, DeviceQueues.given(args.values()), args.account(),
+			com.payonel.modularcomputers.config.ModConfig.internetLimits()); // (the settings as it starts)
+		if (!udp.charge()) {
+			return Result.fail(Failure.limit("memory", args.account().limit()));
+		}
+		return bind(udp, () -> {
+			udp.udp = new com.payonel.modularcomputers.internet.UdpPort((int) port, policy, resolver, udp);
+			udp.udp.start();
+			return Map.of("port", (long) udp.udp.port());
+		});
+	}
+
+	/** Takes a port of the server's, its host answering at once: how that went is its start's result, and in the log. */
+	private Result bind(InternetHandle handle, java.util.concurrent.Callable<Object> port) {
+		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetRequest());
+		long number = handle.begin();
+		handles.add(handle);
+		Object result = null;
+		Failure why = null;
+		try {
+			result = port.call();
+		} catch (java.net.BindException e) {
+			why = Failure.network("port_in_use", e);
+		} catch (Exception e) {
+			why = Failure.internalError(PART, e);
+		}
+		handle.error = why;
+		logged(handle, why, false);
+		handle.begun(why, false, result);
+		return Result.ok(handle, number);
+	}
+
+	/** A connection a listener of its took: it starts, connected. */
+	void accepted(InternetConnection connection, java.net.Socket socket, InternetLimits limits) {
+		power.charge(com.payonel.modularcomputers.config.ModConfig.costs().internetRequest());
+		connection.given();
+		connection.tcp = TcpConnection.accepted(socket, limits, connection);
+		handles.add(connection);
+		connection.tcp.run();
 	}
 
 	/** Why nothing more can start now (as many under way as its card or the server may have), or null. */

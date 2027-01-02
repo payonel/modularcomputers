@@ -26,10 +26,11 @@ own walk.
 
 | Queue | Lossless | Holds | Found on |
 |---|---|---|---|
-| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/), [disks](/devices/disk/) (`setMode`) and their open files (`close`), [Disk Station](/devices/disk-station/); an [internet card](/devices/internet-card/)'s requests and connections (`request`, `connect`, `close`) |
-| `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) and an internet [connection](/devices/internet-card/#a-connection) (how full its buffer is: only the last event is kept); the bus |
+| `actions` | yes | the **results** of the actions you gave it | [robotics](/devices/robotics/), [redstone](/devices/redstone-card/), [energy field](/devices/energy-field-card/) and [crafting](/devices/crafting-card/) cards, [robotic piston](/devices/robotic-piston/), [disks](/devices/disk/) (`setMode`) and their open files (`close`), [Disk Station](/devices/disk-station/); what an [internet card](/devices/internet-card/) opened (`request`, `connect`, `listen`, `openUdp`, a port's `send`, `close`) |
+| `events` | no | what happened: a sighting, a change, a notice; or a log | the sensors, robotics, the redstone and energy field cards, the [charging pad](/devices/charger/), [disks](/devices/disk/); the [operator](/devices/operator-card/), [internet](/devices/internet-card/) and [network](/devices/network-card/) cards (their logs); the [sound card](/devices/sound-card/) and an internet [connection](/devices/internet-card/#a-connection) (how full its buffer is: only the last event is kept), and a [listener](/devices/internet-card/#a-listener) (how many wait: the same); the bus |
 | `data` | no | the bytes typed at a [terminal](/devices/terminal/) | terminals, `"console"` |
 | `data` | yes | the frames that came | network cards |
+| `data` | no | the datagrams that came | an internet card's [UDP ports](/devices/internet-card/#a-udp-port) |
 | `data` | yes | the bytes that came: a response's body, or a connection's | an [internet card](/devices/internet-card/)'s requests and connections |
 
 Go by a queue's `lossless`, not its name: a device tells you which it is.
@@ -158,35 +159,32 @@ A file stays open when its device leaves the bus: its calls and reads fail, and 
 device back and the same file goes on, giving first what it had for you before the device left. The device's
 numbers begin again from 1, so don't compare a `seq` or an `action` with one from before.
 
-### Reading through a file
+### The next item
 
-The [devices library](/mcos/devices-library/) reads a queue and waits for what's to come:
+The [devices library](/mcos/devices-library/) gives a queue's next item, waiting for it if it isn't there yet:
 
 ```lua
 local robot = assert(devices.open("robotics0"))
 local action = assert(robot.walk(3))      -- its number
-local done = robot.read("actions")        -- the next result, waiting for it
-local item = robot.read()                 -- the next item of any queue, in the order they came
+local done = robot.next("actions")        -- the next result, waiting for it
+local item = robot.next()                 -- the next item of any queue, in the order they came
 local soon = devices.event(robot, 5)      -- the same, for at most 5 seconds
 ```
 
-Under it are two ioctls that every such file has, beside the device's own methods, `read([queue[, n]])` and
-`listen([queue, ...])`. **An ioctl never waits**, as the board's calls don't: `read` gives `nil` when
-there's nothing yet, and `sys.poll` is the wait. A device's file has `PRI` while there's something for it
-to read: of any queue it listens to, or, with a list of queues named, of those. A queue of bytes has
-to be named to be read.
+Under it are two ioctls that every such file has, beside the device's own methods: `next([queue[, n]])` and
+`subscribe([queue, ...])`. A queue of bytes has to be named.
 
 ```lua
 local fd = assert(sys.open("/dev/robotics0"))
 local action = assert(sys.ioctl(fd, "walk", 3))
-local done = sys.ioctl(fd, "read", "actions")
-while not done do  -- nil: nothing yet
-  sys.poll({[fd] = {PRI = true, queues = {"actions"}}})  -- sleeps until there's a result
-  done = sys.ioctl(fd, "read", "actions")
-end
+local done = assert(sys.ioctl(fd, "next", "actions"))
 ```
 
-### Read what your file listens to, or hold others up
+To wait for a device beside other files, or for a limited time, [`sys.poll`](/mcos/sys-api/#syspollfds-seconds--ready) it: a device's file has `PRI` while
+there's something for it, of any queue it's subscribed to, or, with a list of queues named
+(`{PRI = true, queues = {"actions"}}`), of those.
+
+### Take what your file is given, or hold others up
 
 Nothing in a lossless queue may be dropped, so **one file that never reads its results holds up
 everyone's**: its buffer fills, then the device's queue, and then the device takes no more actions,
@@ -206,26 +204,25 @@ end
 
 There are three ways to put it right, and which to use depends on what the program wants to know:
 
-- **It wants to know how each went:** read the results, `card.read("actions")`, after each action.
-- **It wants none of it:** write lines to a file open only to write (`echo`'s way, or
-  `io.open("/dev/redstone0", "w")`). Such a file is given nothing and holds up nobody, and its ioctls
-  work as ever.
-- **It wants only what the world does:** say so with `listen`:
+- **It wants to know how each went:** take the results, `card.next("actions")`, after each action.
+- **It wants none of it:** open the file only to write, `sys.open("/dev/redstone0", "w")`. Such a file is
+  given nothing and holds up nobody, and its ioctls work as ever.
+- **It wants only what the world does:** say so with `subscribe`:
 
 ```lua
 local card = assert(devices.open("redstone0"))
-card.listen("events")                   -- from now on, only the lossy queue
+card.subscribe("events")                -- from now on, only the lossy queue
 while true do
-  local change = card.read()            -- a face the world changed
+  local change = card.next()            -- a face the world changed
   if change.face == "west" then
     card.set({east = {powered = change.level}})
   end
 end
 ```
 
-`listen([queue, ...])` says which queues a file is given and polled for, from now on; with none named,
-all of them again. A program that polls a device's file and reads only its state (a redstone card's
-lines) needs it too: a result it never reads keeps the file ready, so its poll would return at once,
+`subscribe([queue, ...])` says which queues a file is given and polled for, from now on; with none named,
+all of them again. A program that polls a device's file and then asks only for its state (`card.get()`)
+needs it too: a result it never takes keeps the file ready, so its poll would return at once,
 for ever.
 
 ### What `lost` counts
@@ -236,7 +233,7 @@ program sees no difference: it read too slowly for how much came. If that's too 
 operator can raise the device's depth ([Settings](/settings/#device)).
 
 ```lua
-local event = sensor.read("events")
+local event = sensor.next("events")
 if event.lost then
   print(event.lost .. " sightings went by before this one")
 end
@@ -255,9 +252,8 @@ $ cat /sys/class/robotics/robotics0/queues/events/used
 3
 ```
 
-Each queue is a directory with a file for its `lossless`, `capacity`, `used` and `doc`. A device whose
-file reads as its queues (a sensor, a piston, a card's log) can just be watched: `cat /dev/motion0`
-prints each item as it comes. [`evtest`](/programs/evtest/) does it for any device, every queue at once:
+Each queue is a directory with a file for its `lossless`, `capacity`, `used` and `doc`.
+[`evtest`](/programs/evtest/) prints each item as it comes, of every queue at once:
 
 ```
 $ evtest robotics0

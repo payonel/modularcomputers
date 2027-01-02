@@ -20,7 +20,7 @@ end
 local action = assert(card.craft(logs)) -- (its number)
 local done
 repeat
-  done = assert(card.read("actions")) -- the next result, waiting for it
+  done = assert(card.next("actions")) -- the next result, waiting for it
 until done.action >= action
 if not done.ok then
   print("stopped after " .. done.call.progress .. " crafts: " .. done.why)

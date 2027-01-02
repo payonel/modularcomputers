@@ -26,6 +26,11 @@ The card never drops a frame: it takes it, or refuses it at once and says why. T
 The card never tries again: that is software's job, and TCP does it. "Taken" is the card's, not the
 program's.
 
+A call that has to wait does, as on Linux. On a socket set `O_NONBLOCK`
+([`sys.fcntl`](/mcos/sys-api/#sysfcntlfd-command-flags)) it fails at once instead: `EAGAIN` for a `read`, `recvfrom`, `accept`
+or `write` with nothing to do yet, `EINPROGRESS` for a `connect`, which goes on by itself. `sys.poll` then says when to ask again:
+[below](#a-socket-that-doesnt-wait).
+
 ## UDP
 
 A UDP socket is a datagram socket, the default.
@@ -106,13 +111,35 @@ gets RST. There is no congestion control or `TIME_WAIT`.
 Ports are the kernel's, in the frame's data (a frame starts with IP's protocol number, 17 for UDP
 and 6 for TCP), so any kernel can put its own protocol on a card. The cards know only addresses.
 
+## A socket that doesn't wait
+
+One loop can serve many sockets, though a [thread](/mcos/threads/) each is simpler. Set each one `O_NONBLOCK`, and let
+`sys.poll` say which has something: `IN` for bytes, a datagram or a connection to accept, `OUT` for room to write, or for a
+`connect` that's over.
+
+```lua
+local sys = require("sys")
+local s = assert(sys.socket("stream"))
+sys.fcntl(s, "F_SETFL", {O_NONBLOCK = true})
+local ok, why, errno = sys.connect(s, "<the server card's id>", 8080)
+if errno == "EINPROGRESS" then
+  sys.poll({[s] = {OUT = true}}, 5)                                   -- over, one way or the other, or 5 seconds
+  ok, why, errno = sys.connect(s, "<the server card's id>", 8080)     -- how it went
+end
+if ok or errno == "EISCONN" then
+  print(sys.read(s))  -- nil, Resource temporarily unavailable, EAGAIN: nothing has come yet
+end
+```
+
+A `connect` under way, asked again, is `EALREADY`; over, it says how it went, once; after that it's `EISCONN`.
+
 ## ioctls
 
-`sys.ioctl(fd, op, arg)` on any socket:
+`sys.ioctl(fd, op)` on any socket:
 
-| op | Argument | Answers |
-|---|---|---|
-| `SIOCGIFCONF` | | a list of the interfaces, `{name, address, wireless}` each |
+| op | Answers |
+|---|---|
+| `SIOCGIFCONF` | a list of the interfaces, `{name, address, wireless}` each |
 
 A card's settings are its own methods, ioctls on its file in [/dev](/mcos/dev/) (`network0`):
 `setWake` for **Wake-on-LAN** (a card with a wake message listens while its computer is off, and a
@@ -146,8 +173,10 @@ $ echo hi | nc <the first computer's card id> 7000
 
 ## The internet
 
-The [internet card](/devices/internet-card/) reaches the real internet. A TCP connection through it is a
-stream socket of the domain `"inet"`, connected to a host's name or address:
+The [internet card](/devices/internet-card/) reaches the real internet. A socket of the domain `"inet"` goes through it, and is
+used as any other. It uses the computer's first internet card.
+
+### Connecting
 
 ```lua
 local sys = require("sys")
@@ -160,12 +189,50 @@ sys.close(s)
 
 - `sys.connect(fd, host, port[, options])`: waits until the connection is open, or can't be.
   `options.tls` makes it TLS's, the host's certificate checked against its name: the card does that
-  part, and the program reads and writes the same bytes either way. It uses the computer's first
-  internet card.
+  part, and the program reads and writes the same bytes either way.
 - `sys.read`, `sys.write` and `sys.poll` work as on any stream: a read waits for bytes, and a write for room.
 - `sys.close(fd)` waits for nothing: what was written still goes, in the background, as on Linux.
-- It only connects out: `bind`, `listen`, `accept`, `shutdown` and datagrams fail with `EOPNOTSUPP`, and
-  a kind other than `"stream"` with `EPROTONOSUPPORT`.
+- `sys.shutdown(fd)` says nothing more will be sent, once what was written has gone; what the other end
+  sends still comes.
+
+### Taking connections
+
+`sys.bind`, `sys.listen` and `sys.accept` take the connections other computers open to a port of the Minecraft server's:
+
+```lua
+local sys = require("sys")
+local server = assert(sys.socket("stream", "inet"))
+assert(sys.bind(server, 25600))
+assert(sys.listen(server))
+local visitor, address, port = assert(sys.accept(server))  -- waits for the next
+print(sys.read(visitor))
+sys.write(visitor, "hello\n")
+sys.close(visitor)
+```
+
+It's off until the server's operator turns it on, and only on the ports they give (the `internet.listen` settings:
+[Settings](/settings/#internet)). Who can reach those ports is for the server's own network to say: its firewall, its router.
+The port has to be bound (`EINVAL` without): none is picked for a socket that listens here. There's no TLS for a connection taken.
+[A web server](/devices/internet-card/#a-web-server) is a whole program.
+
+### Datagrams
+
+A `"dgram"` socket of this domain is UDP, off too until the operator turns it on (`internet.udp`):
+
+```lua
+local sys = require("sys")
+local s = assert(sys.socket("dgram", "inet"))
+assert(sys.sendto(s, "ping", "udp.example.com", 7))
+local ready = sys.poll({[s] = {IN = true}}, 2)        -- UDP promises nothing: don't wait for ever
+if ready[s] then
+  print(sys.recvfrom(s))                              -- its data, and who sent it
+end
+```
+
+`sys.bind` gives it a port of the operator's; without, it has any free one from its first `sendto`. A datagram may be lost on
+its way, or come twice, and nobody says so. [What time it is](/devices/internet-card/#ask-the-time) is a whole program.
+
+### Its errnos
 
 A failure is `nil`, words, the errno, and the [card's own failure](/devices/internet-card/#failures) fourth,
 which says more (why an address is denied):
@@ -173,14 +240,19 @@ which says more (why an address is denied):
 | errno | When |
 |---|---|
 | `EAI_NONAME` | no such host |
+| `EHOSTUNREACH` | there's no way to the host |
 | `ECONNREFUSED`, `ETIMEDOUT` | the host refused it, or never answered |
 | `EPROTO` | TLS failed: another's certificate, or no TLS there |
-| `EACCES` | the server's operator doesn't allow that address or port, or connections at all |
-| `EAGAIN` | as many connecting at once as the card, or the server, takes |
+| `EACCES` | the server's operator doesn't allow that address or port, or connections, listening or datagrams at all |
+| `EADDRINUSE` | another program, or the server itself, has that port |
+| `EMSGSIZE` | a datagram too long |
+| `EAGAIN` | as many connecting at once as the card, or the server, takes; or, on a socket set `O_NONBLOCK`, nothing yet |
 | `ENOBUFS` | the computer has no memory left for its buffers |
 | `ENETUNREACH` | there's no internet card, or it was taken out |
 | `ECONNRESET` | a read: the connection broke |
 | `EPIPE` | a write: the connection broke (and `SIGPIPE` is sent) |
+
+### HTTP
 
 HTTP and HTTPS are the card's too: the [`http` library](/mcos/sys-api/#http), and
 [`wget`](/programs/wget/) and [`curl`](/programs/curl/) built on it.

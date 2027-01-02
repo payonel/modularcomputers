@@ -37,9 +37,9 @@ changes are its `set`'s result, which says every face.
 A program waits for some ids (devices, or `"bus"`), with a time limit or none, and is answered with the
 queues that have something in them: `board.waitForInterrupt`, on [Queues](/concepts/queues/#waiting-for-one).
 In [mcos](/mcos/) you rarely do that yourself: the kernel waits when no process can run, and wakes the
-process that was blocked reading the device. A program just reads a device's file and the read returns
-when there is something (see [/dev](/mcos/dev/)), or polls many files at once with `sys.poll` (see
-[The sys library](/mcos/sys-api/)).
+process that was waiting for the device. A program just asks for the next thing (`robot.next()`) and the call
+returns when there is one, or polls many files at once with `sys.poll` (see
+[Programming with sys](/mcos/sys-guide/)).
 
 The firmware also moves what a device has into the program's memory ahead of its reads, a little like
 DMA, as long as there is room. This means a key needs no call to arrive, so the latency of a key is one
@@ -57,11 +57,10 @@ is used: reading a serial port's data register gives what's there, and the CPU s
 interrupt until there's more. Reading in a loop without waiting would spin, calling the device
 thousands of times for nothing, at the CPU's running power.
 
-In [mcos](/mcos/) the calls made for convenience do wait: `io.read()` returns when there's a line, and the
-[devices library](/mcos/devices-library/)'s `robot.read("actions")` when there's a result. It's the same
-wait and read done for you: your program sleeps until the device's interrupt, and gets what the device had.
-A device file's ioctls are the device's methods as they are, so they never wait, as at the board:
-`sys.poll` is their `board.waitForInterrupt`.
+In [mcos](/mcos/) calls wait, as on Linux: `io.read()` returns when there's a line, and
+`robot.next("actions")` when there's a result. The kernel makes the board's wait and its
+read into one call ([how](/os/syscalls/)): your program sleeps until the device's interrupt, and gets what the device had. A program that
+mustn't wait [says so of the file](/mcos/dev/#a-file-that-doesnt-wait).
 
 ## One action at a time
 
@@ -79,13 +78,13 @@ ok = true}`, or `ok = false` and why.
   it, then give the action again. A robot held in a field refuses with `held`, the same shape. Every such
   device has `sync`, which never waits either: `true` when no action of its own is under way, else
   `false`.
-- **Through a device file's ioctls** it's the same: `nil, "busy", "EBUSY"` and the refusal, at once, and
-  `sync` answers `true` or `false`. `sys.poll`'s `OUT` waits until the device can take an action.
-- **With the [devices library](/mcos/devices-library/#one-action-at-a-time)** that wait is done for you: an
+- **In mcos** that wait is done for you: an
   action given to a busy device blocks the thread that gave it, and only that thread, until the device can
-  take it, then starts it and returns; so does a line written to the device's file. So a series of actions
+  take it, then starts it and returns. It's so for the [devices library](/mcos/devices-library/#one-action-at-a-time), for
+  an [ioctl](/mcos/dev/#a-devices-methods-are-its-ioctls), and for a line written to a method's file in `/sys`. So a series of actions
   runs in order, and more work at once means more [threads](/mcos/threads/). `devices.sync` waits until the
-  device is idle, saying nothing of how the actions went: their results do.
+  device is idle, saying nothing of how the actions went: their results do. On a file set not to wait, it's the
+  board's answer at once: `nil, "busy", "EBUSY"` and the refusal.
 
 Each device's page says which of its methods are free of this (a robot's `get` and `stop`; a field card's
 `stop`); the others take their turn, readings too (a robot's `position`, a redstone card's `get`), so
@@ -100,8 +99,8 @@ A result is the one answer to how an action went, so a device never drops one, t
 controller never drops a completion. With its `actions` queue full it refuses the next action instead
 (`limit`), until some are read. What the world does is kept apart, in `events`, which is lossy: a storm
 of it never costs a result. [Queues](/concepts/queues/) explains both, and what they mean for programs
-sharing a device in mcos: **a program that gives actions reads their results, or opens the device's file
-only to write**.
+sharing a device in mcos: **a program that gives actions reads their results, or subscribes only to
+`events`**.
 
 ## Why it matters
 

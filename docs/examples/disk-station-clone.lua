@@ -29,7 +29,7 @@ local number, why, _, failure = station.clone()
 if number then
   local done
   repeat
-    done = station.read("actions") -- waits for one (another program's may come too)
+    done = station.next("actions") -- waits for one (another program's may come too)
   until done.action == number
   if not done.ok then
     number, why, failure = nil, done.why, done

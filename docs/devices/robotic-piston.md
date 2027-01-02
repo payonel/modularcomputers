@@ -41,35 +41,29 @@ free, and its result is `ok`, as a lamp switched on that's already on.
 
 ## In mcos
 
-Its file is `/dev/actuator0` (`actuator1` for the next; its type is `actuator`, as
-[`lsdev`](/programs/lsdev/) names it).
-
-- **Read:** its results, a line a move (`push ok`, `extend ok`, or `push failed blocked
-  minecraft:obsidian east`: the block, `-` when none is named, and the face), as they come; a read
-  with none waiting waits for one.
-- **Write:** it takes no lines (`EINVAL`), but it can be opened only to write, for a program that moves it
-  and doesn't read how it went: such a file holds nobody up
-  ([Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up)).
-- **Poll:** ready for `IN` and `PRI` while a move's result is waiting to be read.
-- **ioctls:** its methods below, by name, with the face as their argument, and `read`, the next move's
-  result as a table (`nil`: none yet). None waits
-  ([/dev](/mcos/dev/#a-devices-methods-are-its-ioctls)). A move that can't start is
-  `nil`, its why, `EINVAL` (`EIO` for a `fault`, `EBUSY` while another runs) and the failure itself (`{why = "bad_argument", argument = 1, value =
-  "sideways", expected = "face"}`); a
-  piston that has left the bus (its cable cut, say) is `ENODEV`. `setLabel` sets its label, as on
-  every device file.
-
-A piston does [one action at a time](/concepts/interrupts/#one-action-at-a-time). With the
-[devices library](/mcos/devices-library/), a move given while one runs waits, its thread only, until the arm
-has moved:
+It's `actuator0` (`actuator1` for the next; its type is `actuator`, as [`lsdev`](/programs/lsdev/) names it). With the
+[devices library](/mcos/devices-library/):
 
 ```lua
 local devices = require("devices")
 local piston = assert(devices.open("actuator0"))
 piston.extend("front")
-piston.retract("front")              -- once it's out
-local done = piston.read("actions")  -- how the first went, waiting for it
+piston.retract("front")              -- waits until it's out, then starts back
+local done = piston.next("actions")  -- how the first went, waiting for it
+print(done.event, done.ok, done.why or "")
 ```
+
+A piston does [one action at a time](/concepts/interrupts/#one-action-at-a-time): a move given while one runs waits until the
+arm has moved, its thread only. A program that moves it and never wants to know how it went
+opens its file [only to write](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up).
+
+From the shell, a method's file in [`/sys`](/mcos/dev/#calling-a-method-from-the-shell) takes the face:
+
+```sh
+echo front > /sys/class/actuator/actuator0/methods/push
+```
+
+Its methods are `/dev/actuator0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -122,15 +116,15 @@ cable port's side it's blocked, as `push` is.
 
 ### sync() → boolean
 
-Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos, [`devices.sync`](/mcos/devices-library/) does, until it's idle. How its actions went is in its results.
+Whether it's idle: `true` when no action of its own is under way, else `false`. At the board
+it answers at once; in mcos it waits until it's idle, as [`devices.sync`](/mcos/devices-library/) does. How its
+actions went is in its results.
 
 ## Results
 
 How a move went: `{event = "push", action = 3, ok = true}` (or `extend`, `retract`), or blocked:
 `{event = "push", ok = false, why = "blocked", name = "minecraft:obsidian", face = "east", call = {args = {"east"}, progress = 0}}`
-(its `call`: the arguments as given, and nothing moved). Its
-file reads them as lines, `push ok`, `push failed blocked minecraft:obsidian east`.
+(its `call`: the arguments as given, and nothing moved).
 
 ## Examples
 

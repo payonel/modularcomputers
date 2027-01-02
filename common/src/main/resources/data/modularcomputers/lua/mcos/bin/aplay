@@ -2,7 +2,7 @@
 -- another; stdin with none (or "-"). A file's header says its format: PCM (unsigned 8-bit or signed
 -- 16-bit) or IMA ADPCM, mono or stereo, at a rate the card plays (8000, 11025, 22050, 44100); aplay
 -- sets the card to it (OSS's ioctls, and the card's setFormat for an ADPCM block's size) and writes the data as it reads it (a write waits while the
--- card's buffer is full), then waits for what it queued to play out (played), as ALSA's
+-- card's buffer is full), then waits for what it queued to play out (SNDCTL_DSP_SYNC), as ALSA's
 -- aplay drains. A file it can't play is reported, and it goes on with the next.
 local sys = require("sys")
 
@@ -110,16 +110,7 @@ local function setup(dsp, format)
   return true
 end
 
--- Waits until what's queued has played: an ioctl only says whether it has, and the card's news when to ask again.
-local function played(dsp)
-  while sys.ioctl(dsp, "SNDCTL_DSP_SYNC") == false do
-    if sys.poll({[dsp] = {PRI = true}}) then
-      sys.ioctl(dsp, "read")
-    end
-  end
-end
-
-local dsp, why = sys.open(device, "r+") -- (to read its events too)
+local dsp, why = sys.open(device, "w")
 if not dsp then
   io.stderr:write("aplay: ", device, ": ", tostring(why), "\n")
   return 1
@@ -160,7 +151,7 @@ for _, path in ipairs(files) do
       end
       left = left - #data
     end
-    played(dsp) -- what it queued plays out before the next file's format
+    sys.ioctl(dsp, "SNDCTL_DSP_SYNC") -- what it queued plays out before the next file's format
   end
   if file and file ~= io.stdin then
     file:close()

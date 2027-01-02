@@ -1,17 +1,17 @@
--- Do one Disk Station action through its /dev file, checking first that the disks it needs are in.
+-- Do one Disk Station action, checking first that the disks it needs are in, and say how it went.
 --
 -- usage: lua disk-station-do.lua action [station]
 --   action   format, wipe, clone, install or update
---   station  the station's name in /dev (default diskstation0)
+--   station  the station's name (default diskstation0)
 --
--- Reading the station's file gives a line a slot: "target 2 hfs 40960 4194304 backups" (the slot,
--- then its disk's tier, format, bytes used, capacity and label), or "source -" for an empty slot. A
--- line written is an action, done at once; a write whose action is refused fails: EIO
--- when the station lacks something (a disk, power), else EINVAL. (The station's methods, as ioctls, say why: see disk-station-clone.lua.)
+-- The station's get says what's in its two docks, target and source. Each action is a method of its, which
+-- answers its number once it has begun (or nil and why it can't); how it went is its result, in the
+-- station's actions queue.
+local devices = require("devices")
+
 local ACTIONS = {format = true, wipe = true, clone = true, install = true, update = true}
 
-local action, station = ...
-station = "/dev/" .. (station or "diskstation0")
+local action, name = ...
 if not ACTIONS[action] then
   io.stderr:write("usage: disk-station-do.lua format|wipe|clone|install|update [station]\n")
   os.exit(2)
@@ -23,25 +23,8 @@ local function die(...)
   os.exit(1)
 end
 
--- The slots, as the file says them: {tier, mode, used, capacity, label} for a disk, false for none.
-local function slots()
-  local file = assert(io.open(station))
-  local found = {}
-  for line in file:lines() do
-    local slot, rest = line:match("^(%S+) (.*)$")
-    if rest == "-" then
-      found[slot] = false
-    else
-      local tier, mode, used, capacity, label = rest:match("^(%d+) (%S+) (%d+) (%d+) ?(.*)$")
-      found[slot] = {tier = tonumber(tier), mode = mode, used = tonumber(used),
-        capacity = tonumber(capacity), label = label ~= "" and label or nil}
-    end
-  end
-  file:close()
-  return found
-end
-
-local before = slots()
+local station = assert(devices.open(name or "diskstation0"))
+local before = station.get()
 if not before.target then
   die("no disk in the target slot")
 elseif action == "clone" then
@@ -57,12 +40,17 @@ elseif action == "update" and before.target.mode ~= "hfs" then
   die("update: the target is ", before.target.mode, ", not hfs: install instead")
 end
 
-local file = assert(io.open(station, "w"))
-file:write(action, "\n")
-local ok, why = file:close() -- (the line is written at the latest when the file closes)
-if not ok then
+local number, why = station[action]()
+if not number then
   die(action, ": ", why)
 end
+local result
+repeat
+  result = assert(station.next("actions")) -- waits for one (another program's may come too)
+until result.action == number
+if not result.ok then
+  die(action, ": ", result.why)
+end
 
-local after = slots().target
+local after = station.get().target
 print(string.format("%s: done; the target is now %s, %d of %d bytes used", action, after.mode, after.used, after.capacity))

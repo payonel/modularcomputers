@@ -147,8 +147,9 @@ local function module(name, ...)
   return kload(MODULES .. name .. ".lua", ...)
 end
 
--- A device type's driver (lib/modules/drivers/<type>.lua), loaded when it's first needed, as Linux
--- finds a device's module on disk: nil when the boot disk has none.
+-- A device type's driver (lib/modules/drivers/<type>.lua), what its state and settings are as files in
+-- /sys, loaded when it's first needed, as Linux finds a device's module on disk: nil when the boot disk
+-- has none.
 function k.driver(kind)
   if not kind:match("^[%w_]+$") then -- (a name, never a path)
     return nil
@@ -157,6 +158,8 @@ function k.driver(kind)
   local ok, found = board.invoke(root, "stat", path)
   return ok and found and kload(path, k) or nil
 end
+
+k.module = module
 
 local vfs = module("vfs", k)
 local fail = vfs.fail
@@ -453,16 +456,15 @@ local function finish(p, how, value)
   end
 end
 
--- An ending process's files whose last close waits (a last line for a busy device, devfs's
--- flush): each asked again, and closed once sent; once none are left, the process finishes. With
--- 'drop' (SIGKILL, a poweroff) they're closed at once, what they held unsent dropped. True when
--- any closed.
+-- An ending process's files whose last close waits (a disk's, committing what was written: hfs's
+-- flush): each asked again, and closed once it's done; once none are left, the process finishes. With
+-- 'drop' (SIGKILL, a poweroff) they're closed at once, with no wait. True when any closed.
 local function closing(p, drop)
   local left, closed = {}, false
   for _, pending in ipairs(p.closing) do
     local ok = k.BLOCK
     if not drop then
-      k.request = pending.request -- (what a flush that blocks keeps, as a syscall's: devfs's commands)
+      k.request = pending.request -- (what a flush that blocks keeps, as a syscall's)
       ok = pending.description:flush()
       k.request = nil
     end
@@ -481,9 +483,8 @@ local function closing(p, drop)
 end
 
 -- A process ends: everything it held is let go (its files closed, as Linux's exit_files: data it
--- wrote reaches the disk; a file's last close sends what it holds unsent first, as filp_close
--- flushes, so a process whose last line waits for a busy device ends once it's sent, as Linux's
--- waits in exit for a tty to drain; SIGKILL doesn't wait), then it finishes.
+-- wrote reaches the disk; a file's last close waits till the disk has it, as filp_close flushes;
+-- SIGKILL doesn't wait), then it finishes.
 local function exit(p, how, value)
   if p.zombie then
     return
@@ -495,7 +496,7 @@ local function exit(p, how, value)
   if p.closing then
     if how == "killed" and value == "SIGKILL" then
       p.ending = {how, value}
-      closing(p, true) -- (killed while its last lines waited: they go)
+      closing(p, true) -- (killed while they waited)
     end
     return
   end
@@ -847,6 +848,33 @@ local function description(p, fd)
   return d
 end
 
+-- A file's status flags (fcntl's F_GETFL and F_SETFL, open's), kept on its description, so every
+-- descriptor of it (a dup, a child's) has them, as on Linux. O_NONBLOCK: a call that would wait fails
+-- instead (EAGAIN); without it, they wait.
+local function setflags(d, flags)
+  if type(flags) ~= "table" then
+    return fail("EINVAL")
+  end
+  flags = fromuser(flags)
+  for name in pairs(flags) do
+    if name ~= "O_NONBLOCK" then
+      return fail("EINVAL") -- (a name mistyped would go unseen)
+    end
+  end
+  d.nonblock = flags.O_NONBLOCK == true
+  return true
+end
+
+-- A call's answer, as its file's flags say: one that would wait (k.BLOCK) fails at once on a file set
+-- O_NONBLOCK, with 'errno'.
+local function unwaiting(p, d, errno, answer, ...)
+  if answer == k.BLOCK and d.nonblock then
+    p.wakeat = nil
+    return fail(errno)
+  end
+  return answer, ...
+end
+
 -- A syscall on a file descriptor: f(p, request, description, fd, args...), given an open one.
 local function withfd(f)
   return function(p, request, fd, ...)
@@ -858,6 +886,13 @@ local function withfd(f)
   end
 end
 
+-- One that may wait, unless its file is set O_NONBLOCK.
+local function waiting(f)
+  return withfd(function(p, request, d, ...)
+    return unwaiting(p, d, "EAGAIN", f(p, request, d, ...))
+  end)
+end
+
 local function path(p, given)
   if type(given) ~= "string" then
     return nil
@@ -865,10 +900,11 @@ local function path(p, given)
   return vfs.normalize(given, p.cwd)
 end
 
-function syscalls.open(p, request, file, mode)
+-- open(path[, mode[, flags]]): fopen's modes; flags, {O_NONBLOCK = true}.
+function syscalls.open(p, request, file, mode, flags)
   mode = mode or "r"
   local at = path(p, file)
-  if not at then
+  if not at or flags ~= nil and not setflags({}, flags) then
     return fail("EINVAL")
   end
   local fd = lowestfd(p)
@@ -879,12 +915,26 @@ function syscalls.open(p, request, file, mode)
   if not d then
     return nil, why, errno
   end
+  if flags then
+    setflags(d, flags)
+  end
   p.fds[fd] = hold(d)
   return fd
 end
 
+-- fcntl(fd, "F_GETFL"): the file's flags, {O_NONBLOCK = true or false}; fcntl(fd, "F_SETFL", flags):
+-- sets them (one left out is off).
+syscalls.fcntl = withfd(function(p, request, d, fd, command, flags)
+  if command == "F_GETFL" then
+    return {O_NONBLOCK = d.nonblock == true}
+  elseif command == "F_SETFL" then
+    return setflags(d, flags)
+  end
+  return fail("EINVAL")
+end)
+
 syscalls.close = withfd(function(p, request, d, fd)
-  if d.refs == 1 and d.flush then -- (its last close: what it holds unsent goes first, waiting if it must)
+  if d.refs == 1 and d.flush then -- (its last close: what was written is the disk's first, waiting if it must)
     local ok, why, errno = d:flush()
     if ok == k.BLOCK then
       return k.BLOCK -- (its descriptor stays open meanwhile)
@@ -898,15 +948,16 @@ syscalls.close = withfd(function(p, request, d, fd)
   return release(d)
 end)
 
-syscalls.read = withfd(function(p, request, d, fd, n)
+syscalls.read = waiting(function(p, request, d, fd, n)
   if not d.read then
     return fail(d.type == "directory" and "EISDIR" or "EBADF")
   end
   return d:read(math.type(n) == "integer" and n > 0 and n or READ_SIZE, p, request) -- (a tty's raw read times itself)
 end)
 
--- Writes all of 'data', waiting for room as long as it takes (a pipe's reader); the count written.
-syscalls.write = withfd(function(p, request, d, fd, data)
+-- Writes all of 'data', waiting for room as long as it takes (a pipe's reader); the count written. On a
+-- file set O_NONBLOCK, what there's room for now: fewer, or EAGAIN when there's none.
+syscalls.write = waiting(function(p, request, d, fd, data)
   if not d.write then
     return fail("EBADF")
   end
@@ -919,7 +970,7 @@ syscalls.write = withfd(function(p, request, d, fd, data)
   while request.done < #data do
     local count, why, errno, failure = d:write(request.done == 0 and data or data:sub(request.done + 1))
     if count == k.BLOCK then
-      return k.BLOCK
+      return d.nonblock and request.done > 0 and request.done or k.BLOCK
     elseif not count then
       if errno == "EPIPE" then
         post(p, "SIGPIPE")
@@ -982,12 +1033,13 @@ function syscalls.openpty(p)
 end
 
 -- An ioctl's answer that's a handle (an internet request) becomes a new file of the program that
--- asked, as KVM's KVM_CREATE_VM gives a descriptor: closed by it, or with it (devfs's k.handlefile).
-local function handedout(p, answer, ...)
+-- asked, as KVM's KVM_CREATE_VM gives a descriptor: closed by it, or with it (handle.lua's). One accepted
+-- is open already.
+local function handedout(p, op, answer, ...)
   if type(answer) ~= "userdata" then
     return answer, ...
   end
-  local file = k.handlefile(answer)
+  local file = k.handles().file(answer, op == "accept")
   local fd = lowestfd(p)
   if not fd then
     file:close()
@@ -1003,7 +1055,7 @@ end
 -- TIOCSTI (bytes put in as if typed), on a tty or a pty's master; a socket's are net's; a device
 -- file's own (a sound card's, OSS's) are its file's.
 local net -- (lib/modules/net.lua, once a socket is made)
-syscalls.ioctl = withfd(function(p, request, d, fd, op, ...)
+syscalls.ioctl = waiting(function(p, request, d, fd, op, ...)
   local arg = ...
   if d.type == "socket" then
     return (d.family or net).ioctl(d, op, type(arg) == "table" and fromuser(arg) or arg)
@@ -1019,7 +1071,7 @@ syscalls.ioctl = withfd(function(p, request, d, fd, op, ...)
         return fail("EINVAL") -- (a function: no device takes one, and the board raises an error for it, here the kernel's)
       end
     end
-    return handedout(p, d:ioctl(op, table.unpack(args, 1, args.n)))
+    return handedout(p, op, d:ioctl(op, table.unpack(args, 1, args.n)))
   elseif d.type ~= "tty" and d.type ~= "pty" then
     return fail("ENOTTY")
   end
@@ -1504,8 +1556,8 @@ end)
 -- came in: {interface, to, distance}), listen(fd[, backlog]),
 -- connect(fd, address, port), accept(fd) (a new one, the peer's address and port), shutdown(fd) (no
 -- more to send), and their ioctls (lib/modules/net.lua, loaded at the first). Those are the network
--- cards'; of the domain "inet", the internet's: connect(fd, host, port[, {tls = true}]) alone
--- (lib/modules/inet.lua).
+-- cards'; of the domain "inet", the internet's, the same calls, connect's with TLS too: connect(fd, host,
+-- port[, {tls = true}]) (lib/modules/inet.lua).
 local inet
 function syscalls.socket(p, request, kind, domain)
   local fd = lowestfd(p)
@@ -1541,20 +1593,33 @@ function syscalls.accept(p, request, fd)
   if not new then
     return fail("EMFILE")
   end
-  local conn, address, port = (d.family or net).accept(d, request)
+  local conn, address, port, failure = unwaiting(p, d, "EAGAIN", (d.family or net).accept(d, request))
   if conn == k.BLOCK or not conn then
-    return conn, address, port
+    return conn, address, port, failure
   end
   p.fds[new] = hold(conn)
   return new, address, port
 end
+
+-- Calls no O_NONBLOCK touches, as Linux's take no time: what they wait for is this computer's own card.
+local AT_ONCE = {bind = true, listen = true, shutdown = true}
 
 for _, name in ipairs({"bind", "sendto", "recvfrom", "recvmsg", "listen", "connect", "shutdown"}) do
   syscalls[name] = withfd(function(p, request, d, fd, ...)
     if d.type ~= "socket" then
       return nil, "Socket operation on non-socket", "ENOTSOCK"
     end
-    return (d.family or net)[name](d, request, ...)
+    -- (a connect on a socket set O_NONBLOCK goes on by itself: poll's OUT, or ERR, says it's done, and
+    -- connect again how it went)
+    local errno = name ~= "connect" and "EAGAIN" or d.connecting and "EALREADY" or "EINPROGRESS"
+    local answer = table.pack((d.family or net)[name](d, request, ...))
+    if not AT_ONCE[name] then
+      answer = table.pack(unwaiting(p, d, errno, table.unpack(answer, 1, answer.n)))
+    end
+    if name == "connect" and answer[1] ~= k.BLOCK then
+      d.connecting = answer[3] == "EINPROGRESS" or answer[3] == "EALREADY"
+    end
+    return table.unpack(answer, 1, answer.n)
   end)
 end
 
@@ -1632,8 +1697,9 @@ local function serve(p)
   end
   -- (the reply is pcall's: true and the answer; a process only ever asks for what its sys holds)
   k.request = request -- (the one being served: what blocks keeps its state there, asked again: devfs's commands)
+  k.caller = rawget(p, "proc") or p -- (its process: a stop it gives a device ends its own waits for it)
   local reply = table.pack(pcall(syscalls[request[1]], p, request, table.unpack(request, 2, request.n)))
-  k.request = nil
+  k.request, k.caller = nil, nil
   if not reply[1] then
     printk("sys." .. request[1] .. ": " .. tostring(reply[2])) -- a kernel bug, not the process's
     reply = table.pack(true, fail("EINVAL"))
@@ -1939,9 +2005,9 @@ while true do
     local p = processes[pid]
     if p and not p.zombie and p.closing then
       if p.killed == "SIGKILL" then
-        exit(p, "killed", "SIGKILL") -- (its last lines dropped; no other signal stops an exit)
+        exit(p, "killed", "SIGKILL") -- (no other signal stops an exit)
         progressed = true
-      elseif closing(p) or k.delivered then -- (its last lines asked again: what they wait for may have come)
+      elseif closing(p) or k.delivered then -- (what they wait for may have come)
         k.delivered = false
         progressed = true
       end

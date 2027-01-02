@@ -18,7 +18,9 @@ Only a first argument of
 .B \-n
 is taken as the option; anywhere else it is a word.
 .SH EXIT STATUS
-Always 0.
+0, or 1 when the words could not be written (a file in
+.I /sys
+that refuses them).
 .SH EXAMPLES
 .nf
 echo hello world

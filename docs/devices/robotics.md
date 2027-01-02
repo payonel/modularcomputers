@@ -33,7 +33,7 @@ its [position](#where-it-is-its-position).
 
 The device does one thing at a time, as a real robot's controller runs one motion: its methods are
 **commands**, and a command given while an action runs waits for it. In mcos only the thread that gave
-it waits (a blocking write's way); the program's other threads and processes go on. So a program
+it waits (a blocking call's way); the program's other threads and processes go on. So a program
 gives its moves in order and they happen in order, and more work at once means
 [threads](/mcos/threads/): one walks the robot while another watches a sensor.
 
@@ -50,8 +50,7 @@ Three methods never wait: `get` (what it's doing now, and where it really is), `
 once), and `sync` (whether it's idle). Under the board's own calls, a command
 given while an action runs is refused at once, `{why = "busy", id, queue = "actions"}`, doing nothing. An
 action given while its results' queue is full is refused too, `{why = "limit", of = "actions", max}`, until
-some are read. The ioctls of its file in mcos do the same, with `EBUSY`; a line written and the devices
-library wait ([One action at a time](/concepts/interrupts/#one-action-at-a-time)). A [crafting
+some are read. mcos waits for you ([One action at a time](/concepts/interrupts/#one-action-at-a-time)). A [crafting
 card](/devices/crafting-card/)'s commands wait for the robot's moves too, but its craft is the
 card's own: the robot is free while it crafts.
 
@@ -71,12 +70,12 @@ walk went reads only `actions`:
 local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
 local action = assert(robot.walk(3))
-local done = robot.read("actions")  -- waits for it, whatever shoves the robot meanwhile
+local done = robot.next("actions")  -- waits for it, whatever shoves the robot meanwhile
 print(done.action == action, done.ok)
 ```
 
-A program that reads the file gets every result, whoever gave the action, and must read them:
-[Queues](/concepts/queues/#read-what-your-file-listens-to-or-hold-others-up).
+A program with the robot's file open to read is given every result, whoever gave the action, and must take them:
+[Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up).
 
 ## Where each command goes from
 
@@ -157,56 +156,52 @@ elsewhere, it has to be told where it is (`setPosition`, from a fix) if that mat
 is how a tier 1 golem gets up a cliff: [the tree job](/hardware/bot-golem/) is carried up one, feeling its way
 with the field's moves (it can't look while it's held), and set down on the ledge.
 
-In [mcos](/mcos/), a command given with the [devices library](/mcos/devices-library/), or as a line, waits
+In [mcos](/mcos/), a command waits
 until the robot is let go. So a program that holds its
 own robot releases it before it calls `scan` or works its hand: called first, the call waits for a
 `release` the program never comes to (unless another of its [threads](/mcos/threads/) does it).
 
 ## In mcos
 
-`/dev/robotics0` reads as what it's doing now, a word (`idle`, `walking`, `turning`, `breaking`,
-`flying`, `hovering`, `landing`, `falling` or `held`), then where it really is, a
-line: `position forward right up heading`, where its last command left it, `planned forward right up
-heading`, and when it's away from there, `drift forward right up heading`. A line written is a method's call: its name, then its arguments, the
-same names as its methods and ioctls (`walkTo 3 0 5` is `walkTo(3, 0, 5)`; `true` and `false` as
-Lua writes them). A line given while an action runs waits for it, the writing thread only; a `stop`
-never waits:
+A program uses it through the [devices library](/mcos/devices-library/), as a table of its [methods](#methods):
 
-| Line | Does |
-|---|---|
-| `walk forward [right [up]]` | Walks that far from where its last command left it, in its own frame, ending squared |
-| `walk` | Walks back to where its last command left it |
-| `walkTo forward [right [up]]` | Walks to whole blocks from its origin, in the origin's frame |
-| `fly forward [right [up]]` | Flies on its thrusters that far from where its last command left it, ending squared, its legs left standing |
-| `fly` | Takes off where it stands and holds there; in the air, back to where its last command left it |
-| `flyTo forward [right [up]]` | Flies to whole blocks from its origin |
-| `land` | Comes down onto its legs, below it |
-| `land true` | With no legs there, comes straight down onto the ground without them |
-| `turn left`, `turn right`, `turn around` | Turns a right angle in place (or two) |
-| `turn north` (`south`, `east`, `west`) | Turns to face the world's way |
-| `use face` | Uses what it holds on the space at a face |
-| `swing face` | Swings what it holds at a face: hits a mob, or breaks the block |
-| `stop` | Stops at once, where it is, and takes it as where its last command left it |
-| `setPosition [forward [right [up [heading]]]]` | Says where it is, its origin moved to make it so (none: its origin here) |
-| `setPathfinding true`, `setPathfinding false` | Whether its moves find their way round things |
-
-A line that isn't one fails the write with `EINVAL`. Each file open to read gets everything from then on (a
-script and a `cat` each see it all).
-
-```sh
-echo "walk 3" > /dev/robotics0
-cat /dev/robotics0
-echo "swing front" > /dev/robotics0
+```lua
+local devices = require("devices")
+local robot = assert(devices.open("robotics0"))
+robot.walk(3)
+robot.turn("left")                  -- waits for the walk to end, then turns
+robot.swing("front")
+for _ = 1, 3 do
+  local done = robot.next("actions")  -- how each went, in order
+  print(done.event, done.ok, done.why or "")
+end
+print(robot.get().state)            -- what it's doing now: this never waits
 ```
 
-A program uses it through the [devices library](/mcos/devices-library/), which has every method, its scan,
-its hand and containers too: `robot.walk(3)`, `robot.scan()`, `robot.take("front")`, and how an action went
-is `robot.read("actions")`.
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has what it's doing and where it is, and its methods, each called by writing its
+arguments to its file:
 
-The file's ioctls are the same methods, by name, in any open mode, and none waits: `sys.ioctl(fd, "walk",
-3)` on a robot that's busy is `EBUSY`, `sys.poll`'s `OUT` says when it can take a command, and `read` is
-`nil` until there's a result, which `PRI` says. [/dev](/mcos/dev/#a-devices-methods-are-its-ioctls) shows the
-loops to write with them.
+```sh
+cd /sys/class/robotics/robotics0
+cat state                 # idle, walking, turning, breaking, flying, hovering, landing, falling or held
+cat position              # forward right up heading, from its origin
+echo 3 > methods/walk
+echo left > methods/turn  # waits for the walk to end
+echo > methods/stop
+cat methods/fly           # what a method takes, and does
+```
+
+| File | Says |
+|---|---|
+| `state` | what it's doing, a word |
+| `legs` | whether it has its legs on |
+| `position` | where it really is: forward, right, up and heading, from its origin. Written, it's `setPosition`'s call |
+| `planned` | where its last command left it, the same way |
+| `drift` | how far it is from there, `-` when it isn't |
+| `pathfinding` | whether its moves find their way round things: write `true` or `false` |
+
+`/dev/robotics0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are the same methods, for a program that waits for several things at
+once; the file has no bytes.
 
 ## With evtest
 
@@ -220,7 +215,7 @@ Queues: actions (lossless), events (lossy)
 Testing ... (interrupt to exit)
 2 actions event=walk action=1 ok=true
 4 actions event=turn action=3 ok=true
-6 actions event=walk action=5 call.args.1=5 call.args.2=0 call.args.3=0 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked
+6 actions event=walk action=5 call.args.1=5 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked
 7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove
 ```
 
@@ -457,9 +452,9 @@ holds it too: a program can follow the carry.
 
 ### sync() → boolean
 
-Whether it's idle: `true` when no action of its own is under way, else `false`. It never waits; in
-mcos, [`devices.sync`](/mcos/devices-library/) does, until the robot is idle. How its actions went is in its
-results.
+Whether it's idle: `true` when no action of its own is under way, else `false`. At the board
+it answers at once; in mcos it waits until the robot is idle, as [`devices.sync`](/mcos/devices-library/) does. How its
+actions went is in its results.
 
 ## Where it is: its position
 

@@ -81,8 +81,6 @@ it goes where the chip goes. Set it with `setRestoreOnPowerLoss(true)`; mcos sho
   reads it afresh.
 - **Write** keeps what is written until the file is closed, and then replaces the whole image in
   one call, all or nothing, as a firmware flash commits. Until then the chip is as it was.
-- For `sys.poll`, the file is always ready to read and to write, and never has `PRI` (the chip has
-  no interrupt).
 
 ```sh
 cp /dev/eeprom /home/eeprom.bak   # back it up
@@ -114,16 +112,18 @@ below.
 
 ### Its ioctls are its methods
 
-The file's ioctls are the methods below, by name, in any open mode: `get` gives the image and
-`set` flashes one at once, with no close to wait for. `setLabel` (the kernel's, on every device
-file) puts a label on the chip's item; a chip with no item to keep it on refuses with `EPERM`.
-
-From a program, the [devices library](/mcos/devices-library/) has the same methods:
+With the [devices library](/mcos/devices-library/), its methods are a table's: `get` gives the image and
+`set` flashes one at once, with no close to wait for.
 
 ```lua
 local devices = require("devices")
-local image = assert(devices.open("eeprom")).get()
+local chip = assert(devices.open("eeprom"))
+local image = chip.get()
+chip.setLabel("my own boot")
 ```
+
+They are the file's [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too. A chip with no item to keep a label on refuses one
+with `EPERM`.
 
 ## With evtest
 

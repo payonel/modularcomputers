@@ -22,8 +22,9 @@ operating system works, because the parts are small enough to read.
 - [Networking](/mcos/networking/): UDP and TCP sockets over the network cards, and to the internet.
 - [Services](/mcos/services/): `/etc/rc`, `/etc/rc.d` and `rc.conf`.
 - [Remote shell](/mcos/remote-shell/): `rsh`, `rshd` and `rcp`.
-- [The sys library](/mcos/sys-api/): the system calls a Lua program uses.
-- [The devices library](/mcos/devices-library/): the bus's devices as tables of their methods, and waiting for one to come.
+- [The devices library](/mcos/devices-library/): a device as a table of its methods, each a function that waits. What most programs use.
+- [Programming with sys](/mcos/sys-guide/): the kernel's own calls, taught with whole programs.
+- [The sys library](/mcos/sys-api/): every system call, and the libraries over them.
 - [Threads](/mcos/threads/): doing several things at once in one program, each thread preempted and blocking only itself.
 - [Programs](/programs/): every command, one page each.
 
@@ -42,8 +43,8 @@ operating system works, because the parts are small enough to read.
   is just Lua's interpreter, for typing Lua at a prompt; it is not needed to run a program.
 - **Commands are programs** in `/bin`. The shell contains only shell behavior (`cd`, `export`,
   redirections, pipelines); line editing is a library, `/lib/readline.lua`.
-- **Interfaces are Linux-shaped.** Devices speak tables; mcos turns them into text, as Linux does.
-  A [redstone card](/devices/redstone-card/)'s file is a line a face, not Lua syntax.
+- **Interfaces are Linux-shaped.** A device is a file in `/dev`, its methods the file's ioctls; its state is text in
+  [`/sys`](/mcos/dev/#sys-the-devices-as-text), a value a file, never Lua syntax.
 - **No lazy loading.** A program loads the libraries it asks for, when it asks for them.
 
 ## What it needs

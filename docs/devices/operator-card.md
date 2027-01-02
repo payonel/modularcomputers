@@ -28,33 +28,27 @@ any player.
 
 ## In mcos
 
-`/dev/operator0` (`operator1` for the next card) runs commands.
+With the [devices library](/mcos/devices-library/):
 
-- **Write:** a line written is a call of the card's `command` method, by its own name, as an ioctl
-  is: `command <text>`, everything after `command` the command's text, one argument
-  (`command time set day` is `command("time set day")`; a leading `/` is allowed), run at once. A
-  write whose command succeeded in no run fails (`EINVAL`); the card's log then says what the
-  server answered. A line that is not `command`'s call (the command alone, `time set day`), or
-  `command` with no text, fails the same way.
-- **Read:** its log, a line for each command it runs (any program's), from the moment the file was
-  opened: the command, how many of its runs succeeded, its result and what it said. A read waits for
-  the next one, so a `cat` or `tail -f` left running shows commands as they run. The card keeps as many
-  as its `events` [queue](/concepts/queues/) holds; a `lost n` line says some went before a reader took them.
-- **Poll:** `IN` and `PRI` once a line is there to read.
-- **From a program:** its methods below, with the [devices library](/mcos/devices-library/):
-  `devices.open("operator0").command("time set day")`; and `read`, its log's next entry as a table, waiting
-  for one.
-- **ioctls:** the same methods, by name, in any open mode, and `read`, which
-  [never waits](/mcos/dev/#a-devices-methods-are-its-ioctls). A failure is `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the
-  failure.
-  `setLabel` sets its label, as on every device file.
-
-```sh
-tail -f /dev/operator0 &
-echo command time set day > /dev/operator0
+```lua
+local devices = require("devices")
+local card = assert(devices.open("operator0"))  -- (operator1 for the next card)
+local went = assert(card.command("time set day"))
+print(went.successes, went.message)
 ```
 
-The `tail` shows the command as it runs: `time set day: 1 1000 Set the time to 1000`.
+Its `next` gives its [log](#the-log)'s next entry, waiting for one.
+
+From the shell, a line written to `command`'s file in [`/sys`](/mcos/dev/#calling-a-method-from-the-shell) runs it. The command is one
+argument, in double quotes, with single ones round it all for the shell:
+
+```sh
+echo '"time set day"' > /sys/class/operator/operator0/methods/command
+```
+
+What the game answered isn't said there: [`evtest operator0`](#with-evtest) shows it.
+
+Its methods are `/dev/operator0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -68,7 +62,7 @@ Testing ... (interrupt to exit)
 1 events event=command command="time set day" key=commands.time.set.absolute message="Set the time to 1000\n" result=1000 successes=1
 ```
 
-The fields are the ones [`command`](#methods) answers with. `cat /dev/operator0` prints the same, shorter.
+The fields are the ones [`command`](#methods) answers with.
 
 ## Methods
 
@@ -102,7 +96,7 @@ before it. Entries nobody has read yet are saved with the world.
 
 ## Examples
 
-Endless day: at dusk the program writes two commands to the card's file:
+Endless day: at dusk the program runs two commands:
 
 ```lua
 {% include operator-daylight.lua %}

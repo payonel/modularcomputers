@@ -48,6 +48,12 @@ class Dialer {
 		this.resolver = resolver;
 	}
 
+	/** One whose socket is open already: another computer opened it, to a listening port. */
+	Dialer(Socket accepted) {
+		this(accepted.getInetAddress().getHostAddress(), accepted.getPort(), false, null, null, null);
+		this.plain = accepted;
+	}
+
 	private static ScheduledThreadPoolExecutor timer() {
 		ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1, run -> {
 			Thread thread = new Thread(run, "modularcomputers-internet-timer");
@@ -65,6 +71,9 @@ class Dialer {
 
 	/** The open socket, its TLS done; refused ({@link HttpExchange.Refused}) when the policy says so. */
 	Socket open() throws IOException {
+		if (plain != null) {
+			return plain;
+		}
 		List<InetAddress> addresses = resolver.resolve(host);
 		Failure refused = policy.refused(host, addresses);
 		if (refused != null) {
@@ -142,6 +151,7 @@ class Dialer {
 			case HttpExchange.Refused refused -> refused.failure();
 			case java.net.UnknownHostException unknown -> Failure.network("unknown_host", e);
 			case SocketTimeoutException timeout -> Failure.network("timed_out", e);
+			case java.net.NoRouteToHostException unreachable -> Failure.network("no_route", e);
 			case java.net.ConnectException refused -> Failure.network("connection_refused", e);
 			case javax.net.ssl.SSLException tls -> Failure.network("tls", e);
 			case IOException lost -> Failure.network("connection_lost", e); // (reset, broken pipe: it broke mid-exchange)

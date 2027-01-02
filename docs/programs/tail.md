@@ -20,7 +20,7 @@ hidden: true
 ## Options
 
 <strong>-f</strong>
-: Follows: once the files are shown, waits, and shows what is added to them, until it's stopped (^C, or <strong>kill</strong>). Everything is shown the moment it comes: files on a disk or in <strong>/tmp</strong> are watched (inotify: a disk reports each change made on it), and pipes and device files are waited on with <strong>poll</strong>, all together. A file rewritten rather than added to (a disk file grown shorter, or a device whose state changed, as a redstone card's) is shown again from its start, after <strong>tail:</strong> <em>file</em><strong>: file truncated</strong> on standard error. A heading names the file when the text is another file's than the last shown. Standard input isn't followed. A device file is read only as far as it has something now, so one that never ends (a motion sensor's: an event a line) shows each event as it comes, from when tail opened it.
+: Follows: once the files are shown, waits, and shows what is added to them, until it's stopped (^C, or <strong>kill</strong>). Everything is shown the moment it comes: files on a disk or in <strong>/tmp</strong> are watched (inotify: a disk reports each change made on it). A file rewritten rather than added to (one grown shorter) is shown again from its start, after <strong>tail:</strong> <em>file</em><strong>: file truncated</strong> on standard error. A heading names the file when the text is another file's than the last shown. Standard input isn't followed.
 
 <strong>-n</strong> <em>lines</em>
 : The last <em>lines</em> lines. +<em>lines</em> starts at line <em>lines</em> instead (1 is the first), and goes on to the end.
@@ -43,16 +43,15 @@ The number may be joined to its option (<strong>-n5</strong>) or follow it as th
 tail -n 3 /init.lua
 tail -n +2 list.txt
 ps | tail -c 100
-tail -f /dev/redstone0
-tail -f /dev/motion0
+tail -f /home/visitors.log
 ```
 
 ## Notes
 
-What another program writes to a file on a disk shows when it closes the file (a disk's files take writes at close), so <strong>tail -f</strong> sees a line once its writer has closed the file; <strong>\>\></strong> in the shell closes it at once. GNU <strong>tail</strong> reads a device's file to its end first, so on one that never ends (a sensor's events) it shows nothing; with <strong>-f</strong>, this one reads only what the device has now, then follows it. A change made to a disk's file outside the computer (on the disk's host) isn't seen until the next change made inside it.
+What another program writes to a file on a disk shows when it closes the file (a disk's files take writes at close), so <strong>tail -f</strong> sees a line once its writer has closed the file; <strong>\>\></strong> in the shell closes it at once. To see what a device gives as it comes, use <strong>evtest</strong>(1). A change made to a disk's file outside the computer (on the disk's host) isn't seen until the next change made inside it.
 
 ## See also
 
-<strong>head</strong>(1), <strong>cat</strong>(1), <strong>grep</strong>(1)
+<strong>head</strong>(1), <strong>cat</strong>(1), <strong>evtest</strong>(1), <strong>grep</strong>(1)
 
 {% endraw %}

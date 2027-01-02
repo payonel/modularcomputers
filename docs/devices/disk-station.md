@@ -5,7 +5,7 @@ order: 30
 ---
 
 A Disk Station is a dock for disks. It formats, wipes, clones and installs mcos on a disk without
-crafting it alone. Each action is a method, a line written to its file, and a switch in its screen.
+crafting it alone. Each action is a method, and a switch in its screen.
 
 <div class="infobox" markdown="1">
 
@@ -35,54 +35,37 @@ on the bus, each disk is a normal [hard disk](/devices/disk/), with its own `/de
 
 ## In mcos
 
-### /dev/diskstation0
-
-The station's file is text, as a sysfs attribute is.
-
-- **Read** gives a line a slot, the target first:
-
-  ```
-  target 2 hfs 40960 4194304 backups
-  source -
-  ```
-
-  For a disk the line is: the slot, its tier, its format, bytes used, capacity, and its label (a
-  disk with no label ends after its capacity). An empty slot is `slot -`. The file holds the slots
-  as they were when it was first read; seek back to the start to read them afresh.
-- **Write**: each line written is an action: `format`, `wipe`, `clone`, `install` or
-  `update`. Any other line fails the write with `EINVAL`. An action the station refuses fails it too:
-  with `EIO` for a `fault` (no disk, no power), with `EINVAL` for a `limit` (`of = "disk"`: the source too big for the target). Through `io`, a write is buffered: the line goes when the
-  file is flushed or closed, and that call reports the failure.
-- For `sys.poll`, the file is always ready to read and to write, and has `PRI` while an action's
-  [result](#results) waits for it.
-
-```sh
-cat /dev/diskstation0
-echo install > /dev/diskstation0
-```
-
-### Its ioctls are its methods
-
-The file's ioctls are the methods below, by name, in any open mode. They say why an action was
-refused, as a write cannot: the ioctl gives `nil`, its why (`fault`, `limit`), `EINVAL` (`EIO` for a `fault`) and the failure
-(`{why = "fault", condition = "missing", part = "power", message = "power required"}`). An action that was taken gives its number.
-
-From a program, the [devices library](/mcos/devices-library/) has the same methods:
+With the [devices library](/mcos/devices-library/):
 
 ```lua
 local devices = require("devices")
 local station = assert(devices.open("diskstation0"))
+local target = station.get().target
+print(target and target.mode .. ", " .. target.used .. " bytes used" or "no disk in the target slot")
 local number, why = station.install()     -- refused: nil and why
 if number then
-  local done = station.read("actions")    -- how it went
+  local done = station.next("actions")    -- waits: how it went
   print(done.event, done.ok)
 end
 ```
 
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has a directory a slot, `target` and `source`, each with its disk's `tier`, `mode` (`hfs`
+or `raw`), `used`, `capacity` and `label` (`-`, every one, with no disk in it); and its methods, each called by writing an empty line:
+
+```sh
+cd /sys/class/disk_station/diskstation0
+cat target/mode target/used
+echo > methods/install
+```
+
+An action the station refuses fails the write, and `echo` says why, in words, and exits 1.
+
+Its methods are `/dev/diskstation0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
+
 ## With evtest
 
 [`evtest`](/programs/evtest/) prints the result of each action a program gives it, until Ctrl+C. Started with
-`&`, then `echo install > /dev/diskstation0`:
+`&`, then `echo > /sys/class/disk_station/diskstation0/methods/install`:
 
 ```
 $ evtest diskstation0 &
@@ -92,7 +75,7 @@ Testing ... (interrupt to exit)
 2 actions event=install action=1 ok=true
 ```
 
-A switch pressed in its window is an action as any, with a number and a result there. `cat /dev/diskstation0` says what's in it now. The disks in it are devices of their own, and `evtest` watches
+A switch pressed in its window is an action as any, with a number and a result there. What's in it now is in `/sys`, as above. The disks in it are devices of their own, and `evtest` watches
 each: a format or a clone is an event of the [disk](/devices/disk/#with-evtest).
 
 ## Methods
@@ -102,8 +85,7 @@ refused at the call, with no result.
 
 Every action is refused with a fault, `condition = "missing"`, when it can't be done: `part = "destination"`
 (`message = "storage disk target required"`) when the target slot is empty, and `part = "power"` when
-neither the bus nor the battery can pay for it. A line written that isn't an action fails the write
-with `EINVAL`. An action refused costs nothing; any other is paid for in full before it starts, so one that
+neither the bus nor the battery can pay for it. An action refused costs nothing; any other is paid for in full before it starts, so one that
 fails part way stays paid.
 
 ### format() → number
@@ -140,7 +122,8 @@ the disk has none, and an empty slot is left out of the table.
 
 ### sync() → boolean
 
-Whether no action of its own is under way. It never waits. How its actions went is in their results.
+Whether no action of its own is under way. At the board it answers at once; in mcos it waits
+until there's none. How its actions went is in their results.
 
 ## Results
 
@@ -158,7 +141,7 @@ The station has no events of its own. Changes to the disks are reported by the d
 
 ### Do one action, checking first
 
-Through the station's file: reads the slots, checks the action can be done, writes it, and reads
+Looks at the slots, checks the action can be done, gives it, waits for its result, and looks at
 the slots again.
 
 ```lua

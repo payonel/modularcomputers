@@ -23,7 +23,11 @@ and you'll see exactly how a program talks to the computer's hardware.
 4. [Talking to devices](/os/devices/). Using your shell to drive a redstone card, read its queues,
    and run programs you write for your OS.
 
-Do them in order: each page's OS is the last one with more added.
+Do them in order: each page's OS is the last one with more added. Then start again, with an OS that runs
+several programs at once:
+
+5. [How system calls are built](/os/syscalls/). A tiny kernel: processes, system calls that wait, and
+   devices as files. Then how mcos's own kernel does each of them.
 
 Then, for the curious: [How data reaches a running program](/os/inbox/) shows the trick under the
 firmware, in Java against LungoLua alone, for anyone building a host of their own.
@@ -52,6 +56,7 @@ are listed in [Devices](/devices/#from-the-eeprom-the-board-api). The ones this 
 | `board.read(address, queue)` | takes the next item of one of a device's [queues](/concepts/queues/), `nil` when there's none; `board.queues(address)` lists them |
 | `board.waitForInterrupt(seconds, ...)` | sleeps until one of the devices named has something to read, or the time is up (with none named, it's a sleep); gives those that do, and which of their queues |
 | `board.methods(address)`, `board.doc(address, method)` | what a device can do, and what one method does |
+| `board.addstop(co)`, `board.trap()`, `board.expired()` | for an OS that runs several programs: stopping one, and giving the OS control ([How system calls are built](/os/syscalls/)) |
 | `board.uptime()` | how long the computer has been running, in game ticks (20 a second) |
 | `board.poweroff()`, `board.reboot()` | turns the computer off, or restarts it |
 

@@ -32,7 +32,7 @@ local function run(action)
   end
   local done
   repeat
-    done = station.read("actions")
+    done = station.next("actions")
   until done.action == number
   return done.ok or nil, done.why
 end

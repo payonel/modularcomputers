@@ -333,6 +333,14 @@ public final class Defaults {
 		public static final boolean LAN = false;
 		/** Whether IPv6 addresses are used. */
 		public static final boolean IPV6 = false;
+		/** Whether programs may listen for connections from other computers, on the server's ports. */
+		public static final boolean LISTEN = false;
+		/** Whether programs may send and take UDP datagrams. */
+		public static final boolean UDP = false;
+		/** The server's ports programs may choose, to listen on or for UDP: a hundred, just past the game's own (25565). */
+		public static final String LISTEN_PORTS = "25600-25699";
+		/** How many connections wait to be accepted at once, on each port listened on. */
+		public static final int LISTEN_BACKLOG = 8;
 		/** How much a connection holds each way, in KiB: come and unread, written and unsent. Both are the computer's memory. */
 		public static final int CONNECTION_BUFFER_KIB = 16;
 		/** How much of a response's body a request holds unread before its download waits, in KiB. */

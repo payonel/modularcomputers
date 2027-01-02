@@ -1,7 +1,16 @@
--- echo [-n] [word...]: the words, with a space between, and a new line (not with -n).
+-- echo [-n] [word...]: the words, with a space between, and a new line (not with -n). Exits 1 when they
+-- can't be written (a file in /sys that refuses them).
 local newline = true
 local first = 1
 if arg[1] == "-n" then
   newline, first = false, 2
 end
-io.write(table.concat(arg, " ", first), newline and "\n" or "")
+local out = io.stdout
+local ok, why = out:write(table.concat(arg, " ", first), newline and "\n" or "")
+if ok then
+  ok, why = out:flush()
+end
+if not ok then
+  io.stderr:write("echo: write error: ", why, "\n")
+  return 1
+end

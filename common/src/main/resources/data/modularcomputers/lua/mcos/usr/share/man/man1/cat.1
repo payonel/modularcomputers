@@ -18,9 +18,7 @@ is
 it reads standard input.
 .PP
 Each read takes what the file has now and writes it at once, so a file that
-never ends (a sensor's,
-.BR /dev/motion0 :
-an event a line) shows each piece as it comes.
+never ends (a terminal, a pipe) shows each piece as it comes.
 .PP
 A file that cannot be opened or read is reported on standard error, and
 .B cat
@@ -28,12 +26,13 @@ goes on with the next one.
 .SH OPTIONS
 None.
 .SH EXIT STATUS
-0 if every file was read; 1 if any could not be opened or read.
+0 if every file was read; 1 if any could not be opened or read, or the output
+could not be written.
 .SH EXAMPLES
 .nf
 cat notes.txt
 cat head.txt \- tail.txt > all.txt
-cat /dev/motion0
+cat /sys/class/robotics/robotics0/position
 .fi
 .SH NOTES
 GNU

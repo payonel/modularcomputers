@@ -33,38 +33,26 @@ See [Bus](/concepts/bus/) for how linked blocks join a computer's bus.
 
 ## In mcos
 
-`/dev/bluetooth0` is text. A read gives two lines:
-
-```
-link 5f0c0000-0000-0000-0000-000000000000
-board 9a210000-0000-0000-0000-000000000000
-```
-
-`link -` means no link, and `board -` means the card has no board. The state is taken at the first
-read after the file is opened (or sought back to its start). A line written is a call of the
-card's `setLink` method, by its own name, as an ioctl is, relinking the card as soon as the line is
-written (flushed): `setLink <id>`, or `setLink` alone for none. A line that is not `setLink`'s call
-(`link <id>`, the state's own words), or an id that is not a board's, fails the write with
-`EINVAL`.
-
-```sh
-cat /dev/bluetooth0
-echo setLink > /dev/bluetooth0
-```
-
-The card has no events, so `poll` never reports it `PRI`; the file is always readable (`IN`) and
-writable (`OUT`). Its ioctls are the card's methods, by name, in any open mode, and a program calls them with the
-[devices library](/mcos/devices-library/):
+With the [devices library](/mcos/devices-library/):
 
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("bluetooth0"))
 card.setLink("5f0c0000-0000-0000-0000-000000000000")
+print(card.getLink(), card.getBoard())
 ```
 
-A method that fails answers `nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (see [/dev](/mcos/dev/));
-a card that is gone, `ENODEV`.
-`setLabel` labels the card, as for any device (see [The sys library](/mcos/sys-api/)).
+From the shell, its `link` and `board` are files in [`/sys`](/mcos/dev/#sys-the-devices-as-text), `-` for none, and `link` is set
+by writing it:
+
+```sh
+cat /sys/class/bluetooth/bluetooth0/link
+echo 5f0c0000-0000-0000-0000-000000000000 > /sys/class/bluetooth/bluetooth0/link
+echo - > /sys/class/bluetooth/bluetooth0/link
+```
+
+The card has no queues, so there's nothing to wait for. Its methods are `/dev/bluetooth0`'s
+[ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
@@ -76,7 +64,7 @@ $ evtest bluetooth0
 evtest: /dev/bluetooth0: a device with no queues, which gives nothing to watch
 ```
 
-`cat /dev/bluetooth0` says what it's linked to now.
+`cat /sys/class/bluetooth/bluetooth0/link` says what it's linked to now.
 
 ## Methods
 
@@ -106,12 +94,12 @@ Run these with `lua name.lua`, from a computer with a Bluetooth card.
 ### Link from a shell
 
 ```sh
-echo setLink 5f0c0000-0000-0000-0000-000000000000 > /dev/bluetooth0
-cat /dev/bluetooth0
+cd /sys/class/bluetooth/bluetooth0
+echo 5f0c0000-0000-0000-0000-000000000000 > link
+cat link
 ```
 
-The first line of the output is `link 5f0c0000-0000-0000-0000-000000000000`. Replace the id with a
-real one: yours are shown by `cat /dev/bluetooth0` on the other computer, in its `board` line.
+Replace the id with a real one: `cat /sys/class/bluetooth/bluetooth0/board` on the other computer says its.
 
 ### Switch between boards
 

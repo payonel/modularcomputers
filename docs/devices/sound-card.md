@@ -41,34 +41,21 @@ what is queued. A new format that is the same as the old one drops nothing.
 
 The card is OSS's `/dev/dsp` (`/dev/dsp1` for the next card), as on Linux.
 
-- **Write:** what you write plays. A write waits while the buffer is full, as a pipe's writer does,
-  so a program never runs ahead of the sound. Each open starts at OSS's defaults (8000 a second,
-  unsigned 8-bit, mono), so a raw file plays as written; what another program left queued in that
-  same format plays on first.
-- **Read:** the card plays; it does not record, so there are no bytes to read. Opened to read (`"r"`, or
-  `"r+"` to write too), the file gives the card's [events](#events) by its `read` ioctl (`nil`: none yet). Opened only to read, it changes nothing: the
-  card's format stays, and what's playing goes on.
-- **Poll:** ready for `OUT` while the card has room; after a write that filled it, once it has played down to
-  half. Opened to read, it is ready for `PRI` while an event waits to be read.
-
 ```sh
 cat /clip.raw > /dev/dsp
 aplay /clip.wav
 ```
 
-[`aplay`](/programs/aplay/) plays WAV files and sets the format for them. The file's ioctls are OSS's:
+- **Write:** what you write plays. A write waits while the buffer is full, as a pipe's writer does,
+  so a program never runs ahead of the sound. Each open to write starts at OSS's defaults (8000 a second,
+  unsigned 8-bit, mono), so a raw file plays as written; what another program left queued in that
+  same format plays on first.
+- **Read:** the card plays; it does not record, so there are no bytes to read. Opened only to read, a file changes nothing: the
+  card's format stays, and what's playing goes on. Its `next` gives the card's [events](#events).
+- **Poll:** ready for `OUT` while the card has room; after a write that filled it, once it has played down to
+  half. Opened to read, it is ready for `PRI` while an event waits.
 
-| ioctl | Argument | Does |
-|---|---|---|
-| `SNDCTL_DSP_SPEED` | a rate | sets the rate; answers what it is |
-| `SNDCTL_DSP_SETFMT` | `AFMT_U8`, `AFMT_S16_LE` or `AFMT_IMA_ADPCM` | sets the encoding; answers its name |
-| `SNDCTL_DSP_CHANNELS` | 1 or 2 | sets the channels; answers them |
-| `SNDCTL_DSP_GETODELAY` | none | gives the bytes queued |
-| `SNDCTL_DSP_RESET` | none | drops what is queued |
-| `SNDCTL_DSP_SYNC` | none | whether all that was queued has played |
-
-None waits, as no device's ioctl does (OSS's own `SNDCTL_DSP_SYNC` does): to wait until a sound has
-played, use the [devices library](/mcos/devices-library/)'s `devices.sync`.
+With the [devices library](/mcos/devices-library/), beside the file the samples go to:
 
 ```lua
 local devices = require("devices")
@@ -79,18 +66,32 @@ dsp:flush()                        -- waits while the card's buffer is full
 devices.sync(card)                 -- waits until it has all played
 ```
 
-A value the card does not play fails with `EINVAL` (an unknown format name too). After OSS's, the
-file's ioctls are the card's own methods below, by name, with their arguments: an ADPCM block's
-size, which OSS never had, is
+[`aplay`](/programs/aplay/) plays WAV files and sets the format for them. The file's ioctls are the card's methods below, by name,
+and OSS's:
+
+| ioctl | Argument | Does |
+|---|---|---|
+| `SNDCTL_DSP_SPEED` | a rate | sets the rate; answers what it is |
+| `SNDCTL_DSP_SETFMT` | `AFMT_U8`, `AFMT_S16_LE` or `AFMT_IMA_ADPCM` | sets the encoding; answers its name |
+| `SNDCTL_DSP_CHANNELS` | 1 or 2 | sets the channels; answers them |
+| `SNDCTL_DSP_GETODELAY` | none | gives the bytes queued |
+| `SNDCTL_DSP_RESET` | none | drops what is queued |
+| `SNDCTL_DSP_SYNC` | none | waits until all that was queued has played |
+
+A value the card does not play fails with `EINVAL` (an unknown format name too). An ADPCM block's
+size, which OSS never had, is the card's own method:
 
 <!-- lua-fragment -->
 ```lua
 sys.ioctl(dsp, "setFormat", {block = 1024})
 ```
 
-A method's ioctl answers what the method does (`true` for one that answers nothing); its failure is
-`nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "bad_argument", ...}`: see
-[/dev](/mcos/dev/)). `setLabel` sets the card's label, as on every device file.
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has what it plays (`rate`, `encoding`, `channels`, `block`) and `delay`, the bytes still
+queued:
+
+```sh
+cat /sys/class/sound/dsp/rate
+```
 
 ## With evtest
 
@@ -140,7 +141,7 @@ Has everything played?
 - `true`: yes. Nothing is left to play.
 - `false`: no, it is still playing. The card's next [event](#events) says when to ask again.
 
-It never waits; in mcos, `devices.sync` does, until everything has played.
+At the board it answers at once; in mcos it waits until everything has played.
 
 ### reset() → nothing
 

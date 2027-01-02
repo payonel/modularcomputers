@@ -339,7 +339,10 @@ function editor:read(shown)
     out = {}
     if pending == "" then
       local data, _, errno = sys.read(0, READ_SIZE)
-      if data == nil then
+      if errno == "EAGAIN" then -- (a program left the terminal set O_NONBLOCK: cleared, as GNU readline does)
+        sys.fcntl(0, "F_SETFL", {})
+        goto continue
+      elseif data == nil then
         return finish(nil, errno)
       elseif data == "" then
         return finish(nil)

@@ -144,12 +144,12 @@ class NetworkExamplesTest extends McosHarness {
 		type("lua /traffic.lua /log &\r");
 		untilIdle();
 		server.add(() -> peer.send(args(card.address(), "hello")));
-		settle(() -> Files.isRegularFile(root().resolve("log")) && read(root().resolve("log")).contains(" in "));
+		settle(() -> Files.isRegularFile(root().resolve("log")) && read(root().resolve("log")).contains(" arrived "));
 		type("echo hi | nc -u " + peer.address() + " 9\r");
-		settle(() -> read(root().resolve("log")).contains(" out "));
+		settle(() -> read(root().resolve("log")).contains(" send "));
 		List<String> lines = read(root().resolve("log")).lines().map(String::strip).toList();
-		assertThat(lines.get(0)).as("a time, then the card's line").matches("[0-9.]+ in " + peer.address() + " 0\\.0m 5 taken");
-		assertThat(lines.get(1)).matches("[0-9.]+ out " + peer.address() + " 0\\.0m 8 taken");
+		assertThat(lines.get(0)).as("a time, then the frame").matches("[0-9.]+ arrived " + peer.address() + " 5 taken");
+		assertThat(lines.get(1)).matches("[0-9.]+ send " + peer.address() + " 8 taken");
 	}
 
 	@Test
@@ -265,9 +265,9 @@ class NetworkExamplesTest extends McosHarness {
 
 	@Test
 	@ResourceLock(McosTest.INTERNET_POLICY)
-	void aProgramBlockedReadingTheCardsLogLeavesItsNewsForAnotherThatPolls() throws Exception {
+	void aProgramWaitingForTheCardsLogLeavesItsNewsForAnotherThatPolls() throws Exception {
 		withWeb(url -> {
-			type("cat /dev/internet0 > /tmp/log &\r"); // (blocked, read after read: it must not take curl's news)
+			type("evtest internet0 > /tmp/log &\r"); // (waiting, item after item: it must not take curl's news)
 			untilIdle();
 			type("curl -s " + url + "/abc > /a; touch /done\r");
 			untilFile(root().resolve("done"), "");
@@ -279,14 +279,14 @@ class NetworkExamplesTest extends McosHarness {
 	@ResourceLock(McosTest.INTERNET_POLICY)
 	void readsSmallerThanAPieceGiveTheBodyWholeAndInOrderEvenWithItsQueueFull() throws Exception {
 		withWeb(url -> {
-			file("r.lua", WAITS + """
+			file("r.lua", """
 				local sys = require("sys")
 				local card = assert(sys.open("/dev/internet0"))
 				local page = assert(sys.ioctl(card, "request", "%s/abcdefghijklmnopqrstuvwxyz0123"))
 				sys.sleep(1) -- (its body fills: every piece it holds waits)
 				local out = io.open("/got", "w")
 				while true do
-				  local piece = assert(waitread(page, "data", 700)) -- (a piece is 4096: each split)
+				  local piece = assert(sys.ioctl(page, "next", "data", 700)) -- (a piece is 4096: each split)
 				  if piece == "" then break end
 				  out:write(piece)
 				end

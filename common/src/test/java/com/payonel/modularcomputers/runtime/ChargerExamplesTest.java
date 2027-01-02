@@ -53,7 +53,7 @@ class ChargerExamplesTest extends McosHarness {
 		settle(() -> server.isEmpty());
 		untilIdle();
 		type("cp /tmp/log /log\r");
-		untilFile(root().resolve("log"), "docked golem-a (charging golem-a 1200/26400)\nundocked golem-a (idle - 1200/26400)\n");
+		untilFile(root().resolve("log"), "docked golem-a (buffer 1200/26400)\nundocked golem-a (buffer 1200/26400)\n");
 		assertThat(Files.exists(root().resolve("log"))).isTrue();
 	}
 

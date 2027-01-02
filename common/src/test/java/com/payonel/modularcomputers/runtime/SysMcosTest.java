@@ -1,0 +1,143 @@
+package com.payonel.modularcomputers.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.payonel.modularcomputers.device.CardKind;
+import com.payonel.modularcomputers.device.Cards;
+import com.payonel.modularcomputers.device.NetworkCard;
+import com.payonel.modularcomputers.device.RoboticsDevice;
+import com.payonel.modularcomputers.machine.Motherboard;
+import com.payonel.modularcomputers.machine.SlowDevice;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+/** Devices in /sys: their state and settings as small files, and their methods' files, which a line written calls. */
+class SysMcosTest extends McosHarness {
+	private void run(String name, String program) {
+		file(name + ".lua", """
+			local sys = require("sys")
+			local function out(...)
+			  local f = io.open("/out", "w")
+			  f:write(table.concat({...}, " "), "\\n")
+			  f:close()
+			end
+			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
+			""" + program);
+		type("lua /" + name + ".lua 2> /err\r");
+	}
+
+	private void says(String text) {
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n")
+			|| java.nio.file.Files.isRegularFile(root().resolve("err")) && !read(root().resolve("err")).isEmpty());
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("out"))).isEqualTo(text + "\n");
+	}
+
+	/** Every device's directory: no name twice (a driver's file over one every device has), and each of its files read or failing by an errno. */
+	@Test
+	void everyDevicesDirectoryHasEachNameOnceAndItsFilesRead() {
+		for (CardKind kind : CardKind.values()) {
+			var card = Cards.make(kind);
+			if (card instanceof NetworkCard network) {
+				UUID address = UUID.randomUUID();
+				network.idFrom(() -> address);
+			}
+			devices.put("id:" + kind.name().toLowerCase(java.util.Locale.ROOT), card);
+		}
+		devices.put("id:robot", new RoboticsDevice());
+		boot();
+		run("walk", """
+			local fs = require("fs")
+			local twice, files, broken = {}, 0, {}
+			local function walk(dir)
+			  local seen = {}
+			  for _, entry in ipairs(assert(fs.list(dir))) do
+			    local path = dir .. "/" .. entry.name
+			    if seen[entry.name] then twice[#twice + 1] = path end
+			    seen[entry.name] = true
+			    if entry.type == "directory" then
+			      walk(path)
+			    else
+			      files = files + 1
+			      local fd = assert(sys.open(path))
+			      local text, why, e = sys.read(fd)
+			      if not (text and text:sub(-1) == "\\n" or e == "EIO" or e == "EINVAL") then broken[#broken + 1] = path .. ": " .. tostring(why) end
+			      sys.close(fd)
+			    end
+			  end
+			end
+			for _, class in ipairs(fs.list("/sys/class")) do
+			  if class.name ~= "power_supply" then walk("/sys/class/" .. class.name) end
+			end
+			out("twice:", table.concat(twice, " "), "broken:", table.concat(broken, " "), tostring(files > 100))
+			""");
+		says("twice:  broken:  true");
+	}
+
+	/** A line's words are the arguments as Lua takes them: numbers, true and false, a text in quotes whole; anything else a word. */
+	@Test
+	void aLinesWordsAreItsMethodsArguments() {
+		List<String> ran = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+		var card = new com.payonel.modularcomputers.device.OperatorCard();
+		card.runWith(command -> {
+			ran.add(command);
+			return new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 1, "", "");
+		});
+		devices.put(Motherboard.exp(0), card);
+		boot();
+		run("words", """
+			local said = {}
+			for i, line in ipairs({'"time set day"', 'seed', '"say \\\\"hi\\\\" \\\\\\\\"', '"no end', 'say hi', '"a"b', 'one\\ntwo', ''}) do
+			  local fd = assert(sys.open("/sys/class/operator/operator0/methods/command", "w"))
+			  said[i] = errno(sys.write(fd, line))
+			  sys.close(fd)
+			end
+			out(table.unpack(said))
+			""");
+		settle(() -> java.nio.file.Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n"));
+		assertThat(ran).contains("time set day", "seed", "say \"hi\" \\");
+		assertThat(read(root().resolve("out"))).startsWith("ok ok ok EINVAL ").contains(" EINVAL EINVAL ");
+		assertThat(ran).as("none of two lines, or of a quote with no end").noneMatch(command -> command.contains("two") || command.contains("no end") || command.contains("ab"));
+	}
+
+	/** A method's file waits its turn as its ioctl does; set O_NONBLOCK, it's EBUSY. */
+	@Test
+	void aMethodsFileWaitsItsTurnOrSaysBusy() {
+		SlowDevice slow = new SlowDevice();
+		devices.put(Motherboard.exp(1), slow);
+		ticks.add(slow::tick);
+		boot();
+		run("turn", """
+			local work = "/sys/class/fabricator/fabricator0/methods/work"
+			local waits, doesnt = assert(sys.open(work, "w")), assert(sys.open(work, "w", {O_NONBLOCK = true}))
+			assert(sys.write(waits, "20"))
+			local busy = errno(sys.write(doesnt, "1"))
+			local device = assert(sys.open("/dev/fabricator0"))
+			local second = errno(sys.write(waits, "1")) -- waits for the first
+			local first = assert(sys.ioctl(device, "next", "actions"))
+			assert(sys.ioctl(device, "sync"))
+			out(busy, second, first.event, tostring(first.ok))
+			""");
+		says("EBUSY ok work true");
+	}
+
+	/** A value's read at the first read and kept to its end, and again from its start. */
+	@Test
+	void anAttributeIsReadAgainFromItsStart() {
+		var card = new com.payonel.modularcomputers.device.RedstoneCard();
+		devices.put(Motherboard.exp(0), card);
+		boot();
+		run("again", """
+			local north = assert(sys.open("/sys/class/redstone/redstone0/north/powered", "r+"))
+			local before, over = sys.read(north), sys.read(north)
+			assert(sys.write(north, "7"))
+			local still = sys.read(north)
+			assert(sys.lseek(north, 0))
+			out(before:sub(1, -2), #over, #still, sys.read(north):sub(1, -2), sys.stat("/sys/class/redstone/redstone0/north/powered").size,
+			  errno(sys.open("/sys/class/redstone/redstone0/north/level", "w")))
+			""");
+		says("0 0 0 7 4096 EACCES");
+	}
+}

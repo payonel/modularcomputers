@@ -278,33 +278,35 @@ class McosTest extends McosHarness {
 	}
 
 	@Test
-	void aRedstoneCardsFileIsTextALineAFace() {
+	void aRedstoneCardsFacesAreFilesInSysAndPoweredIsSetByWritingIt() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
 		devices.put(Motherboard.exp(0), card); // (a card in a slot, as in a case)
 		boot();
-		file("set.txt", "set north 11 east 4\n"); // (a line is set's call, the whole of it: several faces at once)
 		file("codes.lua", """
 			local sys = require("sys")
 			local out = io.open("/codes", "w")
-			-- the old line (a face and its signal), and lines that aren't set's whole call
-			for _, line in ipairs({"south 9", "set south", "set south x", "set 9 south"}) do
-			  local fd = assert(sys.open("/dev/redstone0", "w"))
-			  local _, _, errno = sys.write(fd, line .. "\\n")
+			for _, line in ipairs({"", "x", "3 4"}) do
+			  local fd = assert(sys.open("/sys/class/redstone/redstone0/south/powered", "w"))
+			  local errno = select(3, sys.write(fd, line .. "\\n"))
 			  sys.close(fd)
-			  out:write(line, " ", tostring(errno or "ok"), "\\n")
+			  out:write("[", line, "] ", tostring(errno or "ok"), "\\n")
 			end
+			out:write("level ", select(3, sys.open("/sys/class/redstone/redstone0/south/level", "w")), "\\n")
 			out:close()
 			""");
-		type("cp /set.txt /dev/redstone0; cat /dev/redstone0 > /r; lua /codes.lua; touch /done\r");
+		type("cd /sys/class/redstone/redstone0; echo 11 > north/powered; echo 4 > east/powered; ls > /ls; ls north > /n; "
+			+ "cat north/powered north/level east/level south/level > /r; lua /codes.lua 2> /err; touch /done\r");
 		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
 		assertThat(card.output(0)).as("north, as written").isEqualTo(11);
-		assertThat(card.output(2)).as("east, in the same call").isEqualTo(4);
-		assertThat(read(root().resolve("r"))).as("a line a face: face level powered")
-			.isEqualTo("north 11 11\nsouth 0 0\neast 4 4\nwest 0 0\nup 0 0\ndown 0 0\n");
-		assertThat(read(root().resolve("codes"))).as("a line that isn't set's call fails the write")
-			.isEqualTo("south 9 EINVAL\nset south EINVAL\nset south x EINVAL\nset 9 south EINVAL\n");
-		assertThat(card.output(1)).as("south, untouched").isZero();
+		assertThat(card.output(2)).as("east").isEqualTo(4);
+		assertThat(read(root().resolve("ls"))).as("a directory a face").contains("north\n", "south\n", "east\n", "west\n", "up\n", "down\n", "methods\n");
+		assertThat(read(root().resolve("n"))).isEqualTo("level\npowered\n");
+		assertThat(read(root().resolve("r"))).as("read after the writes, as they left it").isEqualTo("11\n11\n4\n0\n");
+		assertThat(read(root().resolve("codes"))).as("what isn't one signal is refused, and level is only read")
+			.isEqualTo("[] EINVAL\n[x] EINVAL\n[3 4] EINVAL\nlevel EACCES\n");
 	}
+
 
 	/** A WAV file: its format chunk (tag, channels, rate, bits, block align) and its data. */
 	private static byte[] wav(int tag, int channels, int rate, int bits, int block, byte[] data) {
@@ -392,8 +394,9 @@ class McosTest extends McosHarness {
 		((Disk) devices.get("sata:1")).labelIn(new com.payonel.modularcomputers.bus.Label(() -> home[0], label -> home[0] = label));
 		String floppies = "💾".repeat(com.payonel.modularcomputers.bus.Label.MAX);
 		boot();
-		type(com.payonel.modularcomputers.runtime.ProgramText.bytes("label storage1 " + floppies + "; echo $? > /st; label /dev/storage1 > /l; touch /done\r"));
+		type(com.payonel.modularcomputers.runtime.ProgramText.bytes("label storage1 " + floppies + " 2> /err; echo $? > /st; label /dev/storage1 > /l; touch /done\r"));
 		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
 		assertThat(read(root().resolve("st"))).as("32 characters: 128 bytes").isEqualTo("0\n");
 		assertThat(home[0]).as("on its item, as text").isEqualTo(floppies);
 		assertThat(read(root().resolve("l"))).as("read back as its UTF-8").isEqualTo(floppies + "\n");
@@ -447,8 +450,9 @@ class McosTest extends McosHarness {
 		com.payonel.modularcomputers.device.MotionSensorCard motion = new com.payonel.modularcomputers.device.MotionSensorCard();
 		devices.put(Motherboard.exp(0), motion);
 		boot();
-		type("head -n 1 /dev/motion0 > /m; dmesg > /d; dmesg -C; dmesg > /e; touch /done\r");
-		untilIdle(); // (head waits: a device file shows events from its open on)
+		file("log.lua", LOG);
+		type("lua /log.lua motion0 name > /m; dmesg > /d; dmesg -C; dmesg > /e; touch /done\r");
+		untilIdle(); // (it waits: a device file gives events from its open on)
 		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0))));
 		untilFile(root().resolve("done"), "");
 		String log = read(root().resolve("d"));
@@ -650,6 +654,15 @@ class McosTest extends McosHarness {
 	/** What the tests that change the internet card's policy (one for every card) lock: tests here run side by side. */
 	static final String INTERNET_POLICY = "InternetCard.policy";
 
+	/** lua /log.lua device field...: the next item of a device's events, from its file's open on: those fields of it. */
+	private static final String LOG = """
+		local sys = require("sys")
+		local item = assert(sys.ioctl(assert(sys.open("/dev/" .. arg[1])), "next", "events"))
+		local values = {}
+		for i = 2, #arg do values[#values + 1] = item[arg[i]] end
+		print(table.concat(values, " "))
+		""";
+
 	@Test
 	@org.junit.jupiter.api.parallel.ResourceLock(INTERNET_POLICY)
 	void curlAndWgetMakeRequestsThroughTheInternetCardAndTheServersOwnMachineIsRefused() throws IOException {
@@ -724,7 +737,7 @@ class McosTest extends McosHarness {
 		var card = new com.payonel.modularcomputers.device.InternetCard();
 		devices.put(Motherboard.exp(0), card);
 		ticks.add(card::tick); // (its block's tick)
-		file("fail.lua", WAITS + """
+		file("fail.lua", """
 			local sys = require("sys")
 			local card = assert(sys.open("/dev/internet0"))
 			local url = "http://127.0.0.2:1/" -- (loopback: denied, once its thread judges it)
@@ -735,11 +748,11 @@ class McosTest extends McosHarness {
 			local out = io.open("/out", "w")
 			local h, why, errno, f = sys.ioctl(card, "request", url)
 			out:write(tostring(h), " ", why, " ", errno, " ", f.why, " ", f.of, " ", f.max, "\\n")
-			local r, w, _, f2 = waitread(pages[1], "data") -- (waits until it has failed)
-			out:write(tostring(r), " ", w, " ", f2.reason, " ", f2.value, "\\n")
-			local _, w3, _, f3 = sys.ioctl(pages[1], "read", "tail")
+			local r, _, e2, f2 = sys.read(pages[1]) -- (waits until it has failed)
+			out:write(tostring(r), " ", e2, " ", f2.reason, " ", f2.value, "\\n")
+			local _, w3, _, f3 = sys.ioctl(pages[1], "next", "tail")
 			out:write(w3, " ", f3.kind, " ", f3.value, "\\n")
-			local entry = waitread(card, "events")
+			local entry = sys.ioctl(card, "next", "events")
 			out:write(entry.event, " ", tostring(entry.ok), " ", entry.method, " ", entry.url, " ", entry.why, " ", entry.reason, " ", entry.value, " ",
 			  entry.call.args[1], " ", entry.call.progress.status, " ", tostring(entry.failure), "\\n")
 			out:close()
@@ -751,7 +764,7 @@ class McosTest extends McosHarness {
 		assertThat(java.nio.file.Files.isRegularFile(root().resolve("out"))).as(err).isTrue();
 		assertThat(read(root().resolve("out"))).as(err).isEqualTo("""
 			nil limit EINVAL limit open_requests %d
-			nil denied loopback 127.0.0.2
+			nil EACCES loopback 127.0.0.2
 			not_found queue tail
 			request false GET http://127.0.0.2:1/ denied loopback 127.0.0.2 http://127.0.0.2:1/ 0 nil
 			""".formatted(com.payonel.modularcomputers.config.ModConfig.internetLimits().perCard()));
@@ -821,66 +834,27 @@ class McosTest extends McosHarness {
 		assertThat(screen.buffer().hasTiles()).as("its sixel picture").isTrue();
 	}
 
-	/** Opened to read and write, an operator card's file does both: a line runs, and its log reads back. */
-	@Test
-	void anOperatorCardsFileOpenBothWaysRunsLinesAndReadsItsLog() {
-		var card = new com.payonel.modularcomputers.device.OperatorCard();
-		card.runWith(command -> new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 7, "did " + command, ""));
-		devices.put(Motherboard.exp(0), card);
-		boot();
-		file("both.lua", WAITS + """
-			local sys = require("sys")
-			local fd = assert(sys.open("/dev/operator0", "r+"))
-			assert(sys.write(fd, "command one\\n"))
-			local ready = assert(sys.poll({[fd] = {IN = true, OUT = true}}, 5))[fd]
-			local out = assert(io.open("/both", "w"))
-			out:write(tostring(ready.IN), " ", tostring(ready.OUT), " ", sys.read(fd, 100))
-			assert(sys.write(fd, "command two\\n"))
-			out:write(waitread(fd).command, "\\n")
-			sys.close(fd)
-			out:close()
-			""");
-		type("lua /both.lua 2> /err; touch /done\r");
-		untilFile(root().resolve("done"), "");
-		assertThat(read(root().resolve("err"))).isEmpty();
-		assertThat(read(root().resolve("both"))).isEqualTo("true true one: 1 7 did one\ntwo\n");
-	}
 
+	/** A command given in /sys as one quoted text runs, and the card's log says it from a file's open on. */
 	@Test
-	void anOperatorCardsFileRunsALineAsACommandAndReadsItsLogFromItsOpen() {
+	void anOperatorCardRunsACommandWrittenInSysAndItsLogSaysIt() {
 		var card = new com.payonel.modularcomputers.device.OperatorCard();
 		java.util.List<String> ran = new java.util.ArrayList<>();
 		card.runWith(command -> {
 			ran.add(command);
-			return command.startsWith("time")
-				? new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 1000, "Set the time to 1000\n", "commands.time.set.absolute")
-				: new com.payonel.modularcomputers.device.OperatorCard.Outcome(0, 0, "Unknown command\n", "command.unknown.command");
+			return new com.payonel.modularcomputers.device.OperatorCard.Outcome(1, 1000, "Set the time to 1000\n", "commands.time.set.absolute");
 		});
 		devices.put(Motherboard.exp(0), card);
 		boot();
-		file("bogus.txt", "command bogus\n");
-		file("lines.lua", """
-			local sys = require("sys")
-			-- the old line (the command alone), and a word that isn't the method's: no calls
-			local codes = assert(io.open("/codes", "w"))
-			for _, line in ipairs({"time set night", "commands time set night"}) do
-			  local fd = assert(sys.open("/dev/operator0", "w"))
-			  local _, _, errno = sys.write(fd, line .. "\\n")
-			  sys.close(fd)
-			  codes:write(line, " ", tostring(errno or "ok"), "\\n")
-			end
-			codes:close()
-			""");
-		type("tail -f /dev/operator0 | head -n 2 > /o &\r"); // (its log, from its open: as they run)
-		untilIdle();
-		type("echo command /time set day > /dev/operator0; cp /bogus.txt /dev/operator0 2> /e; lua /lines.lua; touch /done\r");
-		untilFile(root().resolve("done"), "");
-		assertThat(ran).as("each line command's call, its text one argument, its / dropped").containsExactly("time set day", "bogus");
-		assertThat(read(root().resolve("codes"))).as("a line that isn't command's call fails the write")
-			.isEqualTo("time set night EINVAL\ncommands time set night EINVAL\n");
-		assertThat(read(root().resolve("e"))).as("a command that failed fails its write").isNotEmpty();
-		untilFile(root().resolve("o"), "time set day: 1 1000 Set the time to 1000\nbogus: 0 0 Unknown command\n");
+		file("log.lua", LOG);
+		type("echo '\"time set night\"' > /sys/class/operator/operator0/methods/command; lua /log.lua operator0 command message > /o &\r");
+		untilIdle(); // (its log, from its open: not the one before)
+		type("echo '\"/time set day\"' > /sys/class/operator/operator0/methods/command; echo $? > /st\r");
+		untilFile(root().resolve("st"), "0\n");
+		assertThat(ran).as("each command one argument, its / dropped").containsExactly("time set night", "time set day");
+		untilFile(root().resolve("o"), "time set day Set the time to 1000\n\n");
 	}
+
 
 	@Test
 	void dateIsTheWorldsClockOnItsCalendar() {
@@ -914,20 +888,9 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("d3"))).isEqualTo("12:00\n");
 	}
 
-	@Test
-	void anAudioSensorsFileGivesASoundALine() {
-		com.payonel.modularcomputers.device.AudioSensorCard audio = new com.payonel.modularcomputers.device.AudioSensorCard();
-		devices.put(Motherboard.exp(0), audio); // (a card in a slot, as in a case)
-		boot();
-		type("head -n 1 /dev/hearing0 > /h; touch /done\r");
-		untilIdle(); // head waits: nothing was heard
-		server.add(() -> audio.hear(Map.of("event", "sound", "name", "minecraft:entity.pig.ambient", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0))));
-		untilFile(root().resolve("done"), "");
-		assertThat(read(root().resolve("h"))).isEqualTo("minecraft:entity.pig.ambient 1.5 -3.0 0.0\n");
-	}
 
 	@Test
-	void aBluetoothCardsFileSaysItsLinkAndBoardAndALineRelinksIt() {
+	void aBluetoothCardsLinkAndBoardAreFilesInSysAndWritingItsLinkRelinksIt() {
 		com.payonel.modularcomputers.device.BluetoothCard card = new com.payonel.modularcomputers.device.BluetoothCard();
 		java.util.UUID[] link = {null};
 		java.util.UUID board = java.util.UUID.randomUUID();
@@ -936,71 +899,35 @@ class McosTest extends McosHarness {
 		card.boardFrom(() -> board);
 		devices.put(Motherboard.exp(0), card);
 		boot();
-		file("old.lua", """
-			local sys = require("sys")
-			local other = ...
-			local out = io.open("/codes", "w")
-			-- the old lines (link <id>, link - for none), and lines that aren't setLink's call
-			for _, line in ipairs({"link " .. other, "link -", "nonsense", "setLink " .. other .. " " .. other}) do
-			  local fd = assert(sys.open("/dev/bluetooth0", "w"))
-			  local _, _, errno = sys.write(fd, line .. "\\n")
-			  sys.close(fd)
-			  out:write(tostring(errno or "ok"), "\\n")
-			end
-			out:close()
-			""");
-		type("cat /dev/bluetooth0 > /b1; echo setLink " + other + " > /dev/bluetooth0; cat /dev/bluetooth0 > /b2; echo setLink > /dev/bluetooth0; "
-			+ "lua /old.lua " + other + "; touch /done\r");
+		type("cd /sys/class/bluetooth/bluetooth0; cat link board > /b1; echo " + other + " > link; cat link > /b2; echo nonsense > link; echo $? > /st; "
+			+ "cat link > /b3; echo - > link; cat link > /b4; touch /done\r");
 		untilFile(root().resolve("done"), "");
-		assertThat(read(root().resolve("codes"))).as("a line that isn't setLink's call fails the write").isEqualTo("EINVAL\nEINVAL\nEINVAL\nEINVAL\n");
-		assertThat(read(root().resolve("b1"))).isEqualTo("link -\nboard " + board + "\n");
-		assertThat(read(root().resolve("b2"))).isEqualTo("link " + other + "\nboard " + board + "\n");
+		assertThat(read(root().resolve("b1"))).isEqualTo("-\n" + board + "\n");
+		assertThat(read(root().resolve("b2"))).isEqualTo(other + "\n");
+		assertThat(read(root().resolve("st"))).as("no id").isEqualTo("1\n");
+		assertThat(read(root().resolve("b3"))).as("as it was").isEqualTo(other + "\n");
+		assertThat(read(root().resolve("b4"))).isEqualTo("-\n");
 		assertThat(link[0]).as("unlinked").isNull();
 	}
 
-	@Test
-	void aSensorsFileGivesAnEventALineAndAReadWaitsForOne() {
-		com.payonel.modularcomputers.device.MotionSensorCard motion = new com.payonel.modularcomputers.device.MotionSensorCard();
-		devices.put(Motherboard.exp(0), motion); // (a card in a slot, as in a case)
-		boot();
-		type("head -n 2 /dev/motion0 > /m; touch /done\r");
-		untilIdle(); // head waits: nothing has moved
-		assertThat(root().resolve("done")).doesNotExist();
-		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0))));
-		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:zombie", "at", Map.of("forward", 0.0, "right", 2.0, "up", 0.0))));
-		untilFile(root().resolve("done"), "");
-		String[] lines = read(root().resolve("m")).split("\n");
-		assertThat(lines).hasSize(2);
-		assertThat(lines).containsExactly("minecraft:pig 1.5 -3.0 0.0", "minecraft:zombie 0.0 2.0 0.0");
-	}
+
 
 	@Test
-	void catPassesASensorsEventsOnAsTheyComeNotWhenItsReadFills() {
-		com.payonel.modularcomputers.device.MotionSensorCard motion = new com.payonel.modularcomputers.device.MotionSensorCard();
-		devices.put(Motherboard.exp(0), motion); // (a card in a slot, as in a case)
+	void catPassesAPipesDataOnAsItComesNotWhenItsReadFills() {
+		file("feed.lua", """
+			print("first")
+			io.stdout:flush()
+			io.read("l") -- (the pipe stays open till Enter)
+			""");
 		boot();
-		type("cat /dev/motion0 | head -n 1 > /m\r"); // (head ends at its line; cat goes on until it writes again)
-		untilIdle();
-		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0))));
-		untilFile(root().resolve("m"), "minecraft:pig 1.5 -3.0 0.0\n");
+		type("lua /feed.lua | cat | head -n 1 > /m\r"); // (head ends at its line; cat goes on until it writes again)
+		untilFile(root().resolve("m"), "first\n");
 	}
 
-	@Test
-	void tailFollowsASensorsFileFromItsOpenEachEventAsItComes() {
-		com.payonel.modularcomputers.device.MotionSensorCard motion = new com.payonel.modularcomputers.device.MotionSensorCard();
-		devices.put(Motherboard.exp(0), motion); // (a card in a slot, as in a case)
-		boot();
-		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0)))); // (before tail starts)
-		untilIdle();
-		type("tail -f /dev/motion0 | head -n 2 > /m\r"); // (head ends at its second line; tail goes on, as GNU's, until it writes again)
-		untilIdle(); // tail follows from its open: the pig, before it, isn't shown (evdev's way, the user's)
-		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:zombie", "at", Map.of("forward", 0.0, "right", 2.0, "up", 0.0))));
-		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:cow", "at", Map.of("forward", 1.0, "right", 0.0, "up", 0.0))));
-		untilFile(root().resolve("m"), "minecraft:zombie 0.0 2.0 0.0\nminecraft:cow 1.0 0.0 0.0\n");
-	}
+
 
 	@Test
-	void aDiskStationsFileSaysWhatsInItAndALineWrittenIsAnAction() {
+	void aDiskStationsDocksAreDirectoriesInSysAndItsMethodsFilesItsActions() {
 		Disk target = new Disk(DiskTier.TIER_2, diskFolder("station-disk"));
 		var station = new com.payonel.modularcomputers.device.DiskStation(new com.payonel.modularcomputers.device.DiskStation.Bay() {
 			@Override
@@ -1020,13 +947,15 @@ class McosTest extends McosHarness {
 		});
 		devices.put("id:station", station); // (cabled, as a station is)
 		boot();
-		type("cat /dev/diskstation0 > /s; echo wipe > /dev/diskstation0; echo $? > /done\r");
+		type("cd /sys/class/disk_station/diskstation0; cat target/tier target/mode target/used target/capacity source/tier source/mode > /s; "
+			+ "echo > methods/wipe; echo $? > /done\r");
 		untilFile(root().resolve("done"), "0\n");
-		assertThat(read(root().resolve("s"))).as("a line a slot")
-			.isEqualTo("target 2 hfs 0 " + DiskTier.TIER_2.bytes() + "\nsource -\n");
+		assertThat(read(root().resolve("s"))).as("a file a value, - with no disk")
+			.isEqualTo("2\nhfs\n0\n" + DiskTier.TIER_2.bytes() + "\n-\n-\n");
 		assertThat(target.getMode(new Arguments(java.util.List.of())).first()).as("wiped").isEqualTo(Disk.RAW);
 		target.retire();
 	}
+
 
 	/** A file's close waits till its disk has written it, and says why when it couldn't: closed all the same, as close(2)'s EIO. */
 	@Test
@@ -1113,42 +1042,42 @@ class McosTest extends McosHarness {
 			sys.close(w)
 			local hup = sys.poll({[r] = IN}, 0.1)
 			put("/pipe", tostring(next(empty) == nil) .. " " .. tostring(data[r].IN) .. " " .. tostring(hup[r].HUP))
-			local f = io.open("/dev/redstone0")
-			local fd = sys.fileno(f)
+			local fd = assert(sys.open("/dev/redstone0"))
+			local attribute = assert(sys.open("/sys/class/redstone/redstone0/west/level"))
 			local function west()
-			  f:seek("set", 0)
-			  return f:read("a"):match("west (%d+)")
+			  sys.lseek(attribute, 0)
+			  return sys.read(attribute):match("%d+")
 			end
 			local before = west()
-			local always = sys.poll({[fd] = IN}, 0) -- an attribute: always readable
+			local always = sys.poll({[attribute] = IN}, 0) -- an attribute: always readable
 			local quiet = sys.poll({[fd] = {PRI = true}}, 0.1) -- nothing changed
 			put("/started", "")
 			local changed = sys.poll({[fd] = {PRI = true}})
-			put("/polled", before .. " " .. west() .. " " .. tostring(always[fd].IN) .. " " .. tostring(next(quiet) == nil) .. " " .. tostring(changed[fd].PRI))
+			put("/polled", before .. " " .. west() .. " " .. tostring(always[attribute].IN) .. " " .. tostring(next(quiet) == nil) .. " " .. tostring(changed[fd].PRI))
 			""");
 		type("lua /p.lua; touch /done\r");
 		settle(() -> Files.isRegularFile(root().resolve("started")));
 		server.add(() -> card.sense(3, 9)); // west: 9 comes in
 		untilFile(root().resolve("done"), "");
 		assertThat(read(root().resolve("pipe"))).as("nothing, then the pipe's data, then its writer gone").isEqualTo("true true true");
-		assertThat(read(root().resolve("polled"))).as("readable at once; PRI waited for the change, which a read from the start shows")
+		assertThat(read(root().resolve("polled"))).as("readable at once; PRI waited for the change, which the attribute read from its start shows")
 			.isEqualTo("0 9 true true true");
 	}
 
 	@Test
-	void aLineWrittenToARedstoneFileTakesEffectAtItsNextTickSoAPulseWorks() {
+	void aSignalWrittenInSysTakesEffectAtItsNextTickSoAPulseWorks() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
 		devices.put(Motherboard.exp(0), card); // (a card in a slot, as in a case)
 		boot();
 		file("pulse.lua", """
 			local sys = require("sys")
-			local f = io.open("/dev/redstone0", "w")
-			f:write("set north 15\\n")
+			local f = io.open("/sys/class/redstone/redstone0/north/powered", "w")
+			f:write("15\\n")
 			f:flush()
 			local started = io.open("/started", "w")
 			started:close()
 			sys.sleep(0.5)
-			f:write("set north 0\\n")
+			f:write("0\\n")
 			f:close()
 			""");
 		type("lua /pulse.lua; touch /done\r");
@@ -1168,38 +1097,18 @@ class McosTest extends McosHarness {
 			local fd = sys.fileno(f)
 			local started = io.open("/started", "w")
 			started:close()
-			local ready = sys.poll({[0] = {IN = true}, [fd] = {IN = true}})
+			local ready = sys.poll({[0] = {IN = true}, [fd] = {PRI = true}})
 			local out = io.open("/m", "w")
-			out:write(tostring(ready[fd] ~= nil and ready[0] == nil), " ", f:read("l"))
+			out:write(tostring(ready[fd] ~= nil and ready[0] == nil), " ", sys.ioctl(fd, "next").name)
 			out:close()
 			""");
 		type("lua /m.lua; touch /done\r");
 		settle(() -> Files.isRegularFile(root().resolve("started")));
 		server.add(() -> motion.sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.5, "right", -3.0, "up", 0.0))));
 		untilFile(root().resolve("done"), "");
-		assertThat(read(root().resolve("m"))).isEqualTo("true minecraft:pig 1.5 -3.0 0.0");
+		assertThat(read(root().resolve("m"))).isEqualTo("true minecraft:pig");
 	}
 
-	@Test
-	void tailFollowsARedstoneFileShowingItAgainWhenItChanges() {
-		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
-		devices.put(Motherboard.exp(0), card); // (a card in a slot, as in a case)
-		boot();
-		// (into /tmp: a file on a disk shows its writes at close, and tail -f keeps it open)
-		type("tail -f -n 100 /dev/redstone0 > /tmp/out 2> /tmp/err &\r");
-		untilIdle();
-		server.add(() -> card.sense(3, 9)); // west: 9 comes in
-		settle(() -> server.isEmpty());
-		untilIdle(); // (no timer: tail has shown it by the time mcos is idle again)
-		type("cp /tmp/out /o; cp /tmp/err /e\r");
-		settle(() -> Files.isRegularFile(root().resolve("e")) && read(root().resolve("e")).contains("truncated"));
-		String out = read(root().resolve("o"));
-		assertThat(out.split("west", -1)).as("the state, then again, changed").hasSize(3);
-		assertThat(out.substring(out.lastIndexOf("west"))).startsWith("west 9 0");
-		assertThat(read(root().resolve("e"))).isEqualTo("tail: /dev/redstone0: file truncated\n");
-		type("kill $!\r");
-		untilIdle();
-	}
 
 	@Test
 	void pollingADeviceFileTakesNothingAReadWouldGive() {
@@ -1208,16 +1117,16 @@ class McosTest extends McosHarness {
 		devices.put(Motherboard.exp(0), card);
 		devices.put(Motherboard.exp(1), motion);
 		boot();
-		file("p.lua", WAITS + """
+		file("p.lua", """
 			local sys = require("sys")
 			local out = io.open("/got", "w")
 			local sensor = assert(sys.open("/dev/motion0"))
-			sys.poll({[sensor] = {IN = true}})
-			out:write(waitread(sensor).name, "\\n")
+			sys.poll({[sensor] = {PRI = true}})
+			out:write(sys.ioctl(sensor, "next").name, "\\n")
 			local red = assert(sys.open("/dev/redstone0"))
 			sys.poll({[red] = {PRI = true}})
 			local n = 0
-			while next(sys.poll({[red] = {PRI = true}}, 0)) do waitread(red) n = n + 1 end
+			while next(sys.poll({[red] = {PRI = true}}, 0)) do sys.ioctl(red, "next") n = n + 1 end
 			out:write(n, " ", tostring(sys.poll({[red] = {PRI = true}}, 0)[red] ~= nil), "\\n")
 			out:close()
 			""");
@@ -1235,11 +1144,11 @@ class McosTest extends McosHarness {
 	void aDisksChangesAreReadFromItsFilesEventsQueue() {
 		Path data = dataDisk();
 		boot();
-		file("c.lua", WAITS + """
+		file("c.lua", """
 			local sys = require("sys")
 			local disk = assert(sys.open("/dev/storage1"))
 			sys.poll({[disk] = {PRI = true}})
-			local change = waitread(disk, "events")
+			local change = sys.ioctl(disk, "next", "events")
 			local out = io.open("/got", "w")
 			out:write(tostring(type(change) == "table"), "\\n")
 			out:close()

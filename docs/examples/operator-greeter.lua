@@ -1,7 +1,7 @@
 -- Greet whoever steps on the pressure plate at the door, and keep a visitors' log.
 -- lua operator-greeter.lua &
 --
--- The plate's signal comes in on a redstone card, whose read waits for its next change. On each step
+-- The plate's signal comes in on a redstone card, whose next waits for its next change. On each step
 -- the program runs a server command through the operator card's command method, whose answer says how
 -- it went (successes 0: it failed) and what the command said (who was shown the greeting), which goes
 -- in the log with the world's date and time.
@@ -18,7 +18,7 @@ local operator = assert(devices.open("operator0"))
 
 local was = redstone.get({PLATE})[PLATE].level > 0 -- (whether the plate is pressed)
 while true do
-  local change = assert(redstone.read("events")) -- waits until the card's signals change
+  local change = assert(redstone.next("events")) -- waits until the card's signals change
   local now = was
   if change.face == PLATE then
     now = change.level > 0 -- (pressed, or let go)

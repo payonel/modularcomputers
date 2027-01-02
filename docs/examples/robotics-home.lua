@@ -22,7 +22,7 @@ end
 local function ended(device, action)
   local done
   repeat
-    done = assert(device.read("actions"))
+    done = assert(device.next("actions"))
   until done.action >= action
   return done.ok, reason(done)
 end

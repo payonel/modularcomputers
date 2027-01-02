@@ -115,6 +115,10 @@ public final class ModConfig {
 	public static final Setting INTERNET_LAN = new Setting("internet.lan", Defaults.Internet.LAN);
 	public static final Setting INTERNET_IPV6 = new Setting("internet.ipv6", Defaults.Internet.IPV6);
 	public static final Setting INTERNET_TCP = new Setting("internet.tcp", Defaults.Internet.TCP);
+	public static final Setting INTERNET_LISTEN = new Setting("internet.listen", Defaults.Internet.LISTEN);
+	public static final Setting INTERNET_UDP = new Setting("internet.udp", Defaults.Internet.UDP);
+	public static final Setting INTERNET_LISTEN_PORTS = new Setting("internet.listen_ports", Defaults.Internet.LISTEN_PORTS);
+	public static final Setting INTERNET_LISTEN_BACKLOG = new Setting("internet.listen_backlog", Defaults.Internet.LISTEN_BACKLOG);
 	public static final Setting INTERNET_CONNECTION_BUFFER = new Setting("internet.connection_buffer_kib", Defaults.Internet.CONNECTION_BUFFER_KIB);
 	public static final Setting INTERNET_WRITE_TIMEOUT = new Setting("internet.write_timeout", Defaults.Internet.WRITE_TIMEOUT);
 	public static final Setting INTERNET_RESPONSE_BUFFER = new Setting("internet.response_buffer_kib", Defaults.Internet.RESPONSE_BUFFER_KIB);
@@ -270,8 +274,23 @@ public final class ModConfig {
 				# Ports refused on any host, comma-separated (25 is mail servers': no spam from this server).
 				""", List.of(INTERNET_DENY_PORTS)),
 			new Block("""
+				# Whether programs may use this server's own ports, true or false: listen, to take TCP connections
+				# from other computers (a web server in the world); udp, to send and take UDP datagrams. Who
+				# reaches the ports is this server's network's to say (its firewall, its router): cards take
+				# whoever comes.
+				""", List.of(INTERNET_LISTEN, INTERNET_UDP)),
+			new Block("""
+				# The ports programs may choose for either, comma-separated, ranges too (25600-25699); no other is
+				# given them. One that only sends datagrams needs none: it gets any free one.
+				""", List.of(INTERNET_LISTEN_PORTS)),
+			new Block("""
+				# How many connections wait on each port for the program to accept them; one more is turned away.
+				# A whole count, 1 or more.
+				""", List.of(INTERNET_LISTEN_BACKLOG)),
+			new Block("""
 				# How much a connection holds each way, in KiB, in the computer's own memory: what came and waits
-				# for the program, and what the program wrote and waits to go. A whole count, 1 or more.
+				# for the program, and what the program wrote and waits to go. A UDP port holds as much of what
+				# came. A whole count, 1 or more.
 				""", List.of(INTERNET_CONNECTION_BUFFER)),
 			new Block("""
 				# How long connecting may take, a request's or a connection's, in seconds; and how long a closed
@@ -429,7 +448,8 @@ public final class ModConfig {
 		InternetCard.responseBuffer(values.count(INTERNET_RESPONSE_BUFFER));
 		internetLimits = internetLimits(values);
 		internet = new InternetPolicy(values.flag(INTERNET_ENABLED), values.list(INTERNET_ALLOW), values.list(INTERNET_DENY),
-			values.ports(INTERNET_DENY_PORTS), values.flag(INTERNET_TCP), values.flag(INTERNET_LAN), values.flag(INTERNET_IPV6));
+			values.ports(INTERNET_DENY_PORTS), values.flag(INTERNET_TCP), values.flag(INTERNET_LAN), values.flag(INTERNET_IPV6),
+			values.flag(INTERNET_LISTEN), values.flag(INTERNET_UDP), values.ranges(INTERNET_LISTEN_PORTS));
 		costs = costs(values);
 		draws = draws(values);
 		values.unknown();
@@ -453,7 +473,8 @@ public final class ModConfig {
 		return InternetLimits.of(values.number(INTERNET_CONNECT_TIMEOUT, seconds), values.number(INTERNET_READ_TIMEOUT, seconds),
 			values.number(INTERNET_WRITE_TIMEOUT, seconds), values.number(INTERNET_REQUEST_TIMEOUT, seconds), values.count(INTERNET_MAX_HEADER),
 			values.count(INTERNET_MAX_UPLOAD), values.count(INTERNET_CONNECTION_BUFFER),
-			values.whole(INTERNET_REQUESTS_PER_CARD, requests), values.whole(INTERNET_REQUESTS_PER_SERVER, requests));
+			values.whole(INTERNET_REQUESTS_PER_CARD, requests), values.whole(INTERNET_REQUESTS_PER_SERVER, requests),
+			values.count(INTERNET_LISTEN_BACKLOG));
 	}
 
 	/** What devices draw, from these values. */
@@ -594,6 +615,16 @@ public final class ModConfig {
 			} catch (NumberFormatException e) {
 				bad(setting, "port numbers, comma-separated");
 				return InternetPolicy.ports(List.of(((String) setting.fallback()).split(",")));
+			}
+		}
+
+		/** Ports and ranges of them, separated by commas, or the default (with a warning) if one isn't. */
+		List<InternetPolicy.PortRange> ranges(Setting setting) {
+			try {
+				return InternetPolicy.ranges(list(setting));
+			} catch (NumberFormatException e) {
+				bad(setting, "ports or ranges of them (25600-25699), comma-separated");
+				return InternetPolicy.ranges(List.of(((String) setting.fallback()).split(",")));
 			}
 		}
 

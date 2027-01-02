@@ -71,13 +71,10 @@ capacity, read, written and sought anywhere.
 - **Write** puts the bytes where the file is, at once (no buffering on the disk's side), and moves
   on. At the capacity it fails with `ENOSPC`.
 - **Seek** works from the start, from where it is, and from the end (the capacity). Past the
-  capacity, a read or a write fails with `EIO`.
+  capacity, a read or a write fails with `EINVAL`.
 - An **hfs disk's** file refuses reads and writes with `EMEDIUMTYPE`: its filesystem owns its bytes.
-  It can still be opened, for its ioctls.
+  It can still be opened, for its methods.
 - A disk that is only read (a Disk Station's source) refuses writes with `EROFS`.
-
-For `sys.poll`, a disk's file is always ready to read and to write, and has `PRI` while the disk has
-a change it hasn't given that file (its `read` ioctl on the `events` [queue](/concepts/queues/): below).
 
 ```sh
 lsdev                   # every device, with its /dev name
@@ -85,32 +82,31 @@ label storage1 backups  # a label on the disk's item
 df                      # each mounted disk's size and use
 ```
 
-### Its ioctls are its methods
+### Its methods
 
-The file's ioctls are the disk's methods below but `open`, by name, with their arguments, in any open mode,
-on either format, mounted or not. A method that answers nothing gives `true`; one that fails gives
-`nil`, its why, `EINVAL` (`EIO` for a `fault`) and the failure itself (`{why = "not_found", ...}`: see
-[/dev](/mcos/dev/)); a disk that is gone gives `ENODEV`.
-
-From a program, the [devices library](/mcos/devices-library/) has the same methods:
+With the [devices library](/mcos/devices-library/), a disk is a table of the methods below, in either format, mounted or not:
 
 ```lua
 local devices = require("devices")
 local disk = assert(devices.open("storage1"))
 local free = disk.getCapacity() - disk.getUsed()
+disk.setLabel("backups")              -- on the disk's item
+local change = disk.next("events")    -- waits for the next change on it, whoever makes it
 ```
 
 Paths given to `list`, `stat` and the others are the disk's own, from its root, whatever it is
-mounted as. `setLabel` (the kernel's, on every device file) puts a label on the disk's item.
+mounted as. `stat` of a path with nothing there gives `nil`, and so does `read` at the end of a raw disk.
 
-Some methods are for code without an OS, such as an EEPROM's, and are not for programs under mcos.
-`open` gives a handle that only code calling the board can use (an EEPROM's program, mcos's kernel), so
-mcos doesn't offer it to programs: its ioctl answers as
-for a method the disk doesn't have (`{why = "not_found", kind = "method", value = "open"}`), and
-`/sys` doesn't list it (under mcos, open files through the filesystem). A mounted disk's changes come to
-programs as [inotify](/mcos/sys-api/) notices, and to a file open on the disk as items of its `events`
-queue, `disk.read("events")`: named, always, as a `read` with a number is the raw disk's. Through an ioctl, `stat` of a path with nothing there gives
-`nil`, and so does `read` at the end of a raw disk.
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has its `capacity`, `used` and `mode` (`hfs` or `raw`):
+
+```sh
+cat /sys/class/storage/storage1/used
+```
+
+They are the file's [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) too. One isn't offered: `open` gives a handle
+that only code calling the board can use (an EEPROM's program, mcos's kernel), so its ioctl answers as
+for a method the disk doesn't have, and `/sys` doesn't list it. Under mcos, open files through the filesystem. A mounted disk's changes
+come to programs as [inotify](/mcos/sys-api/) notices too, by the paths it's mounted at.
 
 ## With evtest
 
@@ -281,7 +277,8 @@ the call, with no result. Every other method has its answer at once, and no resu
 
 ### sync() → boolean
 
-Whether no action of the disk's is under way. It never waits. How its actions went is in their results.
+Whether no action of the disk's is under way. At the board it answers at once; in mcos it waits
+until there's none. How its actions went is in their results.
 
 ## Events
 

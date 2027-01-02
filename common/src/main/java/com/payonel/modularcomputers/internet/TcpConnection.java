@@ -22,7 +22,10 @@ import java.util.concurrent.TimeUnit;
 public final class TcpConnection implements Runnable {
 	/** What's read or sent at a time, at most. */
 	private static final int CHUNK = 4096;
-	private static final int PORT_MAX = 65535;
+	static final int PORT_MAX = 65535;
+	/** Instead of a count to send: its end, then; or nothing more at all. */
+	private static final int END = -1;
+	private static final int OVER = 0;
 
 	/** What it tells its card. Called on its own threads, but for what ends during {@link #close}. */
 	public interface Listener {
@@ -44,6 +47,10 @@ public final class TcpConnection implements Runnable {
 		 */
 		void failed(Failure why, boolean cut);
 
+		/** It sends nothing more, as asked ({@link #shutdown}): {@code sent} bytes went in all; {@code why} what was left couldn't, or null. */
+		default void shut(Failure why, long sent) {
+		}
+
 		/** It's closed, as asked: {@code sent} bytes went in all; {@code why} what was left couldn't, or null. */
 		void closed(Failure why, long sent);
 	}
@@ -59,6 +66,10 @@ public final class TcpConnection implements Runnable {
 	private Socket socket;
 	private boolean connected;
 	private boolean closing;
+	/** Its end is to be sent, after what's unsent: asked, and not yet gone. */
+	private boolean shutting;
+	/** Its program said it sends nothing more. */
+	private boolean shut;
 	/** Nothing more happens on it. */
 	private boolean over;
 	/** A piece is being given to the host. */
@@ -91,6 +102,11 @@ public final class TcpConnection implements Runnable {
 			throw new HttpExchange.Refused(refused);
 		}
 		return new TcpConnection(new Dialer(host, (int) port, tls, policy, limits, resolver), limits, listener);
+	}
+
+	/** One another computer opened, to a listening port: {@link #run} only starts it, and never waits. */
+	public static TcpConnection accepted(Socket socket, InternetLimits limits, Listener listener) {
+		return new TcpConnection(new Dialer(socket), limits, listener);
 	}
 
 	@Override
@@ -143,7 +159,18 @@ public final class TcpConnection implements Runnable {
 		try {
 			OutputStream out = socket.getOutputStream();
 			byte[] piece = new byte[CHUNK];
-			for (int count; (count = next(piece)) > 0; ) {
+			for (int count; (count = next(piece)) != OVER; ) {
+				if (count == END) {
+					socket.shutdownOutput();
+					synchronized (this) {
+						shutting = false;
+						if (over) {
+							return;
+						}
+					}
+					listener.shut(null, sent());
+					continue;
+				}
 				out.write(piece, 0, count);
 				out.flush();
 				went(count);
@@ -169,15 +196,17 @@ public final class TcpConnection implements Runnable {
 		}
 	}
 
-	/** The next of what's unsent, waited for: how much; 0 when it's over, or closing with none left. */
+	/** The next of what's unsent, waited for: how much; its {@link #END}, once all before it has gone; {@link #OVER} when it's over, or closing with none left. */
 	private synchronized int next(byte[] piece) throws InterruptedException {
-		while (used == 0 && !closing && !over) {
+		while (used == 0 && !shutting && !closing && !over) {
 			wait();
 		}
 		if (over) {
-			return 0;
+			return OVER;
+		} else if (used == 0) {
+			return shutting ? END : OVER;
 		}
-		sending = used > 0;
+		sending = true;
 		int count = Math.min(piece.length, used);
 		for (int i = 0; i < count; i++) {
 			piece[i] = unsent[(start + i) % unsent.length];
@@ -205,7 +234,7 @@ public final class TcpConnection implements Runnable {
 
 	/** Takes what there's room for to send: how much; none until it's connected. */
 	public synchronized int write(String data) {
-		if (!connected || closing || over) {
+		if (!connected || shut || closing || over) {
 			return 0;
 		}
 		byte[] bytes = data.substring(0, Math.min(data.length(), unsent.length - used)).getBytes(StandardCharsets.ISO_8859_1);
@@ -217,9 +246,29 @@ public final class TcpConnection implements Runnable {
 		return bytes.length;
 	}
 
+	/** Whether it has connected, whatever came of it since. */
+	public synchronized boolean connected() {
+		return connected;
+	}
+
 	/** How many bytes the host has taken in all. */
 	public synchronized long sent() {
 		return sent;
+	}
+
+	/**
+	 * It sends nothing more: what's unsent goes, then its end (TLS's close_notify first), and the other end
+	 * reads that as the end; what the other end sends still comes. False when it isn't connected, or has
+	 * said so already. At once: the listener hears when it's gone.
+	 */
+	public synchronized boolean shutdown() {
+		if (!connected || shut || closing || over) {
+			return false;
+		}
+		shut = true;
+		shutting = true;
+		notifyAll();
+		return true;
 	}
 
 	/** Sends what's unsent, then closes; still connecting, it gives that up. At once: the listener hears when it's done. */
@@ -285,10 +334,12 @@ public final class TcpConnection implements Runnable {
 		boolean asked;
 		boolean left;
 		boolean cut;
+		boolean unended;
 		synchronized (this) {
 			if (finishing || !end()) {
 				return;
 			}
+			unended = shutting;
 			asked = closing;
 			left = used > 0;
 			cut = endedSending;
@@ -296,6 +347,9 @@ public final class TcpConnection implements Runnable {
 		}
 		dialer.abort();
 		Failure why = stuck ? Failure.network("timed_out", e) : Dialer.why(e);
+		if (unended) {
+			listener.shut(why, sent());
+		}
 		if (asked) {
 			listener.closed(why, sent());
 		} else {

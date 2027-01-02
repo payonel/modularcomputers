@@ -42,11 +42,15 @@ end
 
 function FILE:flush()
   checkopen(self)
-  if self.wsize > 0 then
+  while self.wsize > 0 do
     local data = table.concat(self.wbuf)
     self.wbuf, self.wsize = {}, 0
-    local ok, why, errno = sys.write(self.fd, data)
-    if not ok then
+    local count, why, errno = sys.write(self.fd, data)
+    if (count or 0) < #data and (count or errno == "EAGAIN") then
+      data = data:sub((count or 0) + 1) -- (its file doesn't wait, O_NONBLOCK, and is full: kept for the next flush)
+      self.wbuf, self.wsize = {data}, #data
+    end
+    if not count then
       return nil, why, errno
     end
   end

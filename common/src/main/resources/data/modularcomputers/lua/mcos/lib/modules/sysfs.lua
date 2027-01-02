@@ -1,12 +1,21 @@
--- sysfs: /sys, what each device on the bus is and can do, so a player can learn a device without
--- the manual (the user's). As Linux's /sys/class: a directory a kind of device (its type), in it a
--- directory a device, by the kernel's name for it (as /dev's), and in that its attributes, a small
--- read-only file each, and its methods (its /dev file's ioctls), a file each, saying its arguments
--- and what it does, from the device's own descriptions:
---   /sys/class/robotics/robotics0/type, id, path, label     (path: its slot, or - when it's cabled)
+-- sysfs: /sys, what each device on the bus is, its state, its settings and its methods, as small text
+-- files, so a player can learn and use one from the shell. As Linux's /sys/class: a directory a kind of
+-- device (its type), in it a directory a device, by the kernel's name for it (as /dev's), and in that:
+--   /sys/class/robotics/robotics0/type, id, path, label     (path: its slot, or - when it's cabled; label can be written)
+--   /sys/class/robotics/robotics0/state, position...        (its own, by its type's driver, lib/modules/drivers)
 --   /sys/class/robotics/robotics0/methods/walk
 --   /sys/class/robotics/robotics0/queues/actions/lossless, capacity, used, doc
--- Its queues (what its file's read and listen ioctls name; Linux's net/eth0/queues), a directory
+-- A file is one value; one that can be set is set by writing it (echo 15 > .../redstone0/north/powered), any
+-- other's open to write is EACCES. Each read or write is the device's own method called, which the device takes
+-- or refuses (EINVAL; EIO: a fault), waiting its turn where the method does, unless the file is set O_NONBLOCK.
+-- A value's read once, at an open file's first read, and again from its start (lseek 0). There being
+-- nothing is -.
+-- A method's file says its arguments and what it does, from the device's own description; a line written to
+-- it calls it, the line's words its arguments (echo 3 > methods/walk): a number, true or false as Lua writes
+-- them, a text in double quotes whole ("time set day", with \" a quote in it), any other word as it is; an
+-- empty line, none. An action's result is an item of the device's queue, as ever (evtest shows it); any other
+-- answer isn't kept.
+-- Its queues (what its file's next and subscribe ioctls name; Linux's net/eth0/queues), a directory
 -- each: whether anything in it is ever dropped (true, false), the most it holds, how much of that is
 -- used now, still in the device (items, or bytes), and what it's for.
 -- Linux has a /sys/devices tree too, by where each device is; mcos's bus is flat, so there's only
@@ -52,6 +61,9 @@ local METHODS = "methods"
 local QUEUES = "queues"
 local QUEUE_FILES = {"lossless", "capacity", "used", "doc"}
 local ATTRIBUTES = {"type", "id", "path", "label"} -- a device's, from the kernel's view of the bus
+local LABEL = "label" -- the one of them a program sets
+local NONE = "-" -- what a value that isn't there reads as
+local SIZE = 4096 -- what every file's stat says, a page, as Linux's: what it holds is known by reading it
 local WIDTH = 78 -- a description's lines, at most, indented
 local INDENT = "    "
 
@@ -84,6 +96,135 @@ end
 
 local function kind(device)
   return tostring(device.type or "device")
+end
+
+-- A line without its end.
+local function chomp(line)
+  return (line:gsub("\n$", ""))
+end
+
+-- A line's words as a method's arguments ({n = how many}), or nil: a quote that never ends, or more than a line.
+local WORDS = {["true"] = true, ["false"] = false}
+local function arguments(line)
+  line = chomp(line)
+  if line:find("\n", 1, true) then
+    return nil
+  end
+  local words, at = {n = 0}, line:find("%S")
+  while at do
+    local word, last
+    if line:sub(at, at) == '"' then
+      last = at + 1
+      while line:sub(last, last) ~= '"' do
+        if last > #line then
+          return nil
+        end
+        last = last + (line:sub(last, last) == "\\" and 2 or 1) -- (a \ and what it escapes)
+      end
+      if line:find("^%S", last + 1) then
+        return nil
+      end
+      word = line:sub(at + 1, last - 1):gsub("\\(.)", "%1")
+    else
+      last = select(2, line:find("^%S+", at))
+      word = line:sub(at, last)
+      if WORDS[word] ~= nil then
+        word = WORDS[word]
+      else
+        word = tonumber(word) or word
+      end
+    end
+    words.n = words.n + 1
+    words[words.n] = word
+    at = line:find("%S", last + 1)
+  end
+  return words
+end
+
+-- A device's method called for a file ('now': it mustn't wait): true and its values; k.BLOCK; or nil, why, an errno
+-- and the failure.
+local function call(device, now, method, ...)
+  local answer = table.pack(k.call(device, now, method, ...))
+  if answer[1] then
+    return table.unpack(answer, 1, answer.n)
+  end
+  local failure = answer[4]
+  local errno = answer[3] or failure.why == "fault" and "EIO"
+    or failure.why == "not_found" and failure.kind == "device" and "ENODEV" or "EINVAL"
+  local _, why = fail(errno)
+  return nil, why, errno, failure
+end
+
+-- A method called with a line's words, its answer dropped (a handle, closed).
+local function command(device, now, method, line)
+  local words = arguments(line)
+  if not words then
+    return fail("EINVAL")
+  end
+  local ok, answer, errno, failure = call(device, now, method, table.unpack(words, 1, words.n))
+  if not ok then
+    return nil, answer, errno, failure
+  elseif type(answer) == "userdata" then
+    k.invoke(answer, "close")
+  end
+  return ok
+end
+
+-- A device's own files, its type's driver's (lib/modules/drivers/<type>.lua), loaded when one is first looked
+-- for: by path under its directory ("north/level"), each {get, text, set, line}. get: the method it's read by;
+-- text: what it says, from what that answers (without one, the first thing it answers); set, for one that can
+-- be written: the method the line's words are given to, or a function of its one word giving the method and
+-- its arguments; line: the whole line is one argument.
+local drivers = {}
+local function filesof(device)
+  local type = kind(device)
+  drivers[type] = drivers[type] or k.driver(type) or {}
+  return drivers[type]
+end
+
+-- What a driver's file is: {file = its text, write = a line written}.
+local function attribute(device, about)
+  local node = {file = function(now)
+    local answer = table.pack(call(device, now, about.get))
+    if answer[1] ~= true then
+      return table.unpack(answer, 1, answer.n)
+    end
+    local value = answer[2]
+    if about.text then
+      value = about.text(table.unpack(answer, 2, answer.n))
+    end
+    return ((value == nil or value == "") and NONE or tostring(value)) .. "\n"
+  end}
+  if about.set then
+    node.write = function(now, line)
+      local words = about.line and {chomp(line), n = 1} or arguments(line)
+      if not words then
+        return fail("EINVAL")
+      elseif type(about.set) == "function" and words.n > 1 then
+        return fail("EINVAL") -- (a file is one value)
+      elseif type(about.set) == "function" then
+        return call(device, now, about.set(table.unpack(words, 1, words.n)))
+      end
+      return call(device, now, about.set, table.unpack(words, 1, words.n))
+    end
+  end
+  return node
+end
+
+-- What's in a directory of a device's own files ('at': "", or "north/"), each once.
+local function entriesof(device, at)
+  local entries, seen = {}, {}
+  for path in pairs(filesof(device)) do
+    local name, more = path:sub(#at + 1):match("^([^/]+)(/?)")
+    if path:sub(1, #at) == at and not seen[name] then
+      seen[name] = true
+      entries[#entries + 1] = {name = name, type = more == "/" and "directory" or "file"}
+    end
+  end
+  table.sort(entries, function(a, b)
+    return a.name < b.name
+  end)
+  return entries
 end
 
 -- The EEPROM's boot variables, by file name ("Boot0001", "BootOrder", "BootNext"), each its text.
@@ -297,7 +438,7 @@ local function queues(device, parts)
   return nil
 end
 
--- What a path names: {dir = entries()} or {file = text()}, or nil.
+-- What a path names: {dir = entries()} or {file = text(now), write = a line written(now, line)}, or nil.
 local function find(path)
   local parts = {}
   for part in path:gmatch("[^/]+") do
@@ -345,7 +486,8 @@ local function find(path)
       if next(device.queues) then
         entries[#entries + 1] = {name = QUEUES, type = "directory"}
       end
-      return entries
+      local own = entriesof(device, "")
+      return table.move(own, 1, #own, #entries + 1, entries)
     end}
   elseif parts[4] == QUEUES then
     return queues(device, parts)
@@ -360,17 +502,29 @@ local function find(path)
   elseif #parts == 4 then
     for _, attribute in ipairs(ATTRIBUTES) do
       if attribute == parts[4] then
-        return {file = function() return tostring(device[attribute] or "-") .. "\n" end}
+        return {file = function() return tostring(device[attribute] or NONE) .. "\n" end,
+          write = attribute == LABEL and function(now, line)
+            return call(device, now, "setLabel", chomp(line))
+          end or nil}
       end
     end
   elseif #parts == 5 and parts[4] == METHODS then
     for _, name in ipairs(methods(device)) do
       if name == parts[5] then
-        return {file = function() return about(device, name) end}
+        return {file = function() return about(device, name) end, write = function(now, line)
+          return command(device, now, name, line)
+        end}
       end
     end
+    return nil
   end
-  return nil
+  local path = table.concat(parts, "/", 4)
+  local own = filesof(device)[path]
+  if own then
+    return attribute(device, own)
+  end
+  local entries = entriesof(device, path .. "/")
+  return #entries > 0 and {dir = function() return entries end} or nil
 end
 
 function fs:open(path, mode)
@@ -379,25 +533,41 @@ function fs:open(path, mode)
     return fail("ENOENT")
   elseif node.dir then
     return fail("EISDIR")
-  elseif mode:find("[wa+]") then
+  end
+  local reads, writes = mode:find("[r+]") ~= nil, mode:find("[wa+]") ~= nil
+  if writes and not node.write then
     return fail("EACCES") -- (read only)
   end
-  local text, at = node.file(), 0
+  local text, at = nil, 0
   return {
     type = "file",
     events = function(self)
-      return {IN = true}
+      return {IN = true, OUT = writes}
     end,
-    read = function(self, n)
+    read = reads and function(self, n)
+      if not text then
+        local got, why, errno, failure = node.file(self.nonblock)
+        if got == k.BLOCK or not got then
+          return got, why, errno, failure
+        end
+        text = got
+      end
       local chunk = text:sub(at + 1, at + n)
       at = at + #chunk
       return chunk
-    end,
+    end or nil,
+    write = writes and function(self, line) -- (each write is one setting, or one call)
+      local ok, why, errno, failure = node.write(self.nonblock, line)
+      if ok == k.BLOCK or not ok then
+        return ok, why, errno, failure
+      end
+      return #line
+    end or nil,
     seek = function(self, whence, offset)
       if whence ~= "set" or offset ~= 0 then
         return fail("ESPIPE")
       end
-      at = 0
+      text, at = nil, 0
       return 0
     end,
   }
@@ -410,7 +580,7 @@ function fs:stat(path)
   elseif node.dir then
     return {type = "directory", size = 0, modified = 0}
   end
-  return {type = "file", size = #node.file(), modified = 0}
+  return {type = "file", size = SIZE, modified = 0}
 end
 
 function fs:list(path)

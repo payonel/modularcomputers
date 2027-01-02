@@ -24,7 +24,7 @@ hidden: true
 
 ## Exit status
 
-Always 0.
+0, or 1 when the words could not be written (a file in <em>/sys</em> that refuses them).
 
 ## Examples
 

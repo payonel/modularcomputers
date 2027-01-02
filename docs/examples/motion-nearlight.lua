@@ -14,7 +14,7 @@ local LOOK = 0.25    -- seconds between looks
 
 local sensor = assert(devices.open("motion0"))
 local card = assert(devices.open("redstone0"))
-card.listen("events") -- (not how its sets went: this program doesn't read that)
+card.subscribe("events") -- (not how its sets went: this program doesn't take that)
 
 -- The distance of the nearest event waiting, or nil if there are none.
 local function nearest()
