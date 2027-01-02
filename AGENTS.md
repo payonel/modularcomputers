@@ -246,6 +246,8 @@ blank, and its files leave the world save when the player takes it.
   call). Screens and hubs carry the connection on; other devices end it. A Bluetooth link is a cable
   with no length: any distance in a dimension, no power, network cards' frames crossing it as a cable
   (the user's: its price is its recipe's).
+- **A hub's slots are for cards, a disk's place is a disk slot** (the user's): a case's, a robot's or a Disk
+  Station's.
 - **A device behind another is on the bus only while its host is** (a Disk Station's disks behind
   the station, as a dock's drives): `Cabled.host` names the host, and `BusOrder` keeps the device
   off, shown offline, whenever its host is disconnected, missing or another board's, and off when
