@@ -105,6 +105,19 @@ class BootVariablesTest {
 		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, "/Ã(", null))).as("not UTF-8").containsEntry("expected", "printable");
 	}
 
+	@Test
+	void theConsolesTerminalsAreIdsNoneTwiceAndEveryOtherChangeKeepsThem() throws Exception {
+		BootVariables vars = BootVariables.EMPTY.withConsole(List.of(DISK, OTHER));
+		assertThat(vars.console()).containsExactly(DISK, OTHER);
+		assertThat(refused(() -> vars.withConsole(List.of(DISK, "exp:0")))).isEqualTo(Map.of("why", "bad_argument", "argument", 2L, "value", "exp:0", "expected", "terminal_id"));
+		assertThat(refused(() -> vars.withConsole(List.of(DISK, DISK)))).isEqualTo(Map.of("why", "bad_argument", "argument", 2L, "value", DISK, "expected", "distinct_terminals"));
+		List<String> many = java.util.stream.IntStream.rangeClosed(0, BootVariables.TERMINALS).mapToObj(i -> "id:" + new java.util.UUID(0, i)).toList();
+		assertThat(refused(() -> vars.withConsole(many))).isEqualTo(Map.of("why", "limit", "of", "terminals", "max", (long) BootVariables.TERMINALS));
+		BootVariables changed = vars.withEntry(0, DISK, null, null).withOrder(List.of(0L)).withNext(0).withRestoreOnPowerLoss(true).withoutEntry(0);
+		assertThat(changed.console()).containsExactly(DISK, OTHER);
+		assertThat(changed.withConsole(List.of()).console()).isEmpty();
+	}
+
 	/** A change the variables refuse, as its failure's table. */
 	private interface Change {
 		Object apply() throws BootVariables.Invalid;

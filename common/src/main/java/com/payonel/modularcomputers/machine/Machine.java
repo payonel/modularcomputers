@@ -518,6 +518,7 @@ public final class Machine {
 		executedThisTick = false;
 		tickedAt = board.chassis().time();
 		board.bus().devices().forEach(this::supply);
+		board.virtualBus().console().start(board.eeprom().map(eeprom -> eeprom.nvram().console()).orElse(List.of()));
 		memoryAtStart = board.chassis().memory();
 		cpuAtStart = cpu.get();
 		cpuUnknown = false;
@@ -581,6 +582,8 @@ public final class Machine {
 				abort(Shutdown.Cause.UNSAVED, UNSAVED); // (nothing came of it: never on with nothing running)
 				return;
 			}
+			var console = board.virtualBus().console();
+			console.resumed().forEach(console::redraw); // (its terminals are found again)
 			setAccepting(true); // it goes on: what its devices kept for it (saved with them) stays
 			board.bus().resume(); // (and it hears which came and went meanwhile)
 		} catch (RuntimeException e) {
@@ -681,7 +684,7 @@ public final class Machine {
 			}
 		}
 		var console = board.virtualBus().console();
-		console.busChanged();
+		List<Terminal> joined = console.busChanged();
 		if (!powered) {
 			return;
 		}
@@ -702,11 +705,8 @@ public final class Machine {
 				} // (but what it kept as its chunk unloaded and loaded again is)
 				entry.getValue().accepting(true);
 			}
-			// A terminal that joined is in the console's group: it gets the console drawn on it.
-			if (entry.getValue() instanceof Terminal terminal && console.isBound(entry.getKey())) {
-				console.redraw(terminal);
-			}
 		}
+		joined.forEach(console::redraw); // (into the console's group: it's drawn on them)
 		publishInterrupts(); // the bus changed: news of its own
 	}
 

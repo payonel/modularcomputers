@@ -86,6 +86,8 @@ public final class BoardAssembly {
 	private ItemStack installedCpu;
 	private static final String DISPLAY = "display";
 	private static final String CONSOLE = "console";
+	/** What a running computer's console keeps besides its screen ({@link ConsoleSplitter#saved}). */
+	private static final String CONSOLE_GROUP = "console_group";
 	/** The saved external bus order. */
 	private static final String BUS_EXTERNAL = "bus_external";
 	private static final String KNOWN = "known";
@@ -1104,6 +1106,9 @@ public final class BoardAssembly {
 			for (Map.Entry<String, Device> device : soldered.entrySet()) {
 				DeviceSave.save(output, device.getKey(), device.getValue());
 			}
+			if (machine.isPowered()) {
+				DeviceSave.save(output, CONSOLE_GROUP, machine.board().virtualBus().console().saved());
+			}
 			DeviceSave.save(output, BUS_NEWS, machine.board().bus().saved()); // (what came and went, untold yet, and what its program knows is there)
 		}
 		ScreenSave.save(output, DISPLAY, display);
@@ -1147,7 +1152,9 @@ public final class BoardAssembly {
 		DeviceSave.read(input, BUS_NEWS).ifPresent(tag -> machine.board().bus().restore(DeviceSave.values(tag)));
 		ConsoleSplitter console = machine.board().virtualBus().console();
 		ScreenSave.load(input, CONSOLE, console.screen(), console.decoder());
-		console.restored();
+		if (machine.isPowered()) {
+			console.restored(DeviceSave.read(input, CONSOLE_GROUP).map(DeviceSave::values).orElse(Map.of()));
+		}
 		savedProgram = input.read(PROGRAM, Codec.BYTE_BUFFER).map(buffer -> {
 			byte[] bytes = new byte[buffer.remaining()];
 			buffer.get(bytes);

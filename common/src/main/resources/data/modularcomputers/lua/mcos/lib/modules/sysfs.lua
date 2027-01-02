@@ -26,6 +26,7 @@
 --   /sys/firmware/efi/efivars/BootOrder     an entry's number a line, in order
 --   /sys/firmware/efi/efivars/BootNext      (while it's set)
 --   /sys/firmware/efi/efivars/BootCurrent   the entry booted (when one was: not by the fallback)
+--   /sys/firmware/efi/efivars/ConOut        the screens the console uses, an id a line (while there's a list)
 --   /sys/firmware/efi/efivars/RestoreOnPowerLoss  on or off (it powers itself back on when power returns)
 -- And why the computer last stopped, as its board recorded it (a chipset's power-failure flags), a
 -- value a file: an abort's cause and what it said, read after the next boot:
@@ -256,6 +257,10 @@ local function efivars()
         local got, restore = board.invoke(device.id, "getRestoreOnPowerLoss")
         if got then
           vars.RestoreOnPowerLoss = restore and "on\n" or "off\n"
+        end
+        local listed, screens = board.invoke(device.id, "getConsole")
+        if listed and #screens > 0 then
+          vars.ConOut = table.concat(screens, "\n") .. "\n"
         end
       end
       break

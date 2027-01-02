@@ -35,13 +35,19 @@ discipline sits in between: it echoes what you type, edits the line, turns Ctrl+
 time or, with the line discipline's raw mode (`stty`, `TCSETS`), as they come. The tty's ioctls
 (`TCGETS`, `TCSETS`, `TIOCGWINSZ` for its columns and rows) are in [the sys library](/mcos/sys-api/).
 
+### The console
+
 Terminals are grouped into the **console**: mcos reads the keys typed at any of them and writes to
 all of them through `/dev/console`. The console's size is the largest every terminal in the group
 can show. See [/dev](/mcos/dev/).
 
+Every terminal is in the group, unless the EEPROM lists the ones to use:
+see [the console's screens](/devices/eeprom/#the-consoles-screens). One that's left out is its own largest size, and shows only what
+programs write to its file.
+
 Each terminal also has a file of its own, `/dev/terminal0` (`terminal1` for the next), which skips the tty: what's written
-reaches that one terminal, raw (no `\r` added), from a program with no terminal of its own too (a service). Every terminal is in
-the console's group, so what the console writes shows there as well.
+reaches that one terminal, raw (no `\r` added), from a program with no terminal of its own too (a service). On a
+terminal in the console's group, what the console writes shows as well.
 
 ```sh
 echo hello > /dev/terminal0

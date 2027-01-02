@@ -312,6 +312,102 @@ public class CableGameTest {
 			.thenSucceed();
 	}
 
+	/** The computer unloaded with its chunk and loaded again, its screens' chunk loaded all along. */
+	private static CaseBlockEntity reloaded(GameTestHelper helper, CaseBlockEntity computer) {
+		var registries = helper.getLevel().registryAccess();
+		BlockPos at = computer.getBlockPos();
+		var saved = computer.saveWithFullMetadata(registries);
+		helper.getLevel().removeBlockEntity(at);
+		helper.getLevel().setBlockEntity(BlockEntity.loadStatic(at, helper.getLevel().getBlockState(at), saved, registries));
+		return helper.getBlockEntity(COMPUTER, CaseBlockEntity.class);
+	}
+
+	/** Writes near the console's top left and near a tier 3's bottom right, then waits for ever: Lua, so it's saved with the world. */
+	private static final String WRITES_FAR = """
+		board.invoke("console", "write", "hello\\27[45;150Hfar")
+		while true do board.waitForInterrupt(nil, "console") end
+		""";
+
+	/** The row {@link #WRITES_FAR} writes on, from 0: one no smaller screen has. */
+	private static final int FAR = 44;
+
+	private static boolean showsFar(Terminal display) {
+		return display.buffer().resolution().rows() > FAR && display.buffer().row(FAR).contains("far");
+	}
+
+	private static ItemStack chip(String program) {
+		ItemStack eeprom = new ItemStack(ModItems.EEPROM);
+		eeprom.set(com.payonel.modularcomputers.item.ModComponents.EEPROM_IMAGE, program);
+		return eeprom;
+	}
+
+	/** A computer whose only screen is cabled finds it a tick after it loads: its console is as it was all the same. */
+	@GameTest(maxTicks = 400)
+	public void aConsoleOnACabledScreenKeepsItsSizeAndTextOverALoad(GameTestHelper helper) {
+		CaseBlockEntity computer = computer(helper, COMPUTER, true);
+		computer.parts().setItem(CaseMenu.EXP_SLOTS, ItemStack.EMPTY);
+		computer.parts().setItem(CaseMenu.EEPROM_SLOT, chip(WRITES_FAR));
+		ScreenBlockEntity screen = wiredScreen(helper);
+		var largest = screen.terminal().maximum();
+		CaseBlockEntity[] loaded = new CaseBlockEntity[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(onBus(computer, screen), "found"))
+			.thenExecute(computer::pressPower)
+			.thenWaitUntil(() -> helper.assertTrue(showsFar(screen.terminal()), "it runs"))
+			.thenExecute(() -> loaded[0] = reloaded(helper, computer))
+			.thenWaitUntil(() -> helper.assertTrue(onBus(loaded[0], screen), "found again"))
+			.thenIdle(5)
+			.thenExecute(() -> {
+				var console = loaded[0].machine().board().virtualBus().console();
+				helper.assertTrue(loaded[0].machine().isPowered(), "still on");
+				helper.assertValueEqual(console.size(), largest, "the console's size after the load");
+				helper.assertValueEqual(screen.terminal().buffer().resolution(), largest, "its screen's");
+				helper.assertTrue(console.screen().row(FAR).contains("far") && showsFar(screen.terminal()), "its text");
+			})
+			.thenSucceed();
+	}
+
+	/**
+	 * A chip listing the cabled screen for the console: it's on that screen alone, not on the
+	 * computer's own, over a load too, the list on the chip's item.
+	 */
+	@GameTest(maxTicks = 400)
+	public void theConsoleIsOnTheScreensItsChipListsOverALoad(GameTestHelper helper) {
+		CaseBlockEntity computer = computer(helper, COMPUTER, true);
+		ScreenBlockEntity screen = wiredScreen(helper);
+		computer.parts().setItem(CaseMenu.EEPROM_SLOT, chip(WRITES_FAR));
+		CaseBlockEntity[] loaded = new CaseBlockEntity[1];
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertTrue(onBus(computer, screen), "found"))
+			.thenExecute(() -> {
+				var set = computer.machine().board().eeprom().orElseThrow()
+					.setConsole(new com.payonel.modularcomputers.runtime.Arguments(List.of("id:" + screen.id())));
+				helper.assertTrue(!set.failed(), "listed");
+				helper.assertValueEqual(computer.parts().getItem(CaseMenu.EEPROM_SLOT).get(com.payonel.modularcomputers.item.ModComponents.NVRAM).console(),
+					List.of("id:" + screen.id()), "on its item");
+				computer.pressPower();
+			})
+			.thenWaitUntil(() -> helper.assertTrue(showsFar(screen.terminal()), "it runs"))
+			.thenExecute(() -> {
+				helper.assertTrue(computer.terminal().buffer().isBlank(), "not on its own screen");
+				loaded[0] = reloaded(helper, computer);
+			})
+			.thenWaitUntil(() -> helper.assertTrue(onBus(loaded[0], screen), "found again"))
+			.thenIdle(5)
+			.thenExecute(() -> {
+				helper.assertTrue(loaded[0].machine().isPowered(), "still on");
+				helper.assertTrue(loaded[0].terminal().buffer().isBlank(), "still not on its own screen");
+				helper.assertTrue(showsFar(screen.terminal()), "as it was");
+				helper.assertValueEqual(loaded[0].parts().getItem(CaseMenu.EEPROM_SLOT).get(com.payonel.modularcomputers.item.ModComponents.NVRAM).console(),
+					List.of("id:" + screen.id()), "the list, loaded");
+				loaded[0].pressPower();
+				loaded[0].pressPower();
+			})
+			.thenWaitUntil(() -> helper.assertTrue(showsFar(screen.terminal()), "on that screen at the next power-on"))
+			.thenExecute(() -> helper.assertTrue(loaded[0].terminal().buffer().isBlank(), "and not on its own"))
+			.thenSucceed();
+	}
+
 	@GameTest
 	public void screensAndCablesDropThemselves(GameTestHelper helper) {
 		ScreenBlockEntity screen = screen(helper, new BlockPos(1, 1, 1), Direction.SOUTH);

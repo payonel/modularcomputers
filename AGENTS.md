@@ -229,6 +229,11 @@ blank, and its files leave the world save when the player takes it.
   parts view marks the disk it boots, read from the EEPROM item in the slot, so the mark is the
   chip's. In mcos: `efibootmgr` writes them (the chip's methods, through `/dev/eeprom`), and
   `/sys/firmware/efi/efivars` reads them, text a file each, plain names (no vendor GUIDs).
+- **The console's screens are the EEPROM's NVRAM too** (UEFI's `ConOut`; the user's, 2027-01-01): `setConsole(id, ...)` lists
+  them by id, none for every screen; only ids, never what's on a screen. Read at power-on; `bind` and `unbind`
+  change the group till the power goes. While none listed is on the bus, every screen is used, so there's always one to type
+  at; a new screen doesn't join a console with a list. Nothing in the world clears it: only `setConsole()`, or crafting the chip alone.
+  In mcos, `/sys/firmware/efi/efivars/ConOut`, and the method's file in `/sys`.
 - **Devices have several names**, as on a real system: a slot path (`sata:0`, `exp:1`), an id
   (`id:<uuid>`, however connected), and virtual names (`console`, UEFI's ConSplitter). The bus keys
   a device by its address (a part's slot path, a cabled device's id); its other names are aliases.
@@ -738,7 +743,7 @@ and the signal went out; a frame too long never does); any tier hears any other.
   (the user's pick, knowing 160×50 is small; no multiblock screens). A program resizes with
   xterm's sequence (`ESC[8;rows;cols t`; `18t`/`19t` report size and largest; `resize` is xterm's
   tool); nothing is wrapped again. The console's group is one size, the largest every member can
-  show (UEFI's ConSplitter's common mode). Tests that look at pixels size the console 50×16 first
+  show (UEFI's ConSplitter's common mode), chosen at power-on and kept: a smaller screen makes it smaller only while it's in the group. Tests that look at pixels size the console 50×16 first
   (`TestPrograms.READABLE`): sub-pixel text is flaky to count.
 - **Each tier's font** (`TerminalFonts`): tiers 1 and 2, whose cells are big, draw in Unifont
   (Minecraft's `uniform`, finer magnified); tier 3 on a block's face, small cells, in the default
@@ -1472,6 +1477,10 @@ What's easy to get wrong here, and why, each with the test that catches it:
   items put in one after the other end a wait together: a test wanting both has its program wait for a key
   typed after them. (`aLateReaderIsToldAllItLostAndAnotherLosesNothing`,
   `anIdGivenTwiceIsOneEntryWithBothItsQueues`)
+- **A loaded computer's bus isn't all there till its first tick:** its cables are looked along then, so what's worked out from the
+  bus before (the console's size, who's in its group) is worked out from a part of it, and what's kept is lost. It waits for
+  the program to go on (`ConsoleSplitter.resumed`). (`aConsoleOnACabledScreenKeepsItsSizeAndTextOverALoad`,
+  `itsGroupAndSizeGoOnAfterALoad`)
 - **Unloading isn't stopping:** "your program's gone" and "your program's saved" are two calls
   (`accepting(false)`, `suspend`): a cabled device still loaded keeps its results for a computer whose
   chunk unloads, and a computer loaded before its cables are walked isn't told they all left.

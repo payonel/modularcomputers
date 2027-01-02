@@ -11,7 +11,7 @@ page is what's under it.
 
 ## What is in /dev
 
-- `console`: the board's console, which merges every terminal on the bus. See [Names](/concepts/names/).
+- `console`: the board's console, which merges the terminals on the bus: every one, or [those the EEPROM lists](/devices/eeprom/#the-consoles-screens). See [Names](/concepts/names/).
 - `tty`: the terminal of the process that opens it.
 - `null` and `zero`: `null` takes what's written and reads as empty; `zero` reads as zero bytes.
 - One file for each device on the [bus](/concepts/bus/), named by type and place: `eeprom`,
@@ -370,7 +370,7 @@ cat /sys/class/power_supply/BAT0/status
 ```
 
 `/sys/firmware/efi/efivars` has the EEPROM's boot variables, a file each (`Boot0001`, `BootOrder`,
-`BootNext`, `BootCurrent`, `RestoreOnPowerLoss`), as Linux's efivarfs; see [EEPROM](/devices/eeprom/) and
+`BootNext`, `BootCurrent`, `ConOut`, `RestoreOnPowerLoss`), as Linux's efivarfs; see [EEPROM](/devices/eeprom/) and
 [`efibootmgr`](/programs/efibootmgr/). `/sys/firmware/last_shutdown` has why the computer last
 stopped (`cause`, `message`, `time`), as its board recorded it; see [aborts](/hardware/cpu/#aborts).
 

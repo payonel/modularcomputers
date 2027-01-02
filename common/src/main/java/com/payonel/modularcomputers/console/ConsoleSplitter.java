@@ -1,6 +1,7 @@
 package com.payonel.modularcomputers.console;
 
 import com.payonel.modularcomputers.bus.Bus;
+import com.payonel.modularcomputers.bus.Device;
 import com.payonel.modularcomputers.device.Terminal;
 import com.payonel.modularcomputers.display.Resolution;
 import com.payonel.modularcomputers.display.TextBuffer;
@@ -11,6 +12,7 @@ import com.payonel.modularcomputers.runtime.Result;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -26,22 +28,29 @@ import java.util.Set;
  * Linux virtual console's buffer, and redraws that onto a terminal that joins the group, as tmux
  * or screen redraws a terminal that attaches.
  * <p>
- * <b>Its group:</b> every terminal on the bus is in it (bound) by default. A member stays a device
+ * <b>Its group:</b> every terminal on the bus is in it (bound), or, when the EEPROM's NVRAM lists
+ * some (UEFI's {@code ConOut}; the user's, 2027-01-01), those it lists, as read at power-on
+ * ({@link #start}); while none of them is on the bus, every terminal all the same, so a computer
+ * is never left with nowhere to type. A member stays a device
  * of its own, as each ConIn device keeps its own protocol under UEFI's splitter: its keys raise its
  * own interrupt as well as the console's, and a program may read it directly, racing the console
  * for its keys (each key goes to whichever reads first; user, 2026-10-13). A program can
  * {@link #unbind} one to use it on its own: the console stops writing to it and reading from it
  * (what's on it stays), and takes it back with {@link #bind}, redrawing itself onto it (names from
- * Linux's vtconsole; UEFI sets its members from NVRAM instead). An unbound terminal stays unbound
- * while it's on the bus; one that leaves and comes back is a new arrival and joins the group again.
+ * Linux's vtconsole). Both last until the power goes, and while the terminal's on the bus; one that
+ * leaves and comes back is a new arrival, in the group or not as the NVRAM's list says.
  * <p>
  * <b>Its size</b> (user, 2026-10-21): one for the whole group, the largest every member can show,
  * as UEFI's splitter sets every console device to a mode they all have. Each member is capped at
  * the group's largest while it's in the group, and set to the console's size when it joins. Its
  * size is the group's largest when it's first chosen (at power-on, once it has members), and kept
- * from then on, a save included. A
- * program makes it smaller, or larger again up to that, with xterm's resize sequence, which every
- * member follows within the same cap. Taken out of the group, a terminal may be its own largest.
+ * from then on, a save included: a smaller member makes it smaller only while it's in the group,
+ * and with no members it stays as it was. A
+ * program makes it smaller, or larger again up to the group's largest, with xterm's resize sequence,
+ * which every member follows within the same cap. Taken out of the group, a terminal may be its own largest.
+ * <p>
+ * <b>Over a load</b> its computer finds its cabled terminals again only as it first ticks: till its
+ * program goes on ({@link #resumed}) the console keeps what it had and its group isn't worked out.
  */
 public final class ConsoleSplitter {
 	/** The size reported when no terminal is attached; never 0x0, so callers need no special case. */
@@ -53,34 +62,56 @@ public final class ConsoleSplitter {
 	private final VtDecoder decoder = new VtDecoder(screen, reply -> {
 		// the console's own copy answers nobody: the terminals answer for themselves
 	});
-	/** The bus addresses of terminals taken out of the group. */
+	/** The NVRAM's list as the computer powered on: terminals by id (none: every one). */
+	private List<String> chosen = List.of();
+	/** The bus addresses of the {@link #chosen} terminals that are on the bus (none: every terminal is in the group). */
+	private Set<String> listed = Set.of();
+	/** The bus addresses of terminals a program put in the group, listed or not. */
+	private final Set<String> bound = new HashSet<>();
+	/** The bus addresses of terminals a program took out of the group. */
 	private final Set<String> unbound = new HashSet<>();
 	/** The group as it was last settled ({@link #settle}). */
 	private List<Terminal> group = List.of();
 	/** The largest every member can show (or {@link #HEADLESS} with none): its members' cap, and its own. */
 	private Resolution common = HEADLESS;
-	/** Its size was chosen (with members), or restored from a save: kept from then on, within the group's largest. */
-	private boolean sized;
+	/** The size chosen for it (at power-on, by a program, or restored from a save), within the group's largest; null till it has members. */
+	private Resolution wanted;
+	/** {@link #settle} is making it a size: none a program chose. */
+	private boolean settling;
+	/** Loaded on, its program not going on yet: its bus isn't all there. */
+	private boolean loading;
 
 	public ConsoleSplitter(Bus bus) {
 		this.bus = bus;
 		decoder.sizing(() -> common, () -> {
+			if (!settling) {
+				wanted = screen.resolution();
+			}
 		});
 		settle(); // (a bus may come with terminals)
 	}
 
-	/** Its size: what it and every terminal in its group show (its copy's), or {@link #HEADLESS} without any. */
+	/** Its size: what it and every terminal in its group show (its copy's); {@link #HEADLESS} till it has had any. */
 	public Resolution size() {
-		return group.isEmpty() ? HEADLESS : screen.resolution();
+		return screen.resolution();
 	}
 
 	/**
 	 * After its group may have changed: the group's largest is worked out again and caps every
 	 * member (one that left the group is let go); a member that joined is set to the console's size,
-	 * which is the group's largest when the group was empty before.
+	 * which is the group's largest when it's had no members before. Returns those that joined: the
+	 * console is to be drawn on them ({@link #redraw}), once they have power.
 	 */
-	private void settle() {
+	private List<Terminal> settle() {
+		Set<String> here = new HashSet<>();
+		bus.forEach((address, device) -> {
+			if (device instanceof Terminal && chosen.contains(bus.id(address))) {
+				here.add(address);
+			}
+		});
+		listed = here;
 		List<Terminal> now = terminals();
+		List<Terminal> joined = now.stream().filter(terminal -> !group.contains(terminal)).toList();
 		for (Terminal left : group) {
 			if (!now.contains(left)) {
 				left.cap(null); // its own largest again
@@ -92,11 +123,17 @@ public final class ConsoleSplitter {
 			columns = Math.min(columns, terminal.maximum().columns());
 			rows = Math.min(rows, terminal.maximum().rows());
 		}
-		common = now.isEmpty() ? HEADLESS : new Resolution(columns, rows);
-		Resolution size = !sized ? common
-			: new Resolution(Math.min(screen.resolution().columns(), common.columns()), Math.min(screen.resolution().rows(), common.rows()));
-		sized |= !now.isEmpty();
+		if (now.isEmpty()) {
+			common = wanted == null ? HEADLESS : screen.resolution();
+		} else {
+			common = new Resolution(columns, rows);
+			wanted = wanted == null ? common : wanted;
+		}
+		Resolution size = now.isEmpty() ? common
+			: new Resolution(Math.min(wanted.columns(), common.columns()), Math.min(wanted.rows(), common.rows()));
+		settling = true;
 		decoder.resize(size);
+		settling = false;
 		for (Terminal terminal : now) {
 			terminal.cap(common);
 			if (!group.contains(terminal) || !terminal.buffer().resolution().equals(size)) {
@@ -104,6 +141,7 @@ public final class ConsoleSplitter {
 			}
 		}
 		group = now;
+		return joined;
 	}
 
 	/** The console's own copy of what it shows; save it with {@link #decoder()}'s state. */
@@ -150,32 +188,96 @@ public final class ConsoleSplitter {
 		return queues;
 	}
 
-	/** Whether the device at {@code address} is in the group (terminals are, unless unbound). */
+	/** Whether the terminal at {@code address} is in the group: unless a program took it out, when it's listed, or put there by a program, or none listed is on the bus. */
 	public boolean isBound(String address) {
-		return !unbound.contains(address);
+		return !unbound.contains(address) && (listed.isEmpty() || listed.contains(address) || bound.contains(address));
 	}
 
 	/**
 	 * The bus changed: devices that left are forgotten, so if they come back they're new
-	 * arrivals, in the group again.
+	 * arrivals. Returns the terminals that joined the group, for the console to be drawn on
+	 * ({@link #redraw}): new ones, and, as the last one listed leaves, those there already.
 	 */
-	public void busChanged() {
-		unbound.retainAll(bus.addresses());
+	public List<Terminal> busChanged() {
+		if (loading) {
+			// One that leaves meanwhile (a part waiting for its slot's hold) lost what it showed: it joins afresh.
+			List<Device> devices = bus.devices();
+			group = group.stream().filter(devices::contains).toList();
+			return List.of();
+		}
+		List<String> here = bus.addresses();
+		bound.retainAll(here);
+		unbound.retainAll(here);
+		return settle();
+	}
+
+	/**
+	 * Power's on: its group is the terminals {@code listed} by the NVRAM, by id (none: every one),
+	 * worked out afresh, its size too. A terminal left out is on its own, at its own largest size.
+	 */
+	public void start(List<String> listed) {
+		forget();
+		chosen = List.copyOf(listed);
 		settle();
+		bus.forEach((address, device) -> {
+			if (device instanceof Terminal terminal && !isBound(address)) {
+				terminal.cap(null);
+				terminal.resize(terminal.maximum());
+			}
+		});
 	}
 
 	/** Power's gone: a blank copy, the cursor home, every terminal back in the group, which settles afresh. */
 	public void reset() {
-		unbound.clear();
+		forget();
 		decoder.reset();
-		group = List.of();
-		sized = false;
 		settle();
 	}
 
-	/** Its copy came back from a save, at the size it had: kept. */
-	public void restored() {
-		sized = true;
+	private void forget() {
+		chosen = List.of();
+		bound.clear();
+		unbound.clear();
+		group = List.of();
+		wanted = null;
+		loading = false;
+	}
+
+	private static final String CHOSEN = "chosen";
+	private static final String BOUND = "bound";
+	private static final String UNBOUND = "unbound";
+	private static final String COLUMNS = "columns";
+	private static final String ROWS = "rows";
+
+	/** What a running computer's save keeps of it besides its copy: its group, as the list and programs made it, and its size. */
+	public Map<String, Object> saved() {
+		Resolution size = wanted == null ? screen.resolution() : wanted;
+		return Map.of(CHOSEN, chosen, BOUND, List.copyOf(bound), UNBOUND, List.copyOf(unbound),
+			COLUMNS, (long) size.columns(), ROWS, (long) size.rows());
+	}
+
+	/** A running computer's console came back from a save, its copy already: as it was, its group worked out once its program goes on ({@link #resumed}). */
+	public void restored(Map<String, Object> saved) {
+		chosen = names(saved.get(CHOSEN));
+		bound.clear();
+		bound.addAll(names(saved.get(BOUND)));
+		unbound.clear();
+		unbound.addAll(names(saved.get(UNBOUND)));
+		wanted = saved.get(COLUMNS) instanceof Number columns && saved.get(ROWS) instanceof Number rows
+			? new Resolution(columns.intValue(), rows.intValue()) : screen.resolution();
+		loading = true;
+	}
+
+	/** The names in a saved list (kept as a program's table is: its items by number). */
+	private static List<String> names(Object saved) {
+		java.util.Collection<?> items = saved instanceof Map<?, ?> table ? table.values() : saved instanceof java.util.Collection<?> list ? list : List.of();
+		return items.stream().map(String::valueOf).toList();
+	}
+
+	/** After a load its computer's bus is found and its program goes on: its group is worked out. Returns the terminals that joined it, as {@link #busChanged}. */
+	public List<Terminal> resumed() {
+		loading = false;
+		return busChanged();
 	}
 
 	// ---- device methods: the console as programs use it, by name on the virtual bus ----------
@@ -200,6 +302,7 @@ public final class ConsoleSplitter {
 	@Method(doc = "unbind(address): takes a terminal out of the console's group; the console stops writing to it and reading from it, and what's on it stays")
 	public Result unbind(Arguments args) {
 		return member(args.checkString(0)).map(address -> {
+			bound.remove(address);
 			unbound.add(address);
 			settle();
 			return Result.ok(true);
@@ -209,10 +312,9 @@ public final class ConsoleSplitter {
 	@Method(doc = "bind(address): puts a terminal back in the console's group, and draws the console on it")
 	public Result bind(Arguments args) {
 		return member(args.checkString(0)).map(address -> {
-			if (unbound.remove(address) && bus.device(address).orElse(null) instanceof Terminal terminal) {
-				settle(); // (it's set to the console's size)
-				redraw(terminal);
-			}
+			unbound.remove(address);
+			bound.add(address);
+			settle().forEach(this::redraw); // (set to the console's size, and drawn on, when it wasn't in it)
 			return Result.ok(true);
 		}).orElseGet(() -> Result.fail(com.payonel.modularcomputers.runtime.Failure.badArgument(1, args.checkString(0), "terminal")));
 	}

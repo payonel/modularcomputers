@@ -145,6 +145,22 @@ class BootOrderTest extends McosHarness {
 		assertThat(booted(second)).isFalse();
 	}
 
+	/** The console's screens are set by a line written to the method's file in /sys, read in efivars while there are any, and cleared by an empty line. */
+	@Test
+	void theConsolesScreensAreSetAndShownInSys() {
+		boot();
+		String set = "/sys/class/eeprom/eeprom/methods/setConsole";
+		type("echo " + ABSENT + " > " + set + "; cat /sys/firmware/efi/efivars/ConOut > /one; touch /set\r");
+		untilFile(root().resolve("set"), "");
+		assertThat(read(root().resolve("one"))).isEqualTo(ABSENT + "\n");
+		assertThat(eeprom().nvram().console()).containsExactly(ABSENT);
+		untilIdle();
+		type("echo > " + set + "; ls /sys/firmware/efi/efivars > /names; touch /cleared\r");
+		untilFile(root().resolve("cleared"), "");
+		assertThat(eeprom().nvram().console()).isEmpty();
+		assertThat(read(root().resolve("names"))).doesNotContain("ConOut");
+	}
+
 	@Test
 	void efibootmgrMakesAnEntryOrdersItAndSysShowsTheVariables() {
 		dataDisk();

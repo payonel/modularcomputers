@@ -51,6 +51,7 @@ image keeps them), as a UEFI board keeps `Boot####`, `BootOrder` and `BootNext`:
 | `Boot0000` to `Boot0007` | A boot entry: a disk by its id (`id:<uuid>`), the file on it to boot (`/init.lua` if none), and a label |
 | `BootOrder` | The entries' numbers, in the order they're tried |
 | `BootNext` | An entry to try first, next time only: the bootloader clears it as it boots |
+| `ConOut` | The screens the console uses, by their ids; none for every screen. See [below](#the-consoles-screens) |
 | `BootCurrent` | The entry that booted the computer this time; none when it booted by the fallback. Not kept in NVRAM: it's gone when the power goes, as UEFI's |
 
 They're a closed set of typed values, never free text: every change is checked by the chip, and a
@@ -70,6 +71,27 @@ computer that [aborted](/hardware/cpu/#aborts) because its power ran out powers 
 soon as it has power again, as a server in a rack does after an outage. It's the chip's setting, so
 it goes where the chip goes. Set it with `setRestoreOnPowerLoss(true)`; mcos shows it as
 `/sys/firmware/efi/efivars/RestoreOnPowerLoss` (`on` or `off`).
+
+### The console's screens
+
+A computer's [console](/devices/terminal/#the-console) is on every screen it has. To keep it on some of them, and have the
+others for your programs, list those in the NVRAM by their ids. In mcos, this keeps it on `terminal1` alone:
+
+```sh
+cat /sys/class/terminal/terminal1/id > /sys/class/eeprom/eeprom/methods/setConsole
+reboot
+```
+
+and an empty line goes back to every screen:
+
+```sh
+echo > /sys/class/eeprom/eeprom/methods/setConsole
+```
+
+Only the ids are kept, never what's on a screen. The list is read as the computer powers on, so a change waits for the next time.
+It stays on the chip whatever happens to a screen: one that's unplugged, or in a place that isn't loaded, is used again when it's
+back. While none of the listed screens is connected, the console is on every screen, so there's always one to type at. A screen crafted
+alone is a new device, with another id, so list it again.
 
 ## In mcos
 
@@ -182,6 +204,20 @@ computer's off. Fails for an entry that isn't there.
 
 Sets the entry to boot next time only, or clears it with none. The bootloader clears it as it boots
 it.
+
+### getConsole() → list
+
+The ids of the screens the console uses from power-on, in the order they were given; empty for every screen.
+
+### setConsole([terminal, ...]) → nothing
+
+Sets [the screens the console uses](#the-consoles-screens) from the next power-on: each a terminal's id (`id:<uuid>`, on the bus or
+not), at most 16. With none, every screen. Fails with `bad_argument`, its `expected` `terminal_id` for what isn't an id
+and `distinct_terminals` for one given twice; or with `limit`, `of = "terminals"`.
+
+```lua
+board.invoke("eeprom", "setConsole", "id:9a02c3e1-5b7d-4f0e-8c21-3d6e7f1a2b4c")
+```
 
 ### getRestoreOnPowerLoss() → boolean
 

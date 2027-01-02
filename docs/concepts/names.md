@@ -22,7 +22,8 @@ alone makes it a new device and clears the id. External devices are addressed by
 ## Virtual names
 
 The motherboard provides devices that always exist. `console` is the one you meet: the board's
-console, which merges every terminal on the bus into one. Writing to it writes to all of them, and
+console, which merges the terminals on the bus into one (every one, or
+[those the EEPROM lists](/devices/eeprom/#the-consoles-screens)). Writing to it writes to all of them, and
 reading from it reads the keys typed at any of them. Its name is fixed.
 
 ## mcos names

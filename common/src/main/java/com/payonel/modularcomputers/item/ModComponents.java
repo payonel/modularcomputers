@@ -119,7 +119,8 @@ public final class ModComponents {
 			ENTRY.listOf().fieldOf("entries").forGetter(Nvram::numbered),
 			Codec.INT.listOf().fieldOf("order").forGetter(com.payonel.modularcomputers.machine.BootVariables::order),
 			Codec.INT.optionalFieldOf("next", com.payonel.modularcomputers.machine.BootVariables.NONE).forGetter(com.payonel.modularcomputers.machine.BootVariables::next),
-			Codec.BOOL.optionalFieldOf("restore_on_power_loss", false).forGetter(com.payonel.modularcomputers.machine.BootVariables::restoreOnPowerLoss)
+			Codec.BOOL.optionalFieldOf("restore_on_power_loss", false).forGetter(com.payonel.modularcomputers.machine.BootVariables::restoreOnPowerLoss),
+			Codec.STRING.listOf().optionalFieldOf("console", java.util.List.of()).forGetter(com.payonel.modularcomputers.machine.BootVariables::console)
 		).apply(vars, Nvram::of));
 
 		private static java.util.List<Numbered> numbered(com.payonel.modularcomputers.machine.BootVariables vars) {
@@ -127,12 +128,12 @@ public final class ModComponents {
 		}
 
 		private static com.payonel.modularcomputers.machine.BootVariables of(java.util.List<Numbered> entries, java.util.List<Integer> order, int next,
-			boolean restore) {
+			boolean restore, java.util.List<String> console) {
 			java.util.Map<Integer, com.payonel.modularcomputers.machine.BootVariables.Entry> map = new java.util.TreeMap<>();
 			for (Numbered entry : entries) {
 				map.put(entry.number(), new com.payonel.modularcomputers.machine.BootVariables.Entry(entry.disk(), entry.path(), entry.label()));
 			}
-			return new com.payonel.modularcomputers.machine.BootVariables(map, order, next, restore);
+			return new com.payonel.modularcomputers.machine.BootVariables(map, order, next, restore, console);
 		}
 	}
 

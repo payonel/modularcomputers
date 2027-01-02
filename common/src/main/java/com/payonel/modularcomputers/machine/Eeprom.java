@@ -239,6 +239,20 @@ public final class Eeprom implements Device {
 		return change(vars -> vars.withRestoreOnPowerLoss(on));
 	}
 
+	@Method(doc = "getConsole(): the terminals the console uses from power-on, a list of their ids; an empty one: every terminal")
+	public Result getConsole(Arguments args) {
+		return Result.ok(storage.nvram().console());
+	}
+
+	@Method(doc = "setConsole([terminal, ...]): the terminals the console uses, from the next power-on, each by its id (id:<uuid>, there or not); none: every terminal")
+	public Result setConsole(Arguments args) {
+		List<String> terminals = new ArrayList<>();
+		for (int i = 0; i < args.count(); i++) {
+			terminals.add(args.checkString(i));
+		}
+		return change(vars -> vars.withConsole(terminals));
+	}
+
 	@Method(doc = "setBootNext([number]): the entry to boot next time only (the bootloader clears it as it boots); none clears it")
 	public Result setBootNext(Arguments args) {
 		long number = args.get(0) == null ? BootVariables.NONE : args.checkInteger(0);
