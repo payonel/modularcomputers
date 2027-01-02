@@ -156,8 +156,9 @@ disk (a [Disk Station](/devices/disk-station/)'s source disk).
 ### open(path[, mode]) → handle
 
 For code without an OS (not offered under mcos: see above). Opens a file. `mode` is `r` (the default), `r+`, `w`, `w+`, `a` or `a+`, as C's `fopen` (a `b` is
-ignored). A new file is made at once, empty. At most 16 files are open at once on a disk
-(`{why = "limit", of = "open_files", max = 16}`). Fails with `not_found` (`kind = "file"`),
+ignored). A new file is made at once, empty. A disk has only so many files open at
+once, all programs together (`{why = "limit", of = "open_files", max}`): the server's
+[`device.disk.open_files`](/settings/#device). Fails with `not_found` (`kind = "file"`),
 `bad_state` (`expected = "file"`: a directory), or `bad_argument` (`expected = "mode"`).
 
 The handle has its own methods, below.

@@ -106,6 +106,7 @@ public final class ModConfig {
 	public static final Setting TERMINAL_WRITE = new Setting("power.cost.terminal.write", Defaults.Power.Cost.Terminal.WRITE);
 	/** Every device's ring depth; a type's own is opt-in ({@link #ringDepthKey}), with no default of its own: this. */
 	public static final Setting RING_DEPTH = new Setting("device.ring_depth.all", Defaults.Device.RingDepth.ALL);
+	public static final Setting DISK_OPEN_FILES = new Setting("device.disk.open_files", Defaults.Device.Disk.OPEN_FILES);
 	public static final Setting MOTION_SENSOR_INTERVAL = new Setting("device.motion_sensor.interval", Defaults.Device.MotionSensor.INTERVAL);
 	public static final Setting MOTION_SENSOR_THRESHOLD = new Setting("device.motion_sensor.threshold", Defaults.Device.MotionSensor.THRESHOLD);
 	public static final Setting INTERNET_ENABLED = new Setting("internet.enabled", Defaults.Internet.ENABLED);
@@ -243,6 +244,10 @@ public final class ModConfig {
 				# .redstone, .motion, .network...), which isn't set unless you add it. Each a whole count, 1 or more.
 				""", List.of(RING_DEPTH)),
 			new Block("""
+				# A disk: how many files it has open at once, all its computer's programs together (a whole number, 0
+				# or more, 0 for no limit). Each costs the server a little memory, and no open file of its own.
+				""", List.of(DISK_OPEN_FILES)),
+			new Block("""
 				# A motion sensor: how often it looks for creatures that moved, in ticks (a tick is a twentieth of a
 				# second; a whole count, 1 or more), and how far one must have moved since its last look to be an
 				# event, in blocks along any one way (a number, 0 or more; 0 makes every creature it sees at each
@@ -350,6 +355,14 @@ public final class ModConfig {
 		return turnSpeed;
 	}
 
+	/** How many files a disk has open at once (0: no limit), as last loaded. */
+	private static volatile int openFiles = Defaults.Device.Disk.OPEN_FILES;
+
+	/** How many files a disk has open at once, 0 for no limit: read as each is opened, so a reload reaches every disk. */
+	public static int openFiles() {
+		return openFiles;
+	}
+
 	/** How often a motion sensor looks, in ticks, and how far a creature must move to count, in blocks, as last loaded. */
 	private static volatile int motionSensorInterval = Defaults.Device.MotionSensor.INTERVAL;
 	private static volatile double motionSensorThreshold = Defaults.Device.MotionSensor.THRESHOLD;
@@ -443,6 +456,7 @@ public final class ModConfig {
 		CpuCores.configure(values.count(CPU_CORES));
 		GolemWayfinder.configure(values.count(PATHFINDING_RANGE));
 		turnSpeed = values.positive(TURN_SPEED, "a number of degrees more than 0");
+		openFiles = values.whole(DISK_OPEN_FILES, "a whole number of files, 0 or more (0: no limit)");
 		motionSensorInterval = values.count(MOTION_SENSOR_INTERVAL);
 		motionSensorThreshold = values.number(MOTION_SENSOR_THRESHOLD, "a number of blocks, 0 or more");
 		InternetCard.responseBuffer(values.count(INTERNET_RESPONSE_BUFFER));

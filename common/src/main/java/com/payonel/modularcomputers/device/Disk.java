@@ -63,8 +63,6 @@ public final class Disk implements Device, Buffered {
 	public static final String RAW = "raw";
 	/** What each file or directory costs on top of its bytes, like an inode. */
 	public static final int ENTRY = 512;
-	/** Open files at once, all programs together. */
-	public static final int MAX_HANDLES = 16;
 	/** The most a read gives at once. */
 	public static final int MAX_READ = 4096;
 	/** How much of a file a handle holds to read from: what it costs the program's memory, whatever the file's size. */
@@ -827,6 +825,16 @@ public final class Disk implements Device, Buffered {
 
 	// ---- device methods: hfs -----------------------------------------------------------------
 
+	/**
+	 * Whether it has as many files open as it may, all programs together ({@code device.disk.open_files}, read as a
+	 * file is opened; 0: no limit). An open file is no file of the host's held open: it's what this disk keeps of
+	 * it, a piece to read from and what's written and not yet saved.
+	 */
+	private boolean full() {
+		int most = com.payonel.modularcomputers.config.ModConfig.openFiles();
+		return most > 0 && handles.size() >= most;
+	}
+
 	@Method(doc = "open(path[, mode]): opens a file and returns its handle; mode is r (the default), r+, w, w+, a or a+, as C's fopen; writes take effect at close")
 	public Result open(Arguments args) {
 		String path = args.checkString(0);
@@ -842,8 +850,8 @@ public final class Disk implements Device, Buffered {
 			if (Files.isDirectory(file)) {
 				throw new Refused(com.payonel.modularcomputers.runtime.Failure.badState(PATH, path, "file"));
 			}
-			if (handles.size() >= MAX_HANDLES) {
-				throw new Refused(com.payonel.modularcomputers.runtime.Failure.limit("open_files", MAX_HANDLES));
+			if (full()) {
+				throw new Refused(com.payonel.modularcomputers.runtime.Failure.limit("open_files", com.payonel.modularcomputers.config.ModConfig.openFiles()));
 			}
 			boolean exists = Files.isRegularFile(file);
 			if (!exists && (mode.startsWith("r") || !Files.isDirectory(file.getParent()))) {
@@ -1191,7 +1199,7 @@ public final class Disk implements Device, Buffered {
 
 		/** After a restore: the handle joins its disk again, unless another computer had it meanwhile (its buffered writes would go over what that one wrote). */
 		private boolean adopt(Disk disk) {
-			if (!open || switches != disk.queues.lastBus().switches() || disk.handles.size() >= MAX_HANDLES) {
+			if (!open || switches != disk.queues.lastBus().switches() || disk.full()) {
 				return false;
 			}
 			disk.handles.add(this);

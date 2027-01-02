@@ -170,7 +170,7 @@ class ModConfigTest {
 			"device.ring_depth.all: 512\n", "internet.enabled: true\n", "internet.allow:\n", "internet.deny:\n",
 			"internet.response_buffer_kib: 64\n", "internet.connect_timeout: 2\n", "internet.read_timeout: 2\n", "internet.request_timeout: 600\n",
 			"internet.max_header_kib: 64\n", "internet.max_upload_kib: 1024\n", "internet.requests_per_card: 2\n", "internet.requests_per_server: 64\n",
-			"device.motion_sensor.interval: 5\n", "device.motion_sensor.threshold: 0.1\n", "robot.pathfinding_range: 96\n", "power.cost.robot.walk: 1\n", "power.cost.robot.turn: 1\n",
+			"device.disk.open_files: 64\n", "device.motion_sensor.interval: 5\n", "device.motion_sensor.threshold: 0.1\n", "robot.pathfinding_range: 96\n", "power.cost.robot.walk: 1\n", "power.cost.robot.turn: 1\n",
 			"power.cost.robot.hand: 1\n", "power.cost.robot.thrusters: 5\n");
 		assertThat(BatteryTier.TIER_2.rechargeRate()).isEqualTo(0.5);
 		assertThat(BatteryTier.TIER_1.days()).isEqualTo(10);
@@ -236,6 +236,15 @@ class ModConfigTest {
 		Files.writeString(file(), Files.readString(file()).replace("robot.turn_speed: 45", "robot.turn_speed: 0"));
 		assertThat(ModConfig.load(file())).anyMatch(warning -> warning.startsWith("robot.turn_speed"));
 		assertThat(ModConfig.turnSpeed()).isEqualTo(18);
+	}
+	/** How many files a disk has open at once is a setting (the user's, 2027-01-02): 64 by default, 0 no limit, a whole number. */
+	@Test
+	void aDisksOpenFilesIsASetting() {
+		assertThat(ModConfig.openFiles()).isEqualTo(64);
+		assertThat(ModConfig.apply(props("device.disk.open_files", "0"))).isEmpty();
+		assertThat(ModConfig.openFiles()).isZero();
+		assertThat(ModConfig.apply(props("device.disk.open_files", "-1"))).hasSize(1);
+		assertThat(ModConfig.openFiles()).isEqualTo(64);
 	}
 
 	/**

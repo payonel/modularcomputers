@@ -302,6 +302,19 @@ public final class Defaults {
 			}
 		}
 
+		/** Disks. */
+		public static final class Disk {
+			/**
+			 * How many files a disk has open at once, all its computer's programs together: as many as one
+			 * mcos process may have. 0 is no limit. An open file holds no file of the host's open: it costs
+			 * the server a piece of it in memory (4 KiB at most), and what's written till it's closed.
+			 */
+			public static final int OPEN_FILES = 64;
+
+			private Disk() {
+			}
+		}
+
 		/** The motion sensor card's looks at the world. */
 		public static final class MotionSensor {
 			/** How often it looks for creatures that moved, in ticks: four times a second. */
