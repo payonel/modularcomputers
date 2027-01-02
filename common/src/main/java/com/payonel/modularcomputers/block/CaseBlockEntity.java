@@ -451,7 +451,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 
 	/*
 	 * Broken, a computer drops as one item that keeps its parts, its board id (what Bluetooth
-	 * cards link to) and its bus order (user, 2026-10-12), like a shulker box: the loot table
+	 * cards link to), its bus order (user, 2026-10-12) and its power's sensitivity, like a shulker box: the loot table
 	 * copies these onto the item, and placing it puts them back. The parts don't spill. What a
 	 * running machine holds goes, as unplugging one does: it's off, its screens dark, and its
 	 * power buffer empty until a battery fills it.
@@ -470,6 +470,9 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 		if (!busOrder().external().isEmpty() || !busOrder().disconnected().isEmpty()) {
 			components.set(ModComponents.BUS_ORDER, new ModComponents.SavedBusOrder(busOrder().external(), busOrder().disconnected()));
 		}
+		if (machine().board().power().kept() != null) {
+			components.set(ModComponents.POWER_SENSITIVITY, machine().board().power().kept());
+		}
 	}
 
 	@Override
@@ -483,6 +486,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 		if (order != null) {
 			busOrder().restore(order.external(), order.disconnected());
 		}
+		machine().board().power().keep(components.get(ModComponents.POWER_SENSITIVITY));
 		net.minecraft.core.NonNullList<ItemStack> items = net.minecraft.core.NonNullList.withSize(CaseMenu.PART_SLOTS, ItemStack.EMPTY);
 		components.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(items);
 		board.restoreParts(items);
@@ -495,6 +499,7 @@ public final class CaseBlockEntity extends BlockEntity implements MenuProvider, 
 		output.discard("Items");
 		output.discard(BUS_EXTERNAL);
 		output.discard(BUS_DISCONNECTED);
+		output.discard(BoardAssembly.POWER_NEWS);
 	}
 
 	@Override

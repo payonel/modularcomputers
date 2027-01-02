@@ -155,6 +155,10 @@ public final class ModComponents {
 	public static final DataComponentType<SavedBusOrder> BUS_ORDER = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id("bus_order"),
 		DataComponentType.<SavedBusOrder>builder().persistent(SavedBusOrder.CODEC).build());
 
+	/** How far apart the marks are at which a computer's battery's charge is news, on its item when it's picked up; none: {@code BoardPower.SENSITIVITY}. */
+	public static final DataComponentType<Double> POWER_SENSITIVITY = Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, id("power_sensitivity"),
+		DataComponentType.<Double>builder().persistent(Codec.DOUBLE).networkSynchronized(ByteBufCodecs.DOUBLE).build());
+
 	private ModComponents() {
 	}
 

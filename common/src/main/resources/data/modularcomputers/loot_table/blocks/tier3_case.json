@@ -12,7 +12,8 @@
 						"include": [
 							"minecraft:container",
 							"modularcomputers:serial",
-							"modularcomputers:bus_order"
+							"modularcomputers:bus_order",
+							"modularcomputers:power_sensitivity"
 						]
 					}
 				}

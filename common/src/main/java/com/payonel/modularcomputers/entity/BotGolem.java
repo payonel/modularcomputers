@@ -2015,7 +2015,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		return false;
 	}
 
-	/** It as its item: its parts and its board's id with it, as a case keeps them when broken. */
+	/** It as its item: its parts, its board's id and its power's sensitivity with it, as a case keeps them when broken. */
 	public ItemStack asItem() {
 		ItemStack item = new ItemStack(tier == GolemLayout.TIER_1 ? ModItems.TIER1_BOT_GOLEM : legs() ? ModItems.TIER2_BOT_GOLEM : ModItems.TIER2_BOT_GOLEM_TORSO);
 		List<ItemStack> parts = new ArrayList<>();
@@ -2032,10 +2032,13 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		if (label != null) {
 			item.set(ModComponents.LABEL, label);
 		}
+		if (board.machine().board().power().kept() != null) {
+			item.set(ModComponents.POWER_SENSITIVITY, board.machine().board().power().kept());
+		}
 		return item;
 	}
 
-	/** Takes what its item kept: its parts and its board's id. */
+	/** Takes what its item kept ({@link #asItem}). */
 	public void fromItem(ItemStack item) {
 		java.util.UUID id = item.get(ModComponents.SERIAL);
 		if (id != null) {
@@ -2049,6 +2052,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, hands.get(ModComponents.MAIN_HAND));
 		setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, hands.get(ModComponents.OFF_HAND));
 		label = ModComponents.label(item);
+		board.machine().board().power().keep(item.get(ModComponents.POWER_SENSITIVITY));
 	}
 
 	@Override

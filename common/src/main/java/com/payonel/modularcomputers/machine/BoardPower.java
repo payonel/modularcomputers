@@ -66,7 +66,17 @@ public final class BoardPower {
 		return number(sensitivity);
 	}
 
-	/** Sets how far apart the marks are, kept through power-offs as the board's other settings: any number over 0. */
+	/** The sensitivity as its computer's item keeps it: null for the default, as a new computer's. */
+	public Double kept() {
+		return sensitivity == SENSITIVITY ? null : sensitivity;
+	}
+
+	/** Takes what {@link #kept} gave. */
+	public void keep(Double kept) {
+		sensitivity = kept != null && kept > 0 ? kept : SENSITIVITY;
+	}
+
+	/** Sets how far apart the marks are, kept through power-offs and on the computer's item: any number over 0. */
 	Result setSensitivity(Arguments args) {
 		double percent = args.checkNumber(0);
 		if (!(percent > 0) || Double.isInfinite(percent)) {
@@ -168,7 +178,7 @@ public final class BoardPower {
 
 	public void restore(Map<String, Object> saved) {
 		queues.restore(saved);
-		sensitivity = saved.get(SAVED_SENSITIVITY) instanceof Number was && was.doubleValue() > 0 ? was.doubleValue() : SENSITIVITY;
+		keep(saved.get(SAVED_SENSITIVITY) instanceof Number was ? was.doubleValue() : null);
 		byBay(saved.get(SAVED_SEEN), seen);
 		byBay(saved.get(SAVED_SAID), said);
 	}

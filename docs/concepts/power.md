@@ -64,8 +64,8 @@ battery reaches, running down or charging, is an event. How far apart the marks 
 - A charge that goes over several marks at once says the last of them.
 - A battery put in a bay says the mark it's at. One that never runs out says nothing.
 
-The sensitivity is the computer's, for all its batteries. It stays when the computer is turned off, and goes when the computer is
-picked up. A computer runs from its case's own store, which its batteries fill, so a program hears that its last battery is empty while the
+The sensitivity is the computer's, for all its batteries. The computer keeps it when it's turned off, and when it's picked up
+and set down. A computer runs from its case's own store, which its batteries fill, so a program hears that its last battery is empty while the
 store still runs it.
 
 In mcos, [watch](/mcos/sys-api/#sysinotify--fd-syswatchfd-path) a battery's directory. This lights a lamp on a

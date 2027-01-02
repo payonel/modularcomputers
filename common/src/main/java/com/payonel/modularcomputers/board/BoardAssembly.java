@@ -98,7 +98,7 @@ public final class BoardAssembly {
 	private static final String BUS_DISCONNECTED = "bus_disconnected";
 	private static final String BUS_NEWS = "bus_news";
 	/** What its power tells its program, and how often ({@code BoardPower}). */
-	private static final String POWER_NEWS = "power_news";
+	public static final String POWER_NEWS = "power_news";
 	private static final String CABLED = "cabled";
 	private static final String POWER_BUFFER = "power_buffer";
 	/** A test's bus capacity in place of the CPU's, saved so clients see it too. */

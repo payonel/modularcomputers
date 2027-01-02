@@ -356,7 +356,8 @@ device data), and user code, as a real CPU runs firmware under an OS.
   the computer's it runs** (`machine/BoardPower`). Its `events` say each mark a battery's charge reaches, falling or rising: marks
   count from 0%, the sensitivity apart (`board.setPowerSensitivity`, 1 by default, any number over 0), 0 always one; a
   mark said once till another's reached, the last of several passed between two looks. Whatever takes from or adds to a bay's battery tells
-  its board (`BoardAssembly.batteriesChanged`). The sensitivity is saved with the board, lost as it's an item, as a robot's settings are.
+  its board (`BoardAssembly.batteriesChanged`). The sensitivity is saved with the board, and kept
+  on its item when it's picked up (the user's: `ModComponents.POWER_SENSITIVITY`), a case's and a robot's.
 - **A handle is an id too:** a request's (`runtime/Handle`) is read, waited for and asked its queues as
   a device is. A disk's open file has methods, no queues.
 - **Interrupts are level-triggered:** a queue is ready while it has something unread, whoever has

@@ -224,6 +224,27 @@ public class BatteryGameTest {
 			.thenSucceed();
 	}
 
+	/** Picked up, a computer keeps its power's sensitivity on its item (the user's), and has it again set down; the default is on none, as a new one's. */
+	@GameTest
+	public void thePowersSensitivityGoesWithTheComputersItem(GameTestHelper helper) {
+		CaseBlockEntity computer = computer(helper, ModItems.TIER1_BATTERY.charged());
+		var power = computer.machine().board().power();
+		java.util.function.Supplier<ItemStack> drop = () -> net.minecraft.world.level.block.Block.getDrops(computer.getBlockState(), helper.getLevel(), helper.absolutePos(POS), computer).getFirst();
+		helper.assertTrue(!drop.get().has(ModComponents.POWER_SENSITIVITY), "the default: nothing of it on its item");
+		power.keep(0.3);
+		for (var tier : List.of(ModBlocks.TIER1_CASE, ModBlocks.TIER2_CASE, ModBlocks.TIER3_CASE)) {
+			BlockPos at = POS.east(2);
+			helper.setBlock(at, tier.defaultBlockState());
+			CaseBlockEntity other = helper.getBlockEntity(at, CaseBlockEntity.class);
+			other.applyComponentsFromItemStack(drop.get());
+			helper.assertTrue(Double.valueOf(0.3).equals(other.machine().board().power().kept()), "set down, it's as it was: " + tier);
+			ItemStack again = net.minecraft.world.level.block.Block.getDrops(other.getBlockState(), helper.getLevel(), helper.absolutePos(at), other).getFirst();
+			helper.assertTrue(Double.valueOf(0.3).equals(again.get(ModComponents.POWER_SENSITIVITY)), "and picked up again: " + tier);
+			helper.setBlock(at, net.minecraft.world.level.block.Blocks.AIR);
+		}
+		helper.succeed();
+	}
+
 	/** The sensitivity is the computer's: saved with it, and there for another battery. */
 	@GameTest
 	public void thePowersSensitivityIsSavedWithTheComputer(GameTestHelper helper) {
