@@ -7,17 +7,13 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 
 ## Bugs
 
-- **A robot's swing at a block doesn't hit it as a player's does.** A player's first hit calls the block's
-  own `attack` (the game's `ServerPlayerGameMode.handleBlockBreakAction`, with the held item's
-  `onHitBlock` enchantments): a note block plays, a dragon egg jumps away, redstone ore lights.
-  `GolemHands.swing` goes straight to breaking, so a robot mines a dragon egg into its hand.
+None known.
 
 ## Gaps
 
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the photomask (its work), the screen (what it shows; its
-  keys come as data), a case's battery (its charge), the GPS card (its
-  place, as its robot moves or a block turns). Each needs events of its own.
+  keys come as data), a case's battery (its charge). Each needs events of its own.
 
 ## Decisions for the user
 
@@ -38,7 +34,13 @@ commit that resolves an item removes it; resolved items aren't kept (git has the
 - **RAM sizes.** The tiers' sizes (and their ring sizes), once the VM and mcos are finished, with
   OC's values as a reference.
 - **OC's methods with no answer yet.** From `.agents/OC-DEVICES.md`: whether robots or drones get a piston
-  upgrade; whether robotics gets OC's `name()`; whether `scan` covers OC's `getInventoryName`.
+  upgrade; where a robot's name is kept and how programs read and set it (OC's `name()`): an anvil's name is on
+  its item and entity, which no program can read, and its soldered robotics device takes no label.
+- **A disk's open files.** At most 16 at once (`Disk.MAX_HANDLES`, OC's number), for the whole computer: 16 programs in the
+  background each writing a file of its own are one too many (`EMFILE`), though a process may have 64. Open: whether
+  to have a limit, and which.
+- **A robot's redstone card and the dust the robot stands on.** The dust is in the robot's own space, and `down` is the
+  block under that: read only through a solid floor, never powered. Open: whether `down` touches the dust too.
 
 ## Unknowns
 

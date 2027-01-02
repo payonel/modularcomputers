@@ -45,13 +45,15 @@ class EvtestTest extends McosHarness {
 		watched.put("id:robot", new RoboticsDevice());
 		watched.put("id:disk", new Disk(DiskTier.TIER_1, DeviceInterruptsTest.folder()));
 		devices.putAll(watched);
-		// Each evtest ends as head has the line it waits for (its file shows its lines as head closes it).
+		// Each evtest ends as head has the line it waits for. Its lines are kept in /tmp till then: a disk has only so many
+		// files open at once (Disk.MAX_HANDLES), fewer than there are devices.
 		file("all.lua", """
 			local sys, fs = require("sys"), require("fs")
 			for _, device in ipairs(sys.devices()) do
 			  if device.id ~= "id:screen" and fs.list("/sys/class/" .. device.type .. "/" .. device.name .. "/queues") and device.path ~= "sata:0" then
 			    local out = "/watch/" .. device.id:sub(4)
-			    os.execute("evtest /dev/" .. device.name .. " | head -n %d > " .. out .. " &")
+			    local kept = "/tmp/" .. device.id:sub(4)
+			    os.execute("sh -c 'evtest /dev/" .. device.name .. " | head -n %d > " .. kept .. "; cp " .. kept .. " " .. out .. "' &")
 			  end
 			end
 			io.open("/started", "w"):close()

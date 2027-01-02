@@ -280,4 +280,38 @@ class SavedStateTest {
 		assertThat(Reads.waiting(loaded)).isFalse();
 		assertThat(loaded.getWeather(args()).first()).isEqualTo("rain");
 	}
+
+	/** A GPS card's first look is no news, nor a load; a move is, the last alone waiting; and the next program starts from where it is then. */
+	@Test
+	void aGpsCardSaysItMovedOnceItsProgramKnowsWhereItWas() {
+		GpsCard.Place[] at = {new GpsCard.Place(1, 64, -3, 90)};
+		GpsCard card = new GpsCard();
+		card.placeFrom(() -> at[0]);
+		card.accepting(true);
+		card.tick();
+		assertThat(Reads.waiting(card)).as("its first look").isFalse();
+
+		GpsCard loaded = new GpsCard();
+		loaded.placeFrom(() -> at[0]);
+		loaded.restore(card.saved());
+		loaded.accepting(true);
+		loaded.tick();
+		assertThat(Reads.waiting(loaded)).as("a load where it was").isFalse();
+
+		at[0] = new GpsCard.Place(1, 64, -2, 90);
+		loaded.tick();
+		at[0] = new GpsCard.Place(1, 64, -2, 112.5);
+		loaded.tick();
+		loaded.tick(); // (still: nothing new)
+		GpsCard again = new GpsCard();
+		again.restore(loaded.saved());
+		assertThat(Reads.event(again)).isEqualTo(Map.of("event", "change", "x", 1L, "y", 64L, "z", -2L, "heading", 112.5, "lost", 1L));
+		assertThat(Reads.any(again)).isNull();
+
+		loaded.accepting(false);
+		loaded.accepting(true);
+		at[0] = new GpsCard.Place(9, 64, -2, 0);
+		loaded.tick();
+		assertThat(Reads.any(loaded)).as("another program starts from where it is").isNull();
+	}
 }

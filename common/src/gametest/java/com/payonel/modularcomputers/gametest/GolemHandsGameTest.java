@@ -199,6 +199,26 @@ public class GolemHandsGameTest {
 		});
 	}
 
+	/**
+	 * A swing hits a block as a player's does, before it breaks it: redstone ore glows at a touch. Another item in
+	 * its hand, it begins again, and hits it again. (A dragon egg jumps away at a hit: too far for a test's own place.)
+	 */
+	@GameTest(maxTicks = 300)
+	public void aSwingHitsABlockAsAPlayersBeforeItBreaksIt(GameTestHelper helper) {
+		helper.setBlock(FRONT, Blocks.REDSTONE_ORE);
+		List<Object> answers = new ArrayList<>();
+		BotGolem golem = start(helper, answers, call("swing", "front"));
+		helper.startSequence()
+			.thenWaitUntil(() -> helper.assertBlockProperty(FRONT, BlockStateProperties.LIT, true))
+			.thenExecute(() -> {
+				helper.assertTrue(golem.robotics().state().equals("breaking"), "it's breaking it still");
+				helper.setBlock(FRONT, Blocks.REDSTONE_ORE);
+				golem.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STICK));
+			})
+			.thenWaitUntil(() -> helper.assertBlockProperty(FRONT, BlockStateProperties.LIT, true))
+			.thenSucceed();
+	}
+
 	/** What no player breaks (bedrock) isn't refused at the call (the user's: a call fails only when it can't be given): its end says unbreakable, at once. */
 	@GameTest(maxTicks = 200)
 	public void bedrockIsUnbreakableAndItsSwingsEndSaysSo(GameTestHelper helper) {

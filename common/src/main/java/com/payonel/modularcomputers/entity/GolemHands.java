@@ -29,6 +29,7 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -329,10 +330,31 @@ final class GolemHands {
 		stopBreaking(); // (unbreakable is its end's, a tick on: a call fails only when it can't be given, the user's)
 		breaking = pos.immutable();
 		breakingFace = face;
-		breakingState = state;
-		breakingWith = golem.getMainHandItem();
-		progress = 0;
+		begin(state);
 		return Result.ok(RoboticsDevice.BREAKING);
+	}
+
+	/**
+	 * A break begins, from nothing: the block's hit first, as a player's first hit is (the game's {@code
+	 * ServerPlayerGameMode.handleBlockBreakAction}: what it holds may do something to what it hits, and
+	 * the block does what it does when it's hit: a note block plays, a dragon egg jumps away, which
+	 * is then lost). Not where the game keeps a player off (its spawn's protection, past the world's border).
+	 */
+	private void begin(BlockState state) {
+		breakingState = state;
+		progress = 0;
+		BlockPos pos = breaking;
+		ServerPlayer player = hand(breakingFace);
+		try {
+			if (level().mayInteract(player, pos) && !player.blockActionRestricted(level(), pos, player.gameMode.getGameModeForPlayer())) {
+				EnchantmentHelper.onHitBlock(level(), player.getMainHandItem(), player, player, EquipmentSlot.MAINHAND, Vec3.atCenterOf(pos), state,
+					item -> player.onEquippedItemBroken(item, EquipmentSlot.MAINHAND));
+				state.attack(level(), pos, player);
+			}
+		} finally {
+			done(player);
+		}
+		breakingWith = golem.getMainHandItem().copy();
 	}
 
 	/** Hits a mob with what it holds, as a player's swing: the weapon's damage, as strong as the time since its last swing allows. */
@@ -371,9 +393,9 @@ final class GolemHands {
 			return;
 		}
 		if (!ItemStack.isSameItemSameComponents(golem.getMainHandItem(), breakingWith)) {
-			breakingWith = golem.getMainHandItem().copy();
-			progress = 0;
 			level().destroyBlockProgress(golem.getId(), breaking, NO_CRACKS);
+			begin(state);
+			return;
 		}
 		breakingState = state;
 		ServerPlayer player = hand(breakingFace);
@@ -428,7 +450,6 @@ final class GolemHands {
 		stopBreaking();
 	}
 
-	/** Stops breaking, its cracks gone. */
 	/**
 	 * Let go by a field, set down where the carry left it: a break under way goes on at its face
 	 * there (the user's: it paused, as a move does); set down elsewhere, it's the break of what's at
@@ -443,9 +464,14 @@ final class GolemHands {
 			level().destroyBlockProgress(golem.getId(), breaking, NO_CRACKS);
 			breaking = now;
 			progress = 0;
+			BlockState state = level().getBlockState(now);
+			if (!state.isAir()) { // (air: it's lost what it was breaking, which its next tick says)
+				begin(state);
+			}
 		}
 	}
 
+	/** Stops breaking, its cracks gone. */
 	void stopBreaking() {
 		if (breaking != null) {
 			level().destroyBlockProgress(golem.getId(), breaking, NO_CRACKS);

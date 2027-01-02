@@ -438,7 +438,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - `getInventorySize(side)`: **missing** (`contents(face)` lists filled slots only).
 - `getSlotStackSize`, `getStackInSlot`, `getAllStacks(side)`: RoboticsDevice `contents([face])` (filled slots; no single-slot query, no iterator).
 - `getSlotMaxStackSize`, `compareStacks`, `areStacksEquivalent`, `compareStackToDatabase`, `store(side, slot, db, dbSlot)`: **missing**.
-- `getInventoryName(side)`: **missing** (`scan` gives a block's `name`, its registry id, and `container`, its size, 0 for none; whether that covers it is an open question in ISSUES.md).
+- `getInventoryName(side)`: `scan`'s `name`, the block's registry id as OC answers, beside `container`, its size (0 for none).
 - `getItemInventorySize`, `dropIntoItemInventory`, `suckFromItemInventory`: **missing** (no item-in-item inventories).
 - Faces: OC side numbers; modcomp the robot's own face names. Each is positional: refused `drifted` off where its last command left it. The crafting card's commands (`craft`, `move`, `equip`, `pickup`, `drop`, `store`, `take`) wait for the robot's moves to end (`busy` naming the robot) and for a field to let it go.
 **Deliberate (AGENTS.md / PLAN.md):** faces in the robot's frame; one answer says it all; the crafting card's methods need robotics.

@@ -47,6 +47,7 @@ found and changed.
 | operator, internet card | `events` | no | a log: each command run; each request finished, connection made or not, and port opened or not |
 | network card | `events` | no | a log: its traffic |
 | | `data` | yes | frames that came (a full card refuses the sender) |
+| GPS card | `events` | no | where it is as it moves or turns, `{event = "change", x, y, z, heading}`: only the last |
 | sound card | `events` | no | how full its buffer is, `{event = "buffer", used, capacity}`: only the last (see below) |
 | terminal, `"console"` | `data` | no | bytes typed (a key with no room is dropped, with a beep) |
 | `"bus"` | `events` | no | `{event = "joined"` or `"left", id, type}` |

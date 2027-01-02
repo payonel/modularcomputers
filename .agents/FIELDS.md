@@ -87,6 +87,7 @@ An event's `event` is the method that caused it, or one of the device's own-news
 | energy field card | `FieldCard` | `notice` (its `why`: lost, blocked, fault) |
 | redstone card | `RedstoneCard` | `change` (a face's state) |
 | weather sensor | `WeatherCard` | `change` |
+| GPS card | `GpsCard` | `change` (its place or heading) |
 | motion sensor | `MotionSensorCard` | `motion` |
 | audio sensor | `AudioSensorCard` | `sound` |
 | network card | `NetworkCard` | `arrived` (a frame came) |
@@ -147,7 +148,7 @@ reads this table and the Fields below and checks the code against them.
 | `from` | where a frame came from (an address); a rename's old path | string | received frames, disk's `rename` |
 | `hardness` | a block's hardness, the game's | number | a scan's block |
 | `headers` | an HTTP response's headers, by name in lower case | table | an internet request's result |
-| `heading` | which way it faces, in degrees, as the game's (0 south, 90 west, 180 north, -90 east); in a `drift`, how far it's turned to the right of the way its last command left it (over -180 to 180) | number | robotics' positions (as the robot believes), a `drift`, the GPS card's `get` |
+| `heading` | which way it faces, in degrees, as the game's (0 south, 90 west, 180 north, -90 east); in a `drift`, how far it's turned to the right of the way its last command left it (over -180 to 180) | number | robotics' positions (as the robot believes), a `drift`, the GPS card's `get` and `change` |
 | `host` | the host connected to, as given | string | internet log |
 | `id` | a thing's or device's own UUID (`""` for a block) | string | things, `busy`, `held`, devices, the bus's `joined` and `left` |
 | `kept` | how many of what a broken block dropped a swing caught | number | a swing's `result` |
@@ -210,7 +211,7 @@ reads this table and the Fields below and checks the code against them.
 | `waiting` | how many connections wait to be accepted | number | internet listener's events |
 | `why` | a failure's word | word | failures, results, notices |
 | `wireless` | whether a network card is a WLAN card | boolean | network card info |
-| `x`, `y`, `z` | the three parts of a place, or of how far from one (a `drift`), in blocks, as the game's: x east, y up, z south | number | robotics' positions (as the robot believes), a `drift`, the GPS card's `get` |
+| `x`, `y`, `z` | the three parts of a place, or of how far from one (a `drift`), in blocks, as the game's: x east, y up, z south | number | robotics' positions (as the robot believes), a `drift`, the GPS card's `get` and `change` |
 
 Not answers, so not here: the keys a device uses to save itself (`saved`), and the save format's own
 (`k`, `v`).

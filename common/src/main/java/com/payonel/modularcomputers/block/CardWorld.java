@@ -95,6 +95,7 @@ public final class CardWorld {
 				}
 			}
 			case com.payonel.modularcomputers.device.InternetCard internet -> internet.tick();
+			case com.payonel.modularcomputers.device.GpsCard gps -> gps.tick();
 			case com.payonel.modularcomputers.device.CraftingCard crafting -> crafting.tick();
 			case SoundCard sound -> {
 				byte[] played = sound.play(now);

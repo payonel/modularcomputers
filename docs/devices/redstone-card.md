@@ -92,8 +92,9 @@ The faces as they are when it starts aren't printed: their files in `/sys` say t
 
 In a [Bot Golem](/hardware/bot-golem/) the card reads and sets redstone in the six spaces round it. The faces are the robot's, so as
 it walks and turns its signals go with it: a lamp it passes lights and goes dark, and `front` is always the way it
-faces. A turn beside a lever moves the lever's signal from one face to another, each a `change`. What's in the
-robot's own space, such as redstone dust it stands on, is at none of its faces.
+faces. A turn beside a lever moves the lever's signal from one face to another, each a `change`. The card's
+`down` is the block under the robot. Redstone dust the robot stands on is in the robot's own space: on a solid floor
+`down` reads it, as the dust powers the floor, and the card never powers that dust.
 
 ```lua
 local devices = require("devices")

@@ -182,7 +182,7 @@ follow its turns.
   2027-01-02: it's the card's doing, not the robot's, so it goes where the robot goes). The game asks a place's block
   for its signal and a robot is an entity, so `GolemRedstone` keeps what a robot's cards put out by the space it's in, and the mixin
   `EntitySignals` adds it to `SignalGetter.getSignal`, which every block that looks for a signal goes through; neighbours are told
-  as a block's are, when it changes, moves, turns or goes. What's in the robot's own space (dust it stands on) is at none of its faces.
+  as a block's are, when it changes, moves, turns or goes. Its `down` is the block under it: dust it stands on is in its own space, read only through a solid floor the dust powers, and never powered by the card.
 
 ### The look
 
@@ -611,7 +611,8 @@ only until the Advanced Robotics Assembly. Its board's state reaches players by
 ### The GPS card
 
 Where its computer is in the world and the way it faces, `get()` → `{x, y, z, heading}`, whole blocks and
-degrees as F3 says them (the user's, 2027-01-02); a robot's own as it is then. No range, no satellites, works everywhere.
+degrees as F3 says them (the user's, 2027-01-02); a robot's own as it is then. Its `events` say the same as either changes, lossy and one deep (the user's, 2027-01-02). No range, no
+satellites, works everywhere.
 Data only, never coupled to robotics: a program gives its numbers to `setPosition`. Its recipe is a compass and any
 map (the user's: it needn't be empty).
 
@@ -1362,6 +1363,9 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **Two devices sharing one busy state need one wake:** a device busy for another's sake (a crafting
   card, while its robot walks) names it, and the waiter hears that one; its own line never rises.
   (`BufferedWaitsMcosTest`: the robot and its card)
+- **"As a player does" is the game's whole path:** a player's break begins with a hit (`handleBlockBreakAction`: the block's `attack`, the
+  held item's `onHitBlock`), so code that goes straight to the breaking mines a dragon egg. Read what the game does from the
+  click on, each time it begins (another item in hand begins again). (`aSwingHitsABlockAsAPlayersBeforeItBreaksIt`)
 - **A wait's reason is reserved:** mcos waits on `busy` and `held` from any device (`EBUSY`), so only refusals
   that a device's news ends say them. (`whatAnotherFieldHoldsCantBeCapturedAndSaysSo`)
 - **The game saves what an entity's movement set:** a golem saved mid-step has its gravity off (its

@@ -254,6 +254,7 @@ public class CardGameTest {
 			}
 		});
 		var card = new com.payonel.modularcomputers.device.GpsCard[1];
+		List<Map<?, ?>> said = new ArrayList<>();
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
 				card[0] = golem.board().cards().stream().filter(com.payonel.modularcomputers.device.GpsCard.class::isInstance)
@@ -272,6 +273,18 @@ public class CardGameTest {
 			.thenExecute(() -> {
 				same(helper, golem.robotics().position(args()).first(), card[0].get(args()).first(), "and after a turn");
 				same(helper, card[0].get(args()).first(), place(golem.blockPosition(), 180), "facing north");
+			})
+			.thenWaitUntil(() -> { // (its walk and its turn were news, the last all that waits)
+				if (Queued.next(card[0]) instanceof Map<?, ?> event) {
+					said.add(event);
+				}
+				helper.assertTrue(!said.isEmpty(), "its card said it moved");
+			})
+			.thenExecute(() -> {
+				Map<String, Object> last = new java.util.LinkedHashMap<>(place(golem.blockPosition(), 180));
+				last.put("event", "change");
+				helper.assertTrue(said.size() == 1 && said.getFirst().entrySet().containsAll(last.entrySet()), "where it is now: " + said);
+				helper.assertTrue(said.getFirst().get("lost") instanceof Long lost && lost > 0, "the ones before it counted: " + said);
 			})
 			.thenSucceed();
 	}

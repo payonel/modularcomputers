@@ -13,7 +13,7 @@ A GPS card tells programs where its computer is in the world, and the way it fac
 |---|---|
 | Type | `gps` |
 | Address | An expansion slot path such as `exp:0`, or a hub's |
-| Queues | None |
+| Queues | `events` (it moved or turned; lossy, only the last) |
 | Power | Nothing to speak of |
 | Info | `kind` (`gps`) |
 | Recipe | A compass, a chip and a map (empty or drawn), over the board every card has |
@@ -55,17 +55,31 @@ cd /sys/class/gps/gps0
 cat x y z heading
 ```
 
+`gps.event()` waits until it moves or turns, and answers where it is then:
+
+```lua
+while true do
+  local now = gps.event()
+  print(now.x, now.y, now.z, now.heading)
+end
+```
+
 Its method is `/dev/gps0`'s [ioctl](/mcos/dev/#a-devices-methods-are-its-ioctls) too; the file has no bytes.
 
 ## With evtest
 
-It gives nothing by itself, so there's nothing to watch: it has no [queues](/concepts/queues/), and
-[`evtest`](/programs/evtest/) says so and ends, with exit status 1:
+[`evtest`](/programs/evtest/) prints where it is each time it moves or turns, until Ctrl+C:
 
 ```
 $ evtest gps0
-evtest: /dev/gps0: a device with no queues, which gives nothing to watch
+Device: gps0, type gps, id:7be21c40-...
+Queues: events (lossy)
+Testing ... (interrupt to exit)
+1 events event=change heading=-90 x=121 y=64 z=-300
 ```
+
+The fields are the ones in [Events](#events).
+Where it is when it starts isn't a change, so nothing is printed for it.
 
 ## Methods
 
@@ -77,7 +91,21 @@ degree.
 
 ## Events
 
-None.
+In its `events` [queue](/concepts/queues/):
+
+| Event | Fields | When |
+|---|---|---|
+| `change` | `x`, `y`, `z`, `heading` | its block in the world changed, or the way its computer faces |
+
+<!-- lua-fragment -->
+```lua
+{seq = 12, event = "change", x = 121, y = 64, z = -300, heading = -90, lost = 3}
+```
+
+- The fields are `get`'s, as it is at that moment. A robot turning gives one at each step of the turn.
+- The queue is lossy and one deep: a new event takes the place of one nobody read, as only the last says where
+  it is now. `lost` counts the ones before it.
+- A computer or a hub stays where it was built, so there it gives none.
 
 ## Examples
 

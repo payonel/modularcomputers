@@ -55,6 +55,13 @@ class DeviceInterruptsTest {
 			((WeatherCard) device).sense("clear");
 			((WeatherCard) device).sense("rain"); // (a change is an event, not the first look)
 		}),
+		Map.entry(com.payonel.modularcomputers.device.GpsCard.class, device -> {
+			var card = (com.payonel.modularcomputers.device.GpsCard) device;
+			card.placeFrom(() -> new com.payonel.modularcomputers.device.GpsCard.Place(1, 2, 3, 0));
+			card.tick();
+			card.placeFrom(() -> new com.payonel.modularcomputers.device.GpsCard.Place(2, 2, 3, 0));
+			card.tick(); // (a move is an event, not the first look)
+		}),
 		Map.entry(MotionSensorCard.class, device -> ((MotionSensorCard) device).sense(Map.of("event", "motion", "name", "minecraft:pig", "at", Map.of("forward", 1.0, "right", 0.0, "up", 0.0)))),
 		Map.entry(com.payonel.modularcomputers.device.OperatorCard.class, device -> {
 			var card = (com.payonel.modularcomputers.device.OperatorCard) device;
