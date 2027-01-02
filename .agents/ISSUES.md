@@ -33,7 +33,7 @@ None known.
   UEFI's `ConOut`). Today it's every display, at the smallest one's size.
 - **Gaps in the bus walk.** Disconnected and absent devices are left out; whether the firmware
   should see them, as PCI addresses skip empty slots.
-- **The sound card's phase 1.** A volume of its own; the bandwidth of many cards near many players
+- **The sound card's bandwidth.** Many cards near many players
   (44.1 kHz 16-bit stereo is 176 KB/s a card), maybe a setting.
 - **The GPS card's shape** (PLAN.md). Its axes (forward north, -z; right east, +x; up y, so a
   program passes its fix as `-z, x, y`); its heading (a fix has none, as a real GPS's: move a block
@@ -41,8 +41,6 @@ None known.
 - **The handheld scanner's shape** (PLAN.md). How it reaches the bus (a Bluetooth-style link, a
   range); what it scans and reports, and relative to what (the computer knows no world position);
   its power (a battery); whether the computer can answer on it (a line on its display, a beep).
-- **The field card's moves on block middles.** They're exact offsets; whether they should end on
-  block middles, as a robot's moves do.
 - **RAM sizes.** The tiers' sizes (and their ring sizes), once the VM and mcos are finished, with
   OC's values as a reference.
 - **OC's methods with no answer yet.** From `.agents/OC-DEVICES.md`: whether the motion sensor

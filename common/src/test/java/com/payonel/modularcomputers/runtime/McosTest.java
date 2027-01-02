@@ -362,6 +362,17 @@ class McosTest extends McosHarness {
 			com.payonel.modularcomputers.device.SoundFormat.DEFAULT);
 	}
 
+	/** A card's volume is a file in /sys, and an open to write, which sets OSS's format, leaves it. */
+	@Test
+	void aSoundCardsVolumeIsSetInSysAndLeftByAnOpen() {
+		com.payonel.modularcomputers.device.SoundCard card = new com.payonel.modularcomputers.device.SoundCard();
+		devices.put(Motherboard.exp(0), card);
+		boot();
+		type("echo 40 > /sys/class/sound/dsp/volume; echo -n > /dev/dsp; cat /sys/class/sound/dsp/volume > /volume\r");
+		untilFile(root().resolve("volume"), "40\n");
+		assertThat(card.volume()).isEqualTo(0.4);
+	}
+
 	/** Files of one format play on with no gap between them, the card never running out. */
 	@Test
 	void aplayPlaysFilesOfOneFormatWithNoGap() throws IOException {

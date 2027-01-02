@@ -20,8 +20,8 @@ import java.util.Map;
  * power, or with no program running, it lets go. A {@link Projector} does the work in the world.
  * <p>
  * It's buffered ({@link Buffered}): {@code capture}, {@code move} and {@code release} are commands
- * (a release waits for a move under way, the user's: one door, a stop is a stop); a move runs until
- * it's arrived or blocked, its end its event ({@code move}). {@code scan}, {@code get}
+ * (a release waits for a move under way, the user's: one door, a stop is a stop); a move, by so much
+ * ({@code move}) or to a place ({@code moveTo}), runs until it's arrived or blocked, its end its event. {@code scan}, {@code get}
  * and {@code stop} are free: a stop ends a move under way at once, stopped, holding on; to let go at
  * once, stop then release.
  */
@@ -41,6 +41,9 @@ public final class FieldCard extends Card implements Buffered {
 	/** A move or a release with nothing held: its hold isn't holding. */
 	public static final Result NOT_HOLDING = Result.fail(com.payonel.modularcomputers.runtime.Failure.badState(HOLD, "", HOLDING));
 	public static final String MOVING = "moving";
+	/** Its moves, by so much and to a place: the methods, and their results' events. */
+	private static final String MOVE = "move";
+	private static final String MOVE_TO = "moveTo";
 	/** What capture takes to hold its own robot. */
 	public static final String SELF = "self";
 
@@ -57,6 +60,11 @@ public final class FieldCard extends Card implements Buffered {
 
 		/** Moves the field by this much, in the computer's frame (within its reach: {@link #beyondReach}): true, or false and why. */
 		Result move(double forward, double right, double up);
+
+		/** How far what it holds is from a place in the computer's frame, {forward, right, up}: the move that takes its middle there (null: nothing held). */
+		default double[] away(double forward, double right, double up) {
+			return null;
+		}
 
 		/** Whether a move this much would take what it holds past its reach: the face of it that meets its edge, or null (within it). */
 		default String beyondReach(double forward, double right, double up) {
@@ -93,7 +101,7 @@ public final class FieldCard extends Card implements Buffered {
 
 	private final InterruptLine line = new InterruptLine();
 	private final DeviceQueues queues = new DeviceQueues(com.payonel.modularcomputers.bus.DeviceType.FIELD, line, this::changed, this::isAccepting)
-		.withActions("how each move went: {seq, event = \"move\", action = the number its call answered, ok, or why and its fields, and its call}")
+		.withActions("how each move went: {seq, event = \"move\" or \"moveTo\", action = the number its call answered, ok, or why and its fields, and its call}")
 		.withEvents("its letting go on its own: {seq, event = \"notice\", why = \"lost\", name, id, at} (what it held is gone), {why = \"blocked\", name = \"\", face} (out of its reach: the side of what it held past the edge), or {why = \"fault\", condition = \"missing\", part = \"power\", message}");
 	private final BusPower power = new BusPower(0);
 	private Projector projector;
@@ -121,7 +129,7 @@ public final class FieldCard extends Card implements Buffered {
 
 	@Override
 	public java.util.Set<String> actions() {
-		return java.util.Set.of("move");
+		return java.util.Set.of(MOVE, MOVE_TO);
 	}
 
 	@Override
@@ -185,8 +193,7 @@ public final class FieldCard extends Card implements Buffered {
 		if (args.get(0) instanceof String id) {
 			held = projector.capture(id, null);
 		} else {
-			double[] at = {args.checkNumber(0), args.count() > 1 ? args.checkNumber(1) : 0, args.count() > 2 ? args.checkNumber(2) : 0};
-			held = projector.capture(null, at);
+			held = projector.capture(null, point(args));
 		}
 		if (!held.failed()) {
 			state(HOLDING);
@@ -203,13 +210,33 @@ public final class FieldCard extends Card implements Buffered {
 		if (state.equals(IDLE)) {
 			return NOT_HOLDING;
 		}
-		double forward = args.checkNumber(0);
-		double right = args.count() > 1 ? args.checkNumber(1) : 0;
-		double up = args.count() > 2 ? args.checkNumber(2) : 0;
+		double[] by = point(args);
+		return start(MOVE, by[0], by[1], by[2]);
+	}
+
+	@Method(doc = "moveTo(forward[, right[, up]]): moves its field so that the middle of what it holds is at that place in its computer's frame (as get's and scan's at says places; one left out is 0), straight there, never through blocks. An action: its number at once (its result: moveTo, as move's, its call's progress where it got to), or false and why it can't start (bad_state: nothing held)")
+	public Result moveTo(Arguments args) {
+		Result no = noProjector();
+		if (no != null) {
+			return no;
+		}
+		double[] to = point(args);
+		double[] by = state.equals(IDLE) ? null : projector.away(to[0], to[1], to[2]);
+		return by == null ? NOT_HOLDING : start(MOVE_TO, by[0], by[1], by[2]);
+	}
+
+	/** forward[, right[, up]], one left out 0. */
+	private static double[] point(Arguments args) {
+		return new double[] {args.checkNumber(0), args.count() > 1 ? args.checkNumber(1) : 0, args.count() > 2 ? args.checkNumber(2) : 0};
+	}
+
+	/** Starts a move by this much, for {@code method}: its number, or why not. */
+	private Result start(String method, double forward, double right, double up) {
 		String beyond = projector.beyondReach(forward, right, up); // (past its reach: blocked at once, not moved, the user's; no block to name)
 		Result started = beyond != null ? Result.ok(true) : projector.move(forward, right, up);
 		if (!started.failed()) {
-			moveArgs = "move".equals(calledMethod) ? calledArgs : List.of();
+			moving = method;
+			moveArgs = method.equals(calledMethod) ? calledArgs : List.of();
 			movedFrom = projector.where();
 			long number = queues.begin();
 			state(MOVING);
@@ -231,14 +258,14 @@ public final class FieldCard extends Card implements Buffered {
 		return Result.ok();
 	}
 
-	@Method(doc = "stop(): ends a move under way at once, where it is (its result: move, not ok, stopped), holding on to what it holds; never waits: true")
+	@Method(doc = "stop(): ends a move under way at once, where it is (its result: the move's, not ok, stopped), holding on to what it holds; never waits: true")
 	public Result stop(Arguments args) {
 		if (state.equals(MOVING)) {
 			if (projector != null) {
 				projector.stop();
 			}
 			state(HOLDING);
-			queues.stopped("move", call());
+			queues.stopped(moving, call());
 		}
 		return Result.ok();
 	}
@@ -263,7 +290,7 @@ public final class FieldCard extends Card implements Buffered {
 	public void arrived() {
 		if (state.equals(MOVING)) {
 			state(HOLDING);
-			queues.ended("move", null);
+			queues.ended(moving, null);
 		}
 	}
 
@@ -271,7 +298,7 @@ public final class FieldCard extends Card implements Buffered {
 	public void blocked(String block, String face) {
 		if (state.equals(MOVING)) {
 			state(HOLDING);
-			queues.blocked("move", block, face, call());
+			queues.blocked(moving, block, face, call());
 		}
 	}
 
@@ -295,7 +322,7 @@ public final class FieldCard extends Card implements Buffered {
 			@SuppressWarnings("unchecked")
 			Map<String, Object> at = last == null ? Map.of("forward", 0L, "right", 0L, "up", 0L) : (Map<String, Object>) last.get("at");
 			if (wasMoving) {
-				queues.lost("move", name, id, at, call); // (the move it was making ends with it)
+				queues.lost(moving, name, id, at, call); // (the move it was making ends with it)
 			}
 			queues.lostNotice(name, id, at);
 			return;
@@ -303,20 +330,22 @@ public final class FieldCard extends Card implements Buffered {
 		if (BLOCKED.equals(why)) {
 			// Out of its reach (the user's: blocked): no block to name, the side of what it held past the edge.
 			if (wasMoving) {
-				queues.blocked("move", null, face, call); // (the move it was making ends with it)
+				queues.blocked(moving, null, face, call); // (the move it was making ends with it)
 			}
 			queues.blockedNotice(null, face);
 			return;
 		}
 		// Its power gone (the user's: a system failure, power missing).
 		if (wasMoving) {
-			queues.fault("move", com.payonel.modularcomputers.runtime.Failure.missing(MISSING_POWER), call); // (the move it was making ends with it)
+			queues.fault(moving, com.payonel.modularcomputers.runtime.Failure.missing(MISSING_POWER), call); // (the move it was making ends with it)
 		}
 		queues.faultNotice(com.payonel.modularcomputers.runtime.Failure.missing(MISSING_POWER));
 	}
 
 	/** The last command the board gave it and its arguments (the board's {@link #called}); the move under way's, and where what it holds was as it began. */
 	private String calledMethod;
+	/** The move under way's method: what its result is named after. */
+	private String moving = MOVE;
 	private List<Object> calledArgs = List.of();
 	private List<Object> moveArgs = List.of();
 	private Map<String, Object> movedFrom;
@@ -327,11 +356,14 @@ public final class FieldCard extends Card implements Buffered {
 		calledArgs = DeviceQueues.given(args);
 	}
 
-	/** The move under way's call: its arguments as given, and {forward, right, up} it moved, in its computer's frame. */
+	/** The move under way's call: its arguments as given, and how far it got in their terms, {forward, right, up} in its computer's frame: what it moved, or (moveTo's) where it is. */
 	private Map<String, Object> call() {
 		Object progress = List.of(0L, 0L, 0L);
 		Map<String, Object> now = projector == null ? null : projector.where();
-		if (movedFrom != null && now != null) {
+		if (now != null && moving.equals(MOVE_TO)) {
+			Map<?, ?> at = (Map<?, ?>) now.get("at");
+			progress = List.of(tidy(at.get("forward")), tidy(at.get("right")), tidy(at.get("up")));
+		} else if (movedFrom != null && now != null) {
 			progress = List.of(moved(now, "forward"), moved(now, "right"), moved(now, "up"));
 		}
 		return DeviceQueues.call(moveArgs, progress);
@@ -339,7 +371,12 @@ public final class FieldCard extends Card implements Buffered {
 
 	private Object moved(Map<String, Object> now, String axis) {
 		double by = ((Number) ((Map<?, ?>) now.get("at")).get(axis)).doubleValue() - ((Number) ((Map<?, ?>) movedFrom.get("at")).get(axis)).doubleValue();
-		double kept = Math.rint(by * 10) / 10; // (to a tenth, as its positions are)
+		return tidy(by);
+	}
+
+	/** A distance to a tenth, as its positions are; whole, an integer. */
+	private static Object tidy(Object blocks) {
+		double kept = Math.rint(((Number) blocks).doubleValue() * 10) / 10;
 		return kept == Math.rint(kept) ? (Object) (long) kept : kept;
 	}
 
@@ -411,6 +448,7 @@ public final class FieldCard extends Card implements Buffered {
 			saved.put("hold", hold.toString());
 		}
 		if (state.equals(MOVING)) {
+			saved.put("moving", moving);
 			saved.put("args", new java.util.ArrayList<>(moveArgs));
 		}
 		return saved;
@@ -421,6 +459,7 @@ public final class FieldCard extends Card implements Buffered {
 		queues.restore(saved);
 		state = saved.get("state") instanceof String was ? was : IDLE;
 		hold = saved.get("hold") instanceof String id ? java.util.UUID.fromString(id) : null;
+		moving = saved.get("moving") instanceof String method ? method : MOVE;
 		moveArgs = saved.get("args") instanceof List<?> args ? List.copyOf(new java.util.ArrayList<Object>(args)) : List.of();
 		if (hold == null) {
 			state = IDLE;

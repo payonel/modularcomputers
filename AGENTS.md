@@ -432,7 +432,8 @@ it through a sound whose samples come from a stream (`SoundCardSpeakers`: NeoFor
 API's stream hooks, one class answering both). Stereo is two mono speakers half a block either side
 of the block, its left channel on the left of a listener facing its front (a pair of speakers'
 way: the block's own right): OpenAL doesn't place a stereo sound in
-the world. In mcos it's OSS's `/dev/dsp` (`dsp1` the next): an open starts at OSS's defaults (8000,
+the world. Its volume (`setVolume`, a percentage; the user's, 2027-01-01) is the card's, as a mixer's, so an open leaves it; it's the
+game's sound volume, no more: a quieter card fades with distance as any sound does. In mcos it's OSS's `/dev/dsp` (`dsp1` the next): an open starts at OSS's defaults (8000,
 u8, mono), so `cat file.raw > /dev/dsp` plays, and OSS's ioctls set the format; `aplay` plays WAV
 files.
 
@@ -617,8 +618,9 @@ block's front and right as `Face` names them; a robot's heading and its own righ
 16 blocks from its computer, except a robot holding itself, which carries the card. It lets go
 without power or a running program (it's ticked powered or not, so it knows), never because the
 process that captured ends. A robot it holds is in stasis too (its robotics frozen, its origin
-carried: the bot golem's). Its `capture`, `move` and `release` are commands (buffered: a release
-waits for a move under way); `stop` is free, ending a move where it is and holding on (the user's,
+carried: the bot golem's). Its `capture`, `move`, `moveTo` and `release` are commands (buffered: a release
+waits for a move under way). `move` is by so much and `moveTo` to a place, both exact (the user's, 2027-01-01: no
+block middles, as a field tracks no position of its own and what it catches is rarely on one); `stop` is free, ending a move where it is and holding on (the user's,
 2026-11-03: one door, a stop is a stop; to let go at once, stop, then release).
 
 ### The charging pad

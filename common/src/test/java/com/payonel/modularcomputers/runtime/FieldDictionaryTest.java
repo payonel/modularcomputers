@@ -41,6 +41,7 @@ class FieldDictionaryTest {
 	 * no literal there, so each is named and justified here, and a new one fails till it is.
 	 */
 	private static final Map<String, String> CARRIERS = Map.of(
+		"FieldCard.java moving", "the move under way's method, as it started it (move, moveTo)",
 		"RoboticPiston.java method", "the running command's name: the method the board recorded as it started (push, extend, retract)",
 		"InternetHandle.java method(", "its start's method: a request's (InternetCard.REQUEST) or a connection's (CONNECT)");
 

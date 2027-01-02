@@ -45,7 +45,7 @@ failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
   taken. A command under way at a save goes on after the load.
 - **Crafting card:** its commands come after its robot's, so it's busy while the robot is. A craft's start
   costs the robot nothing; the craft is the card's own, and so is its `stop`.
-- **Energy field card:** `capture`, `move` and `release` are commands; `scan`, `get` and `stop` are free. A
+- **Energy field card:** `capture`, `move`, `moveTo` and `release` are commands; `scan`, `get` and `stop` are free. A
   `stop` ends a move where it is, holding on. A capture outlives the process that made it.
 - **Redstone card:** `set` ends once the world has it, its result every face; `get` is a command, so it
   sees a `set` given before it.

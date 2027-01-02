@@ -98,11 +98,10 @@ public final class CardWorld {
 			case com.payonel.modularcomputers.device.InternetCard internet -> internet.tick();
 			case com.payonel.modularcomputers.device.CraftingCard crafting -> crafting.tick();
 			case SoundCard sound -> {
-				boolean was = sound.playing();
 				byte[] played = sound.play(now);
-				if (played != null) {
+				if (played != null && sound.volume() > 0) {
 					sendSound(sound, level, pos, played);
-					if (!was) {
+					if (sound.begins()) {
 						// It starts: audio sensors hear it as players' subtitles show it, once a start.
 						heard(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, com.payonel.modularcomputers.sound.ModSounds.SOUND_CARD, 2);
 					}
@@ -138,7 +137,7 @@ public final class CardWorld {
 			left = Direction.valueOf(com.payonel.modularcomputers.device.Face.named("right", sound.front()).name()).ordinal();
 		}
 		UUID card = sound.id() != null ? sound.id() : new UUID(pos.asLong(), 0); // (a card without a serial: by its block)
-		var payload = new com.payonel.modularcomputers.network.SoundCardPayload(card, pos.immutable(), left, sound.format(), played);
+		var payload = new com.payonel.modularcomputers.network.SoundCardPayload(card, pos.immutable(), left, sound.format(), (float) sound.volume(), played);
 		for (var player : level.players()) {
 			if (player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos)) <= SOUND_SEND_RANGE * SOUND_SEND_RANGE) {
 				com.payonel.modularcomputers.network.ModNetwork.send(player, payload);

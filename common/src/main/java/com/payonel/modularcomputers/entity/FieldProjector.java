@@ -40,6 +40,11 @@ public final class FieldProjector implements FieldCard.Projector {
 			return this.forward.scale(forward).add(this.right.scale(right)).add(0, up, 0);
 		}
 
+		/** A way in the world as a move in the frame, {forward, right, up}, exactly. */
+		double[] inFrame(Vec3 way) {
+			return new double[] {way.dot(forward), way.dot(right), way.y};
+		}
+
 		/** Where a point in the world is in the frame: forward, right, up, to a tenth. */
 		public Map<String, Object> local(Vec3 at) {
 			Vec3 d = at.subtract(origin);
@@ -218,6 +223,18 @@ public final class FieldProjector implements FieldCard.Projector {
 			field.moveBy(by);
 		}
 		return Result.ok(true);
+	}
+
+	@Override
+	public double[] away(double forward, double right, double up) {
+		FieldHolds.Hold record = record();
+		if (record == null) {
+			return null;
+		}
+		Frame at = frame.get();
+		EnergyField field = field();
+		Vec3 now = field != null && field.holding() != null ? field.center() : record.at();
+		return at.inFrame(at.world(forward, right, up).subtract(now));
 	}
 
 	@Override

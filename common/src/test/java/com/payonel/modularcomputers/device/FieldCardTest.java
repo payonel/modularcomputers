@@ -38,6 +38,7 @@ class FieldCardTest {
 			@Override
 			public Result move(double forward, double right, double up) {
 				moving = true; // (it never arrives, here)
+				moved = List.of(forward, right, up);
 				return Result.ok(true);
 			}
 
@@ -62,6 +63,11 @@ class FieldCardTest {
 			}
 
 			@Override
+			public double[] away(double forward, double right, double to) {
+				return holding ? new double[] {forward - 2.0, right, to - up} : null;
+			}
+
+			@Override
 			public String beyondReach(double forward, double right, double up) {
 				return beyond;
 			}
@@ -79,6 +85,8 @@ class FieldCardTest {
 		card.accepting(true);
 	}
 
+	/** How far the projector was last asked to move. */
+	private List<Double> moved;
 	/** Where the projector was last asked to capture, a point (null: by an id). */
 	private double[] capturedAt;
 
@@ -107,6 +115,31 @@ class FieldCardTest {
 		card.stop(args());
 		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "move", "ok", false, "why", "stopped",
 			"call", Map.of("args", List.of(0L, 0L, 5L), "progress", List.of(0L, 0L, 1.5))));
+	}
+
+	/** A moveTo goes from wherever what it holds is to the place given, one left out 0; its result is its own, its progress where it got to. */
+	@Test
+	void aMoveToGoesToAPlaceAndSaysHowItWentByItsOwnName() {
+		assertThat(card.moveTo(args(4.0)).error()).as("nothing held").isEqualTo(FieldCard.NOT_HOLDING.error());
+		card.capture(args("p"));
+		up = 0.5;
+		card.called("moveTo", List.of(4L, 1L));
+		card.moveTo(args(4.0, 1.0));
+		assertThat(moved).isEqualTo(List.of(2.0, 1.0, -0.5));
+		assertThat(card.refusal("move")).as("a move under way, as any").isEqualTo(Buffered.BUSY);
+		up = 0.2;
+		FieldCard loaded = new FieldCard();
+		card.hold(new java.util.UUID(1, 1));
+		loaded.restore(card.saved());
+		card.stop(args());
+		assertThat(Reads.action(card)).isEqualTo(Map.of("event", "moveTo", "ok", false, "why", "stopped",
+			"call", Map.of("args", List.of(4L, 1L), "progress", List.of(2L, 0L, 0.2))));
+		loaded.accepting(true);
+		loaded.arrived();
+		assertThat(Reads.action(loaded)).as("under way over a save, it ends by its name").isEqualTo(Map.of("event", "moveTo", "ok", true));
+		card.move(args(1.0));
+		card.arrived();
+		assertThat(Reads.action(card)).as("and the next move by its own").isEqualTo(Map.of("event", "move", "ok", true));
 	}
 
 	/**

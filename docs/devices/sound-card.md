@@ -17,6 +17,7 @@ its block hear them.
 | Formats | Rates 8000, 11025, 22050 or 44100 a second; unsigned 8-bit (`u8`), signed 16-bit little-endian (`s16le`) or IMA ADPCM (`ima_adpcm`); 1 or 2 channels |
 | Buffer | One second of the current format |
 | Interrupt | Raised while its `events` queue has something: its buffer has played down to half, or run out |
+| Range | 32 blocks |
 | Power | A draw while it has power (a server setting: see [Settings](/settings/#power-draw)) |
 | Info | `kind` (`sound`) |
 
@@ -28,13 +29,15 @@ A write takes what fits in the buffer and says how much (nothing is dropped sile
 that is refused waits for the card's next event, which comes when the buffer has played down to half,
 and tries again.
 The card plays by game time: its block sends what is due, still encoded, to the players
-within 40 blocks, and their games decode and play it. It decodes IMA ADPCM itself.
+near it, and their games decode and play it. It decodes IMA ADPCM itself.
 
 Mono comes from the card's block. Stereo is two speakers half a block either side of the block, its left
 channel on your left as you face its front, as a pair of speakers is (the block's own right, as
 [faces](/concepts/faces/) are named), because the game does not place a stereo sound in the world.
 
-The card powers on at OSS's defaults: 8000 a second, unsigned 8-bit, mono. Changing the format drops
+Its [volume](#setvolumepercent--percent) is a percentage of the samples as written. At 0 it plays on, unheard.
+
+The card powers on at full volume and OSS's defaults: 8000 a second, unsigned 8-bit, mono. Changing the format drops
 what is queued. A new format that is the same as the old one drops nothing.
 
 ## In mcos
@@ -86,11 +89,12 @@ size, which OSS never had, is the card's own method:
 sys.ioctl(dsp, "setFormat", {block = 1024})
 ```
 
-From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has what it plays (`rate`, `encoding`, `channels`, `block`) and `delay`, the bytes still
-queued:
+From the shell, [`/sys`](/mcos/dev/#sys-the-devices-as-text) has what it plays (`rate`, `encoding`, `channels`, `block`), `delay`, the bytes still
+queued, and `volume`, set by writing it:
 
 ```sh
 cat /sys/class/sound/dsp/rate
+echo 50 > /sys/class/sound/dsp/volume
 ```
 
 ## With evtest
@@ -124,6 +128,21 @@ queued goes, unless the new format is the same as the old.
 ### getFormat() → {rate, encoding, channels, block}
 
 The current format. `block` is 0 unless the encoding is ADPCM.
+
+### setVolume(percent) → percent
+
+Sets how loud it plays, from 0 (silent) to 100 (the samples as written), and gives what it's set to: a number past either
+end is that end. It changes what's playing at once, and a new format or another program opening the file leaves it as it
+is.
+
+```lua
+local devices = require("devices")
+devices.open("dsp").setVolume(50)
+```
+
+### getVolume() → percent
+
+How loud it plays.
 
 ### write(data) → count
 
@@ -169,7 +188,7 @@ about: when it goes from above half to half or below, and when it runs out.
 - `reset` and a new format empty the buffer, so they give the event too, if anything was queued.
 - At the end `used` can be a few bytes over 0: a last piece too short to play (half a stereo frame).
 
-What is queued, the format and the event are saved with the world: a computer loaded again plays on.
+What is queued, the format, the volume and the event are saved with the world: a computer loaded again plays on.
 
 Without mcos, the whole of playing a sound is this, `sound` the card's id:
 

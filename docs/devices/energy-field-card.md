@@ -85,7 +85,8 @@ place (`at`: forward, right, up) of what it holds, `-` for nothing; and its meth
 ```sh
 cd /sys/class/field/field0
 echo 2 > methods/capture         # what's nearest that point
-echo 0 0 4 > methods/move
+echo 0 0 4 > methods/move        # four up
+echo 3 0 2 > methods/moveTo      # to three ahead, two up
 cat state held/name held/at
 echo > methods/stop
 echo > methods/release
@@ -96,7 +97,7 @@ Its methods are `/dev/field0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-io
 
 ## With evtest
 
-[`evtest`](/programs/evtest/) prints how each `move` went, and when the field lets go by itself, until Ctrl+C. Here a move is
+[`evtest`](/programs/evtest/) prints how each move went, and when the field lets go by itself, until Ctrl+C. Here a move is
 stopped by a stone ceiling, then the computer runs out of power:
 
 ```
@@ -113,7 +114,7 @@ them, so they aren't printed.
 
 ## Methods
 
-`scan`, `capture` and `move` need something to project its field from: a card with none (not in a
+`scan`, `capture`, `move` and `moveTo` need something to project its field from: a card with none (not in a
 computer or a robot) fails them with a fault, `{why = "fault", condition = "missing", part =
 "projector", message}`.
 
@@ -151,6 +152,13 @@ holds its own robot) is blocked at once, nothing moved, `name = ""` and `face` t
 holds that meets the reach's edge (the way out from its computer there). Fails at once with `{why = "bad_state", of = "hold", value = "",
 expected = "holding"}`.
 
+### moveTo(forward[, right[, up]]) → action, or nil and why
+
+Moves the field so that the middle of what it holds is at that place in its computer's frame, one left out being 0: the
+place [`get`](#get--state-name-id-at) and `scan` give as `at`. `card.moveTo(3, 0, 2)` puts a pig three ahead and two up, wherever it was caught. It goes
+straight there, never through blocks, and ends and fails as [`move`](#moveforward-right-up--action-or-nil-and-why) does; its result is named `moveTo`, and its
+`call`'s `progress` is where it got to.
+
 ### release() → true
 
 Lets what it holds go: it falls from where it is. Given during a move, it waits
@@ -158,9 +166,9 @@ for the move to end. To let go at once, `stop` first.
 
 ### stop() → true
 
-Ends a move under way at once, where the field is: its result, `move`, is `ok = false`,
+Ends a move under way at once, where the field is: its result, `move` or `moveTo`, is `ok = false`,
 `why = "stopped"`, with its `call` (`{args, progress}`: the move's arguments as given, and how far
-it moved). The field holds on to what it holds. It never waits.
+it got). The field holds on to what it holds. It never waits.
 
 ### get() → {state, name, id, at}
 
@@ -182,7 +190,7 @@ actions went is in its results.
 
 | Queue | `event` | Other fields | When |
 |---|---|---|---|
-| `actions` | `move` | `action`, `ok`, `why` (and `name`, `face` when it's `blocked`; `name`, `id`, `at` when it's `lost`; `call` unless it's `ok`) | a move ended: `ok` true when it got there; else why (`blocked`, `stopped`, or why it let go of what it moved, as its notice says: `lost`, `blocked`, `fault`) |
+| `actions` | `move`, `moveTo` | `action`, `ok`, `why` (and `name`, `face` when it's `blocked`; `name`, `id`, `at` when it's `lost`; `call` unless it's `ok`) | a move ended: `ok` true when it got there; else why (`blocked`, `stopped`, or why it let go of what it moved, as its notice says: `lost`, `blocked`, `fault`) |
 | `events` | `notice` | `why = "lost"`, `name`, `id`, `at` | what it held is gone (it died, it was picked up, it went through a portal): what it was, its own id, where it last was in its computer's frame; a move under way ends `lost` first |
 | `events` | `notice` | `why = "blocked"`, `name = ""`, `face` | what it held went past its reach, and it let go: the side of it past the edge; a move under way ends `blocked` first |
 | `events` | `notice` | `why = "fault"`, `condition = "missing"`, `part = "power"`, `message` | its power ran out, and it let go; a move under way ends the same `fault` first, with its `call` |

@@ -69,6 +69,40 @@ class SoundCardTest {
 		assertThat(card.write(args(bytes(1))).first()).isEqualTo(0L);
 	}
 
+	/** Its volume is a percentage, kept as its state is, until its power goes. */
+	@Test
+	void itsVolumeIsAPercentageKeptWithItsState() {
+		SoundCard card = new SoundCard();
+		assertThat(card.getVolume(args()).first()).isEqualTo(100L);
+		assertThat(card.setVolume(args(40L)).first()).isEqualTo(40L);
+		assertThat(card.setVolume(args(400L)).first()).as("at most").isEqualTo(100L);
+		assertThat(card.setVolume(args(-1L)).first()).as("at least").isEqualTo(0L);
+		card.setVolume(args(40L));
+		card.reset(args());
+		card.setFormat(args(Map.of("rate", 22050L)));
+		SoundCard loaded = new SoundCard();
+		loaded.restore(card.saved());
+		assertThat(loaded.getVolume(args()).first()).as("over a reset, a new format and a save").isEqualTo(40L);
+		loaded.powerOff();
+		assertThat(loaded.getVolume(args()).first()).isEqualTo(100L);
+	}
+
+	/** Silent, it plays on unheard; turned up, it begins to be heard there. */
+	@Test
+	void itBeginsToBeHeardAsItStartsOrIsTurnedUp() {
+		SoundCard card = new SoundCard();
+		card.accepting(true);
+		card.setVolume(args(0L));
+		card.write(args(bytes(4000)));
+		assertThat(card.play(1)).as("it plays all the same, by game time").isNotNull();
+		assertThat(card.begins()).isFalse();
+		card.setVolume(args(10L));
+		card.play(2);
+		assertThat(card.begins()).isTrue();
+		card.play(3);
+		assertThat(card.begins()).as("once").isFalse();
+	}
+
 	@Test
 	void pcmDecodesToSixteenBitsAChannel() {
 		assertThat(new SoundFormat(8000, SoundFormat.U8, 1, 0).decode(new byte[] {(byte) 128, (byte) 255, 0})[0])

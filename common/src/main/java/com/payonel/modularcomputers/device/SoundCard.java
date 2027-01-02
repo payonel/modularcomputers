@@ -17,11 +17,13 @@ import java.util.Map;
  * the end of its buffer: an event, of which only the last waits, so whoever was refused a write or waits
  * for the end tries again. It plays by game time: each tick it releases what's due
  * ({@link #play}), which its block sends to the players near it; mono comes from its block, stereo
- * from two speakers, its left and right.
+ * from two speakers, its left and right. Its volume is a real card's mixer's.
  */
 public final class SoundCard extends Card {
 	/** What its buffer holds, in seconds of the format. */
 	public static final double BUFFER_SECONDS = 1.0;
+	/** Its loudest, in percent: its samples as written, as it powers on. */
+	public static final int LOUDEST = 100;
 	/** Game ticks a second. */
 	private static final int TICKS_PER_SECOND = 20;
 	/** Its event: how full its buffer is, as it's played down to half and as it runs out. */
@@ -38,6 +40,11 @@ public final class SoundCard extends Card {
 	private int buffered;
 	/** The game time it's played up to, or -1: not playing. */
 	private long playedTo = -1;
+	/** How loud it plays, 0 to {@link #LOUDEST}. */
+	private int volume = LOUDEST;
+	/** Whether it can be heard (playing, its volume up), and whether that began as it last played. */
+	private boolean sounding;
+	private boolean begins;
 	/** Bytes due but not yet a whole unit. */
 	private double due;
 
@@ -59,13 +66,25 @@ public final class SoundCard extends Card {
 		return playedTo >= 0;
 	}
 
+	/** How loud it plays, 0 to 1: its samples' part. */
+	public double volume() {
+		return volume / (double) LOUDEST;
+	}
+
+	/** What it played last is where it begins to be heard: after a silence, or its volume up from none. */
+	public boolean begins() {
+		return begins;
+	}
+
 	private int room() {
 		return buffer.length - buffered;
 	}
 
 	/** What's due by game time {@code now}, whole units, out of its buffer: what players hear next; null for nothing. */
 	public byte[] play(long now) {
+		begins = false;
 		if (buffered < format.unit()) {
+			sounding = false;
 			playedTo = -1;
 			due = 0;
 			return null;
@@ -81,6 +100,8 @@ public final class SoundCard extends Card {
 		for (int i = 0; i < out.length; i++) {
 			out[i] = buffer[(start + i) % buffer.length];
 		}
+		begins = !sounding && volume > 0;
+		sounding = volume > 0;
 		int before = buffered;
 		start = (start + out.length) % buffer.length;
 		buffered -= out.length;
@@ -141,6 +162,18 @@ public final class SoundCard extends Card {
 		return table;
 	}
 
+	@Method(doc = "setVolume(percent): how loud it plays, 0 (silent) to 100 (its samples as written, as it powers on), what's queued too; returns what it's set to")
+	public Result setVolume(Arguments args) {
+		volume = (int) Math.clamp(args.checkInteger(0), 0, LOUDEST);
+		changed(); // (it's kept with the card's state)
+		return Result.ok((long) volume);
+	}
+
+	@Method(doc = "getVolume(): how loud it plays, in percent")
+	public Result getVolume(Arguments args) {
+		return Result.ok((long) volume);
+	}
+
 	@Method(doc = "write(data): queues bytes to play; returns how many it took (fewer, or 0, when its buffer is full: its events say when it's played down to half)")
 	public Result write(Arguments args) {
 		String data = args.checkString(0);
@@ -174,6 +207,7 @@ public final class SoundCard extends Card {
 		start = 0;
 		buffered = 0;
 		playedTo = -1;
+		sounding = false;
 		due = 0;
 		if (had) {
 			say(); // (it ran out: a writer waiting may go on, and nothing's left for one syncing)
@@ -191,11 +225,12 @@ public final class SoundCard extends Card {
 		return queues.list();
 	}
 
-	/** Its format, what's queued and its event waiting: a save isn't a power cut, so it plays on after a load. */
+	/** Its format, its volume, what's queued and its event waiting: a save isn't a power cut, so it plays on after a load. */
 	@Override
 	public Map<String, Object> saved() {
 		Map<String, Object> saved = new LinkedHashMap<>();
 		saved.put("format", table(format));
+		saved.put("volume", (long) volume);
 		StringBuilder queued = new StringBuilder(buffered);
 		for (int i = 0; i < buffered; i++) {
 			queued.append((char) (buffer[(start + i) % buffer.length] & 0xFF));
@@ -218,6 +253,7 @@ public final class SoundCard extends Card {
 				format = kept;
 			}
 		}
+		volume = saved.get("volume") instanceof Long kept ? (int) Math.clamp(kept, 0, LOUDEST) : LOUDEST;
 		buffer = new byte[capacity(format)];
 		start = 0;
 		buffered = 0;
@@ -265,6 +301,7 @@ public final class SoundCard extends Card {
 	@Override
 	public void powerOff() {
 		format = SoundFormat.DEFAULT;
+		volume = LOUDEST;
 		buffer = new byte[capacity(format)];
 		drop();
 	}

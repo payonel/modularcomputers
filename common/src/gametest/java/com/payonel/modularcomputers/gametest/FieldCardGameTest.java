@@ -118,6 +118,29 @@ public class FieldCardGameTest {
 			.thenSucceed();
 	}
 
+	/** Caught off the middle of its block, a moveTo takes its middle to the place given, as the card's get then says. */
+	@GameTest(maxTicks = 200)
+	public void aMoveToTakesWhatItHoldsToAPlaceWhereverItWas(GameTestHelper helper) {
+		FieldCard card = fieldCase(helper);
+		Pig pig = helper.spawn(EntityTypes.PIG, PIG);
+		pig.setNoAi(true);
+		List<Object> events = events(helper, card);
+		helper.startSequence()
+			.thenExecuteAfter(2, () -> {
+				pig.setPos(pig.getX() + 0.3, pig.getY(), pig.getZ() - 0.2);
+				helper.assertTrue(!card.capture(args(pig.getStringUUID())).failed(), "held");
+				helper.assertTrue(!card.moveTo(args(3.0, -1.0, 2.0)).failed(), "it moves");
+			})
+			.thenWaitUntil(() -> same(helper, events.isEmpty() ? null : events.getLast(), Map.of("event", "moveTo", "ok", true), "its event"))
+			.thenExecute(() -> {
+				same(helper, ((Map<?, ?>) card.get(args()).first()).get("at"), Map.of("forward", 3.0, "right", -1.0, "up", 2.0), "where it is");
+				helper.assertTrue(!card.moveTo(args(17.0)).failed(), "past its reach: taken, and blocked");
+			})
+			.thenWaitUntil(() -> helper.assertTrue(events.getLast() instanceof Map<?, ?> end && "moveTo".equals(end.get("event")) && "blocked".equals(end.get("why"))
+				&& "front".equals(end.get("face")), "out of its reach: " + events.getLast()))
+			.thenSucceed();
+	}
+
 	@GameTest(maxTicks = 200)
 	public void aBlockInTheWayStopsAMove(GameTestHelper helper) {
 		FieldCard card = fieldCase(helper);

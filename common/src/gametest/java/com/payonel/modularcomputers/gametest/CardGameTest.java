@@ -390,6 +390,21 @@ public class CardGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(computer.machine().board().bus().devices().stream()
 				.anyMatch(com.payonel.modularcomputers.device.AudioSensorCard.class::isInstance), "the sensor on the bus"))
 			.thenIdle(2) // (powered: its computer runs)
+			.thenExecute(() -> {
+				card.setVolume(args(0L));
+				card.write(args("x".repeat(4000)));
+			})
+			.thenIdle(3)
+			.thenExecute(() -> {
+				var sensor = computer.machine().board().bus().devices().stream()
+					.filter(com.payonel.modularcomputers.device.AudioSensorCard.class::isInstance).findFirst().orElseThrow();
+				for (Object event; (event = Queued.next(sensor)) != null; ) {
+					helper.assertTrue(!"modularcomputers:sound_card".equals(((Map<?, ?>) event).get("name")) || !Map.of("forward", 0.0, "right", 0.0, "up", 0.0)
+						.equals(((Map<?, ?>) event).get("at")), "silent, it isn't heard: " + event);
+				}
+				card.reset(args());
+				card.setVolume(args(100L));
+			})
 			.thenExecute(() -> helper.assertValueEqual(card.write(args("x".repeat(4000))).first(), 4000L, "half a second at 8000 a second"))
 			.thenWaitUntil(() -> {
 				var sensor = computer.machine().board().bus().devices().stream()

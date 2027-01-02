@@ -145,7 +145,16 @@ public class CableClientGameTest implements FabricClientGameTest {
 				check(Math.abs(speakers.get(0).x - (center - 0.5)) < 1e-6 && Math.abs(speakers.get(1).x - (center + 0.5)) < 1e-6,
 					"the left channel's speaker west of it, the right's east: " + speakers);
 				check(speakers.stream().allMatch(at -> Math.abs(at.z - (computer.getZ() + 0.5)) < 1e-6), "in line with its center: " + speakers);
+				check(com.payonel.modularcomputers.client.sound.SoundCardSpeakers.volumes().equals(java.util.List.of(1f, 1f)), "as loud as it's written");
 			});
+			// Its volume turned down as it plays: its speakers quieten where they are.
+			singleplayer.getServer().runOnServer(server -> {
+				var card = (com.payonel.modularcomputers.device.SoundCard) ((CaseBlockEntity) server.overworld().getBlockEntity(computer))
+					.machine().board().bus().devices().stream().filter(com.payonel.modularcomputers.device.SoundCard.class::isInstance).findFirst().orElseThrow();
+				card.setVolume(new com.payonel.modularcomputers.runtime.Arguments(java.util.List.of(50L)));
+				card.write(new com.payonel.modularcomputers.runtime.Arguments(java.util.List.of("\0".repeat(4 * 22050 / 2))));
+			});
+			context.waitFor(client -> com.payonel.modularcomputers.client.sound.SoundCardSpeakers.volumes().equals(java.util.List.of(0.5f, 0.5f)));
 			singleplayer.getServer().runOnServer(server -> ((CaseBlockEntity) server.overworld().getBlockEntity(computer)).parts()
 				.setItem(CaseMenu.EXP_SLOTS + 1, ItemStack.EMPTY)); // (what follows counts the bus without it)
 
