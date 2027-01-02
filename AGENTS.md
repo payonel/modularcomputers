@@ -1082,9 +1082,6 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   none to raise. What Lua's own interpreter does for ^C works instead: the handler sets a debug hook on
   the main coroutine, and the hook raises the error there (`/bin/lua`'s REPL, `lua.c`'s `laction` and
   `lstop`).
-- **mcos makes up no limit of its own** (the user's, 2027-01-02): how many files may be open is for whoever opens them to say
-  (a disk, by the host's `device.disk.open_files`: `EMFILE`), and what a process holds costs its computer's RAM. A
-  process has as many descriptors as it likes.
 - **A syscall doesn't end its task's turn**, as on Linux (it goes on once answered: a pipe's writer
   fills it before its reader runs). A turn ends when the task blocks or ends, a signal comes for it, the
   timer or input stops it, it called a device (the firmware began a new slice then, so its own is over;
