@@ -1177,8 +1177,8 @@ class LuaRunnerTest {
 		boot("""
 			board.waitForInterrupt(nil, "console") -- takes what's typed by then
 			board.invoke("console", "write", "busy")
-			local n = 0
-			for i = 1, 3000000 do n = n + 1 end -- busy, and saved meanwhile
+			local from = board.uptime()
+			while board.uptime() < from + 100 do end -- busy for ticks (the test's, however slow the host), and saved meanwhile
 			local keys = ""
 			while #keys < 4 do
 			  board.waitForInterrupt(nil, "console")

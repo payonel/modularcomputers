@@ -239,8 +239,12 @@ class InternetPortsTest {
 		try (ServerSocket server = new ServerSocket()) {
 			server.setReceiveBufferSize(4096); // (soon full)
 			server.bind(new java.net.InetSocketAddress(LOOPBACK, 0));
+			InternetConnection connecting = (InternetConnection) card.connect(args("127.0.0.1", (long) server.getLocalPort(), true)).first(); // (TLS, which this end never answers: it stays connecting)
+			assertThat(connecting.shutdown(args()).failure().table()).as("connecting").isEqualTo(Map.of("why", "bad_state", "of", "connection", "value", "", "expected", "connected"));
+			server.accept().close();
+			assertThat(next(connecting, "actions")).containsEntry("event", "connect").containsEntry("ok", false);
+			connecting.close(args());
 			InternetConnection connection = (InternetConnection) card.connect(args("127.0.0.1", (long) server.getLocalPort())).first();
-			assertThat(connection.shutdown(args()).failure().table()).as("connecting").isEqualTo(Map.of("why", "bad_state", "of", "connection", "value", "", "expected", "connected"));
 			try (Socket peer = server.accept()) {
 				next(connection, "actions");
 				String piece = "x".repeat(64 * 1024);
