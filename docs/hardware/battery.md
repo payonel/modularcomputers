@@ -62,4 +62,6 @@ a full tier 1 battery (a tier 2 holds twice as much, so the same item fills half
 | Glow ink sac | 10% |
 | Glow lichen | 5% |
 
-A full battery takes nothing. A tier 3 never needs charging.
+Charge past full is lost, but an item is never used up for nothing: if the battery would be full without one of
+them, the grid makes nothing. A nearly full battery takes one glowstone, not two. A full battery takes none, and
+a tier 3 never needs charging.

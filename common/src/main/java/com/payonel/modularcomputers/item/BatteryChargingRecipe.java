@@ -24,7 +24,8 @@ import net.minecraft.world.level.Level;
  * Charging a battery in the crafting grid, the way tools are combined to repair them: the battery
  * and some glowing material, in any arrangement (a 2x2 is enough). Each material adds a share of
  * a full tier 1 battery; a tier 2 holds twice as much (by default), so the same material fills
- * half as much of it. A full battery takes nothing. Tier 3 never needs charging.
+ * half as much of it. A material the battery would be full without is never used up: there's no
+ * recipe then, as for a full battery. Tier 3 never needs charging.
  */
 public final class BatteryChargingRecipe extends CustomRecipe {
 	/** What each glowing material adds, as a percentage of a full tier 1 battery. */
@@ -71,6 +72,7 @@ public final class BatteryChargingRecipe extends CustomRecipe {
 	public ItemStack assemble(CraftingInput input) {
 		ItemStack battery = ItemStack.EMPTY;
 		long percent = 0;
+		int least = Integer.MAX_VALUE; // what the material adding the least adds
 		for (ItemStack stack : input.items()) {
 			if (stack.isEmpty()) {
 				continue;
@@ -78,7 +80,9 @@ public final class BatteryChargingRecipe extends CustomRecipe {
 			if (stack.getItem() instanceof BatteryItem item && !item.tier().infinite() && battery.isEmpty()) {
 				battery = stack;
 			} else if (MATERIALS.containsKey(stack.getItem())) {
-				percent += MATERIALS.get(stack.getItem());
+				int adds = MATERIALS.get(stack.getItem());
+				percent += adds;
+				least = Math.min(least, adds);
 			} else {
 				return ItemStack.EMPTY;
 			}
@@ -88,7 +92,7 @@ public final class BatteryChargingRecipe extends CustomRecipe {
 		}
 		BatteryItem item = (BatteryItem) battery.getItem();
 		BatteryCharge charge = BatteryItem.charge(battery);
-		if (charge.isFull(item.tier())) {
+		if (charge.units() + added(percent - least) >= item.tier().capacity()) { // (full without that one)
 			return ItemStack.EMPTY;
 		}
 		ItemStack charged = battery.copyWithCount(1);

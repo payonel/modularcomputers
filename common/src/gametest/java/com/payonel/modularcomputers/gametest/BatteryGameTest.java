@@ -160,6 +160,18 @@ public class BatteryGameTest {
 		helper.succeed();
 	}
 
+	/** One that the battery would be full without makes the grid give nothing, whichever it is and wherever it lies. */
+	@GameTest
+	public void noMaterialIsUsedUpForNothing(GameTestHelper helper) {
+		ItemStack nearly = battery(ModItems.TIER1_BATTERY, 9 * DAY, 0);
+		helper.assertTrue(craft(helper, 2, nearly, Items.GLOWSTONE, Items.GLOWSTONE, null).isEmpty(), "one glowstone fills it");
+		helper.assertTrue(craft(helper, 2, nearly, Items.GLOW_INK_SAC, Items.GLOW_LICHEN, null).isEmpty(), "the ink sac fills it exactly");
+		helper.assertTrue(craft(helper, 2, Items.GLOW_LICHEN, Items.SEA_LANTERN, nearly, null).isEmpty(), "the least first");
+		helper.assertValueEqual(BatteryItem.percent(craft(helper, 2, nearly, Items.GLOW_LICHEN, Items.GLOW_LICHEN, null)), 100, "both are needed");
+		helper.assertValueEqual(BatteryItem.percent(craft(helper, 2, nearly, Items.SEA_LANTERN, null, null)), 100, "one alone may overfill it");
+		helper.succeed();
+	}
+
 	@GameTest
 	public void chargingTakesOnlyOneBatteryThatNeedsIt(GameTestHelper helper) {
 		helper.assertTrue(craft(helper, 2, ModItems.TIER1_BATTERY.charged(), Items.GLOWSTONE, null, null).isEmpty(), "a full battery");

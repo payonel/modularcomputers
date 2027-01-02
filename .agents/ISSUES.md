@@ -26,8 +26,6 @@ None known.
   on it; it now holds only a boot manager. Open: whether to give it one.
 - **The power unit's name.** Watts and watt-hours (`PowerUnits`: one place, so a rename is one
   change); the user said "watts for now, maybe not for good".
-- **Batteries.** Charging by crafting wastes what a nearly full battery can't take; whether to
-  refuse the overcharge.
 - **The Disk Station.** Whether other programs ever install from it (copied in, not formatted) or
   everything ships in mcos; whether it has tiers.
 - **The console.** A log ring in it (each reader its own position, a "messages dropped" line instead
