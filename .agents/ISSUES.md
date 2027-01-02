@@ -37,8 +37,7 @@ None known.
 - **RAM sizes.** The tiers' sizes (and their ring sizes), once the VM and mcos are finished, with
   OC's values as a reference.
 - **OC's methods with no answer yet.** From `.agents/OC-DEVICES.md`: whether robots or drones get a piston
-  upgrade; whether robotics gets OC's `name()`; whether a swing puts out fire; whether `held()` and
-  `list()` give a stack's maximum (OC's `space`); whether `scan` covers OC's `getInventoryName`.
+  upgrade; whether robotics gets OC's `name()`; whether a swing puts out fire; whether `scan` covers OC's `getInventoryName`.
 
 ## Unknowns
 

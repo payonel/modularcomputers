@@ -338,4 +338,24 @@ public class GolemHandsGameTest {
 		});
 		helper.succeedWhen(() -> helper.assertTrue(helper.getBlockState(AT).getValue(PressurePlateBlock.POWERED), "the plate's pressed"));
 	}
+
+	/** An item says how many it is and the most a stack of it holds, what's in its hand as what's in a container. */
+	@GameTest(maxTicks = 100)
+	public void anItemSaysTheMostAStackOfItHolds(GameTestHelper helper) {
+		BotGolem golem = GolemFlightGameTest.golem(helper, false); // (facing east)
+		BlockPos chest = golem.blockPosition().subtract(helper.absolutePos(BlockPos.ZERO)).east();
+		helper.setBlock(chest, Blocks.CHEST);
+		helper.getBlockEntity(chest, net.minecraft.world.level.block.entity.ChestBlockEntity.class).setItem(0, new ItemStack(Items.ENDER_PEARL, 10));
+		golem.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
+		helper.startSequence()
+			.thenIdle(5)
+			.thenExecute(() -> {
+				var hand = (java.util.Map<?, ?>) golem.robotics().held(new com.payonel.modularcomputers.runtime.Arguments(java.util.List.of())).first();
+				helper.assertTrue(java.util.Objects.equals(hand.get("maxCount"), 1L), "a tool's: " + hand);
+				var slots = (java.util.List<?>) golem.robotics().contents(new com.payonel.modularcomputers.runtime.Arguments(java.util.List.of())).first();
+				var pearls = (java.util.Map<?, ?>) slots.getFirst();
+				helper.assertTrue(java.util.Objects.equals(pearls.get("count"), 10L) && java.util.Objects.equals(pearls.get("maxCount"), 16L), "the pearls': " + pearls);
+			})
+			.thenSucceed();
+	}
 }

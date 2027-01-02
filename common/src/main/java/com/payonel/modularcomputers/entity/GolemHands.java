@@ -194,11 +194,12 @@ final class GolemHands {
 		return level().getEntities(golem, new AABB(pos), entity -> entity.isAlive() && !entity.isSpectator() && !golem.hasPassenger(entity));
 	}
 
-	/** An item, as programs see it: its name, count, wear and label. */
+	/** An item, as programs see it: its name, its count and the most a stack of it holds, its wear and its label. */
 	static Map<String, Object> describe(ItemStack stack) {
 		Map<String, Object> item = new LinkedHashMap<>();
 		item.put("name", BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 		item.put("count", stack.getCount());
+		item.put("maxCount", stack.getMaxStackSize());
 		item.put("damage", stack.isDamageableItem() ? stack.getDamageValue() : 0); // (always there, the user's: 0 for an item that doesn't wear)
 		item.put("maxDamage", stack.isDamageableItem() ? stack.getMaxDamage() : 0);
 		item.put("label", stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) ? com.payonel.modularcomputers.runtime.ProgramText.bytes(stack.getHoverName().getString()) : ""); // (as the program's UTF-8)

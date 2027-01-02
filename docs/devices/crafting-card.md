@@ -120,7 +120,7 @@ drop goes below it.
 
 ### list() → list
 
-What its slots hold: those with something in, each `{slot, name, count, damage, maxDamage, label}`,
+What its slots hold: those with something in, each `{slot, name, count, maxCount, damage, maxDamage, label}`,
 every field always there (as the robotics device's `held`).
 
 ### craft([count]) → action

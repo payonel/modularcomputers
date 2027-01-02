@@ -659,7 +659,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return body.scan(face);
 	}
 
-	@Method(doc = "held([hand]): what its hand holds (\"off\": its off hand, where it catches what it breaks with nowhere else to put it), {name, count, damage, maxDamage, label}, or nil")
+	@Method(doc = "held([hand]): what its hand holds (\"off\": its off hand, where it catches what it breaks with nowhere else to put it), {name, count, maxCount, damage, maxDamage, label} (maxCount the most a stack of it holds), or nil")
 	public Result held(Arguments args) {
 		Object hand = args.count() > 0 ? args.get(0) : null;
 		if (hand != null && !"off".equals(hand) && !"main".equals(hand)) {

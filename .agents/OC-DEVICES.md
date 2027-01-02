@@ -388,13 +388,13 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `inventorySize(): number`: no method; the crafting card has a fixed 25 (1-9 its grid, 10-25 storage) plus the hands.
 - `select([slot]): number`: **missing** (no selected slot: one hand); nearest: the crafting card's `equip(slot)` (a slot swapped with the hand).
 - `count([slot]): number`: `held()`'s `count` for the hand; the crafting card's `list()` for its slots.
-- `space([slot]): number`: **missing** (`held()` and `list()` give no stack's maximum; an open question in ISSUES.md).
+- `space([slot]): number`: `held()`, `contents()` and the crafting card's `list()` give each item's `count` and `maxCount` (a program takes one from the other).
 - `compareTo(otherSlot[, checkNBT]): boolean`: **missing** (compare `list()`/`held()` names).
 - `transferTo(toSlot[, amount]): boolean`: the crafting card's `move(from, to[, count])` (how many went, not a boolean).
 - `tankCount, selectTank, tankLevel, tankSpace, compareFluidTo, transferFluidTo` (TankControl): **missing** (no tanks; buckets through `use`).
 - `compareFluid(side[, tank]), drain(side[, amount]), fill(side[, amount])` (TankWorldControl): **missing** (`scan` reports a fluid's name, amount, source).
 - `getLightColor(): number` / `setLightColor(value): number`: **missing**.
-- `durability(): number`: `held([hand])` gives `{name, count, damage, maxDamage, label}` (a program works it out; `damage` and `maxDamage` 0 for an item that doesn't wear); OC a fraction, or nil and "no tool equipped"/"tool cannot be damaged".
+- `durability(): number`: `held([hand])` gives `{name, count, maxCount, damage, maxDamage, label}` (a program works it out; `damage` and `maxDamage` 0 for an item that doesn't wear); OC a fraction, or nil and "no tool equipped"/"tool cannot be damaged".
 - `move(direction): boolean` (front, back, up, down; a block; blocking): `walk(forward[, right[, up]])` (any distance, straight there without turning, strafing or backing up; it must end squared, else `bad_argument`, `expected = "squared"`) and `walkTo` (whole blocks from its origin, `expected = "integer"`); vertical only as steps (1 up, 3 down at most, toward `up`), free vertical is `fly`/`flyTo` (tier 2; a tier 1's refused `fault`, `part = "thrusters"`). A walk shoves what the game lets be pushed out of its way; with `setPathfinding(true)` it finds its way round what stops it (Bug2, within `robot.pathfinding_range`). `true` at once, then its end: `ok`, or `blocked` (`name`, `face`), `stopped`; refused at once `busy`, `held`, `fault` (`part = "legs"`...), `bad_argument`. OC blocks, then true or nil and why ("not enough energy", "impossible move", a blocking kind such as "solid").
 - `turn(clockwise): boolean`: `turn("left"|"right"|"around")`, or to face `"north"`, `"south"`, `"east"`, `"west"`; `true` at once, then its end `turn` (`drifted` off its spot).
 - Sides: OC's actions take front, up, down only (`checkSideForAction`); modcomp all six, its own frame, as names.
@@ -430,7 +430,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - none in OC.
 **API:**
 - `equip(): boolean`: CraftingCard `equip(slot)` (a slot named swapped with the hand: no selected slot); RoboticsDevice `swap()` swaps the hands.
-- `getStackInInternalSlot([slot]): table`: CraftingCard `list()` (every filled slot, `{slot, name, count, ...}`) / RoboticsDevice `held([hand])` (`{name, count, damage, maxDamage, label}`); no single-slot getter.
+- `getStackInInternalSlot([slot]): table`: CraftingCard `list()` (every filled slot, `{slot, name, count, ...}`) / RoboticsDevice `held([hand])` (`{name, count, maxCount, damage, maxDamage, label}`); no single-slot getter.
 - `isEquivalentTo(otherSlot)`: **missing** (OC compares ore dictionary ids).
 - `storeInternal(slot, db, dbSlot)`, `compareToDatabase(...)`: **missing** (no database).
 - `dropIntoSlot(facing, slot[, count[, fromSide]]): boolean`: CraftingCard `store([face][, from[, count[, to]]])` (`true, 0` / `false, n` / `false, {why = "not_found", kind = "container" | "slot", value}`); robotics' `store([face][, count[, to]])` moves the hand's, the same answers.

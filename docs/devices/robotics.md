@@ -329,8 +329,8 @@ local things = {
 ### held([hand]) → item or nil
 
 What its hand holds (`hand` is `"main"`, the default, or `"off"`; anything else fails with
-`bad_argument`, `expected = "hand"`): `{name, count, damage, maxDamage, label}`, every field
-always there (`damage` and `maxDamage` 0 for what doesn't wear; `label` `""` when it isn't named), or
+`bad_argument`, `expected = "hand"`): `{name, count, maxCount, damage, maxDamage, label}`, every field
+always there (`maxCount` the most a stack of it holds, 16 for ender pearls; `damage` and `maxDamage` 0 for what doesn't wear; `label` `""` when it isn't named), or
 nil.
 
 ### swap() → true

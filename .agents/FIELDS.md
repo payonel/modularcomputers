@@ -160,6 +160,7 @@ reads this table and the Fields below and checks the code against them.
 | `lossless` | whether nothing in a queue is ever thrown away (full, it refuses) | boolean | `board.queues` |
 | `lost` | how many items went between this one and the one read before it, a lossy queue full (left out: none) | number | a lossy queue's items |
 | `max` | a limit's most | number | `limit` |
+| `maxCount` | the most a stack of an item holds | number | items |
 | `maxDamage` | an item's most wear (0: it doesn't wear) | number | items |
 | `message` | a person's words, never parsed | string | `fault`, `network`, a request's result, operator, `lastShutdown()` |
 | `method` | an HTTP method | word | internet card |
