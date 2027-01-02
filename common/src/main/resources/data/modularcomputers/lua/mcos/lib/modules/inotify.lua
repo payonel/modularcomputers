@@ -13,7 +13,9 @@
 -- disk's host, outside any computer, isn't seen.
 local k, vfs = ...
 
-local instances = {} -- open instances: {watches = {path = true}, queue = {lines}}
+local instances = {} -- open instances: {watches = {path = true}, queue = {lines by number, first..last}, first, last}
+local MAX_QUEUED_EVENTS = 16384 -- notices an instance holds unread; past it they're dropped, and OVERFLOW says so, once (Linux's)
+local OVERFLOW = "OVERFLOW"
 -- Linux's names for the changes devices and tmpfs report.
 local NAMES = {create = "CREATE", modify = "MODIFY", remove = "DELETE"}
 
@@ -22,12 +24,24 @@ local function sees(watched, path)
   return path == watched or path:match("^(.*)/[^/]+$") == (watched == "/" and "" or watched)
 end
 
+-- A notice into an instance's queue, or OVERFLOW in its place once it's full.
+local function add(instance, line)
+  if instance.last - instance.first + 1 >= MAX_QUEUED_EVENTS then
+    line = OVERFLOW .. "\n"
+    if instance.queue[instance.last] == line then
+      return
+    end
+  end
+  instance.last = instance.last + 1
+  instance.queue[instance.last] = line
+end
+
 -- A notice, to every instance watching its path (OVERFLOW, to all).
 local function deliver(name, path)
   for instance in pairs(instances) do
     for watched in pairs(instance.watches) do
       if not path or sees(watched, path) then
-        instance.queue[#instance.queue + 1] = name .. (path and " " .. path or "") .. "\n"
+        add(instance, name .. (path and " " .. path or "") .. "\n")
         break
       end
     end
@@ -42,7 +56,7 @@ local function changed(path, event, from)
   elseif NAMES[event] then
     deliver(NAMES[event], path)
   else
-    deliver("OVERFLOW")
+    deliver(OVERFLOW)
   end
 end
 k.changed = changed -- (tmpfs's, and any other the kernel makes itself)
@@ -82,7 +96,7 @@ local function pump()
         break -- (k.nextitem listens for the next)
       end
       if change.lost then
-        deliver("OVERFLOW")
+        deliver(OVERFLOW)
       end
       changed(join(mount.path, change.path), change.event, join(mount.path, change.from))
     end
@@ -99,7 +113,7 @@ local function pumppower()
     if not ok or not item then
       return
     elseif item.lost then
-      deliver("OVERFLOW")
+      deliver(OVERFLOW)
     end
     deliver("MODIFY", SUPPLIES .. "/BAT" .. item.bay .. "/capacity")
   end
@@ -110,21 +124,22 @@ local inotify = {}
 -- A new instance, an open file. The disks' reports from before it are none of its: they're no news.
 function inotify.open()
   pump() -- (the disks are read from here on; what came before goes to the instances already open)
-  local instance = {type = "inotify", watches = {}, queue = {}}
+  local instance = {type = "inotify", watches = {}, queue = {}, first = 1, last = 0}
   instances[instance] = true
   function instance.events()
     pump()
     pumppower()
-    return {IN = #instance.queue > 0}
+    return {IN = instance.first <= instance.last}
   end
   function instance.read(self, n)
     pump()
     pumppower()
-    local line = instance.queue[1]
+    local line = instance.queue[instance.first]
     if not line then
       return k.BLOCK
     end
-    table.remove(instance.queue, 1)
+    instance.queue[instance.first] = nil
+    instance.first = instance.first + 1
     return line
   end
   function instance.close()

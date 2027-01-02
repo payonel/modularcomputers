@@ -17,10 +17,10 @@ import org.junit.jupiter.api.Test;
  * a full pipe holds a lossless queue up, and drops the oldest of a lossy one, saying so (lost).
  */
 class DeviceQueuesMcosTest extends McosHarness {
-	/** What devfs holds a file, of each queue (its FILE_ITEMS). */
-	private static final int PIPE = 32;
 	/** What the device holds of each queue (a queue's default capacity). */
 	private static final int DEVICE = 512;
+	/** What devfs holds a file, of each queue: as much as the device does. */
+	private static final int PIPE = DEVICE;
 	/** Ticks a test watches something that must not happen. */
 	private static final int WATCHED_TICKS = 60;
 
@@ -55,7 +55,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	private void marked(String name) {
-		settle(() -> Files.isRegularFile(root().resolve(name)));
+		settle(() -> Files.isRegularFile(root().resolve(name)) || errors().length() > 0);
+		assertThat(errors()).isEmpty();
 	}
 
 	private void says(String text) {
@@ -344,6 +345,39 @@ class DeviceQueuesMcosTest extends McosHarness {
 		int total = 100 + DEVICE + 50;
 		assertThat(read(root().resolve("out"))).as("each item read or counted, once: the quick one's, told of the device's; the late one's pipe holds " + PIPE)
 			.isEqualTo(total + " true 0 " + PIPE + " " + (total - PIPE) + " 0\n");
+	}
+
+	/** A file's pipe of a queue of bytes holds as many bytes as the device's queue does, the last that came. */
+	@Test
+	void aLateReaderOfBytesHasTheLastOfThemAsManyAsTheDeviceHolds() {
+		var other = new com.payonel.modularcomputers.device.Terminal(com.payonel.modularcomputers.display.Resolution.DEFAULT);
+		java.util.UUID id = java.util.UUID.randomUUID();
+		devices.put("id:" + id, other);
+		boot();
+		boolean[] alone = {false};
+		at(() -> alone[0] = !machine.board().virtualBus().console()
+			.unbind(new Arguments(java.util.List.of("id:" + id))).failed()); // (on its own: the console reads none of its keys)
+		settle(() -> alone[0]);
+		run("bytes", """
+			local path
+			for _, d in ipairs(sys.devices()) do if d.id:find("%s", 1, true) then path = "/dev/" .. d.name end end
+			local late, quick = assert(sys.open(path)), assert(sys.open(path))
+			mark("open")
+			local all = ""
+			for round = 1, 3 do
+			  repeat all = all .. sys.ioctl(quick, "next", "data") until #all == round * 600
+			  mark("took" .. round)
+			end
+			local got = sys.ioctl(late, "next", "data")
+			out(#got, tostring(got == all:sub(-1024)))
+			""".formatted(id));
+		marked("open");
+		for (int round = 1; round <= 3; round++) {
+			String digits = ("" + round).repeat(599) + "x";
+			at(() -> digits.chars().forEach(c -> other.press("" + (char) c)));
+			marked("took" + round);
+		}
+		says("1024 true");
 	}
 
 	/** Evdev's way: a file reads from its open on, never a backlog; nor is it told of what was lost before. */

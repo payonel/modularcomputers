@@ -55,7 +55,8 @@ sys.sendto(s, data, from, port)           -- answer it
 
 **UDP has no remote dependency.** A datagram's answer is the card's alone. The other computer's
 kernel never answers (there is no ICMP), and it drops what has no socket or no room, as UDP does. A
-socket holds up to 64 datagrams; one more is dropped.
+socket holds up to 212992 bytes unread, Linux's default, each datagram counting 768 beside its data, as Linux counts
+its buffers too; past that, the next is dropped.
 
 ## TCP
 
@@ -79,7 +80,8 @@ sys.shutdown(c)                                      -- no more to send; reading
 ```
 
 - `sys.listen(fd[, backlog])`: take connections on the port (a port is chosen if none was bound).
-  The backlog is 8 by default.
+  `backlog` and one more may wait to be accepted, as on Linux, and the next is refused (`ECONNREFUSED`). It is 4096 at
+  most, Linux's own, and when it's left out.
 - `sys.accept(fd)`: a new socket, and the peer's address and port. It waits.
 - `sys.connect(fd, address, port)`: waits until the connection is open, refused
   (`ECONNREFUSED`), or no card took it for a while: `EHOSTUNREACH` when none was there, `ETIMEDOUT`

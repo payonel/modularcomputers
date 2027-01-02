@@ -151,8 +151,8 @@ end
 -- kernel goes by, never a queue's name (the user's, 2026-12-30). Every file open for reading on a
 -- device is a reader: it has a pipe a queue, and every item taken from the device goes into all of
 -- its readers' pipes (a script and a cat each see everything). An item is taken when a reader asks
--- and its own pipe is empty, so what nobody asks for waits in the device. A pipe is bounded,
--- FILE_ITEMS; one that's full:
+-- and its own pipe is empty, so what nobody asks for waits in the device. A pipe holds as
+-- much as the device's own queue does (its capacity: items, or bytes); one that's full:
 --   lossless: the kernel takes no more of that queue till its reader reads or closes, so the others
 --     wait, and once the device's own queue is full too, so does the next action, whoever gives it
 --     (as tee waits for its slowest reader). Nothing is ever thrown away.
@@ -161,8 +161,7 @@ end
 -- With no readers a lossless queue's items are taken and dropped as the next action's given; a lossy
 -- one's stay in the device, which drops its own oldest. A file open only to write is no reader. A
 -- file reads from its open on, never what waited before (evdev's way): its pipe skips it.
-local FILE_ITEMS = 32
-local readers = {} -- by device id: {[reader] = true}; a reader: {id, pipes = {[queue] = its items, oldest first, lossless, skip, lost, old}}
+local readers = {} -- by device id: {[reader] = true}; a reader: {id, pipes = {[queue] = its items, oldest first, capacity, lossless, skip, lost, old}}
 local taken = {} -- by device id: counts what empties its queues: each item the kernel takes, and its leaving the bus
 
 local function deepcopy(value)
@@ -174,6 +173,18 @@ local function deepcopy(value)
     c[key] = deepcopy(v)
   end
   return c
+end
+
+-- How much a pipe holds, as its device's queue counts it: items, or bytes.
+local function held(pipe)
+  if type(pipe[1]) ~= "string" then
+    return #pipe
+  end
+  local bytes = 0
+  for _, piece in ipairs(pipe) do
+    bytes = bytes + #piece
+  end
+  return bytes
 end
 
 -- An item (or bytes) into a reader's pipe, but for what waited in the device before it began
@@ -198,10 +209,20 @@ local function put(pipe, item)
     item.lost = lost > 0 and lost or nil
     pipe[#pipe + 1] = item
   end
-  if not pipe.lossless and #pipe > FILE_ITEMS then
-    local gone = table.remove(pipe, 1)
+  local over = pipe.lossless and 0 or held(pipe) - pipe.capacity
+  while over > 0 do
+    local oldest = pipe[1]
+    if type(oldest) == "string" and #oldest > over then
+      pipe[1] = oldest:sub(over + 1)
+      break
+    end
+    table.remove(pipe, 1)
     pipe.old = math.max(0, pipe.old - 1)
-    pipe.lost = pipe.lost + (type(gone) == "table" and 1 + (gone.lost or 0) or 0)
+    if type(oldest) == "string" then
+      over = over - #oldest
+    else
+      pipe.lost, over = pipe.lost + 1 + (oldest.lost or 0), over - 1
+    end
   end
 end
 
@@ -229,7 +250,7 @@ end
 local function full(id, name)
   for reader in pairs(readers[id] or {}) do
     local pipe = reader.pipes[name]
-    if pipe and pipe.lossless and #pipe >= FILE_ITEMS then
+    if pipe and pipe.lossless and held(pipe) >= pipe.capacity then
       return true
     end
   end
@@ -346,13 +367,14 @@ local function ready(reader, names)
   return false
 end
 
--- A reader's pipes begin now: empty, and what waits in the device's queues isn't theirs.
-local function begin(reader)
-  local now = board.queues(reader.id)
+-- A reader's pipes begin, its device's queues as they are now ('now'): empty, as deep as its queues are,
+-- and what waits in those isn't theirs.
+local function begin(reader, now)
   for name, pipe in pairs(reader.pipes) do
-    local queue = now and now[name]
-    local waiting = queue and queue.used + queue.prefetched or 0
-    if queue and not queue.lossless then
+    local queue = now[name]
+    local waiting = queue.used + queue.prefetched
+    pipe.capacity = queue.capacity
+    if not queue.lossless then
       -- (What's said to be lost by an item waiting was lost before now: it must not be counted with
       -- what's skipped. So what the firmware has taken already is taken, for the others, and all that
       -- waits when the device is full: it may have lost some, which its next item would say with those
@@ -376,8 +398,12 @@ local function begin(reader)
 end
 
 -- A new reader of a device (an entry of k.devices), of all its queues or those named (the kernel's own readers,
--- who want one), from now on; and its end.
+-- who want one), from now on (nil: the device is gone); and its end.
 local function join(device, ...)
+  local now = board.queues(device.id)
+  if not now then
+    return nil
+  end
   local reader = {id = device.id, pipes = {}}
   readers[device.id] = readers[device.id] or {}
   readers[device.id][reader] = true
@@ -390,7 +416,7 @@ local function join(device, ...)
       reader.pipes[name] = {lossless = lossless, skip = 0, lost = 0, old = 0}
     end
   end
-  begin(reader)
+  begin(reader, now)
   return reader
 end
 k.join = join
@@ -1024,6 +1050,9 @@ function fs:open(path, mode, process)
   local reader -- (a file open to read has a pipe a queue, from now on)
   if next(device.queues) ~= nil and (mode:sub(1, 1) == "r" or mode:find("+", 1, true)) then
     reader = join(device)
+    if not reader then
+      return fail("ENODEV")
+    end
   end
   if FILES[device.type] then
     d, why, errno = FILES[device.type](device, reader, mode)

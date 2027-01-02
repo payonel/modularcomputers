@@ -46,6 +46,14 @@ the name is the first network card's address.
 `rsh` finds a host by broadcasting a probe on UDP port 514. Each `rshd` answers with its name. It asks
 once, as the networks don't lose frames: a computer whose `rshd` isn't running yet isn't found.
 
+It looks at every answer that comes in half a second, and when two computers could be the one you named, it says so
+and connects to neither. Two options change that, for `rcp` too:
+
+```
+$ rsh --scantime 5 lab       # waits 5 seconds for answers
+$ rsh --first lab            # the first that could be it, without waiting for the rest
+```
+
 ## A command
 
 With a command, the other computer runs `sh -c` on it, on pipes. Its input is `rsh`'s standard input

@@ -187,7 +187,7 @@ local tmpfs = module("tmpfs", k, vfs)
 -- and the kernel's own messages. Never what a device gives (the user's, 2026-12-31): as on Linux, that's
 -- its file's to show, and it would push these out.
 local KLOG_SIZE = 200
-local KLOG_TEXT = 160 -- the most of an entry's text kept
+local KLOG_TEXT = 1024 -- the most of an entry's text kept (Linux's PRINTKRB_RECORD_MAX)
 local klog, klogseq, clockoffset = {}, 0, nil
 function k.log(source, id, text)
   if not clockoffset then

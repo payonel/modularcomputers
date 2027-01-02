@@ -144,8 +144,8 @@ frames and sightings are taken only while a program runs.
 ## In mcos
 
 Under [mcos](/mcos/) many programs can use one device, so the kernel reads its queues and gives **every
-file open for reading everything**: a script and a `cat` each see all of it. Each file has a small
-buffer for each queue (32 items), and what happens when one is full depends, again, only on whether the
+file open for reading everything**: a script and a `cat` each see all of it. Each file has a
+buffer for each queue, as big as the device's own (its `capacity`), and what happens when one is full depends, again, only on whether the
 queue is lossless:
 
 | | A file's buffer is full | No file is open to read it |

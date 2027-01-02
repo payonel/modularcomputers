@@ -263,7 +263,7 @@ At a terminal the shell reads its lines with readline, which puts the tty in raw
 : Cut the word before the cursor.
 
 <strong>Up</strong>, <strong>Down</strong>
-: Go through the history (the last 100 lines).
+: Go through the history (the last 500 lines).
 
 <strong>^L</strong>
 : Clear the screen and draw the line again.

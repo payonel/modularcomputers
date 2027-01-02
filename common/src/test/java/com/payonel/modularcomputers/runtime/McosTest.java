@@ -2834,6 +2834,77 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("tries"))).as(() -> "errors: " + read(root().resolve("err"))).isEqualTo("exited 0\n".repeat(20));
 	}
 
+	/** An rshd on a card of the test's own: it answers a probe with its host's name, {@code after} ticks later. */
+	private void rshdNamed(String name, Object world, java.util.UUID id, int after) {
+		var card = networkCard(world, id);
+		card.power().supply(this);
+		card.accepting(true);
+		java.util.List<Object[]> due = new java.util.ArrayList<>(); // {ticks left, to, its port}
+		ticks.add(() -> {
+			if (com.payonel.modularcomputers.machine.Reads.raw(card, "data") instanceof Map<?, ?> frame) {
+				String data = (String) frame.get("data");
+				if (data.charAt(0) == 17 && data.endsWith("rsh?")) {
+					due.add(new Object[] {after, frame.get("from"), data.charAt(1) << 8 | data.charAt(2)});
+				}
+			}
+			for (Object[] answer : due) {
+				answer[0] = (int) answer[0] - 1;
+				if ((int) answer[0] == 0) {
+					card.send(args(answer[1], datagram(514, (int) answer[2], "rshd " + name)));
+				}
+			}
+		});
+	}
+
+	/** rsh looks at every answer that comes in its scan time, so two of a name are said; --first takes the first, and doesn't wait. */
+	@Test
+	void rshScansAsLongAsToldOrTakesTheFirstThatAnswers() {
+		Object world = new Object();
+		devices.put(Motherboard.exp(0), networkCard(world, java.util.UUID.randomUUID()));
+		java.util.UUID soon = java.util.UUID.randomUUID(), late = java.util.UUID.randomUUID();
+		rshdNamed("lab", world, soon, 1);
+		rshdNamed("lab", world, late, 40); // (past the half a second it looks for by itself)
+		file("scan.lua", """
+			local sys, rsh = require("sys"), require("rsh")
+			local function look(name, scan)
+			  local from = sys.uptime()
+			  local address, why = rsh.resolve(sys, name, scan)
+			  return tostring(address or why:match("^%a+ ?%a*")), sys.uptime() - from
+			end
+			local half = look("lab")
+			local both = look("lab", {seconds = 10})
+			local first, took = look("lab", {seconds = 1000, first = true})
+			local part, parttook = look(arg[1]:sub(1, 7), {seconds = 1000, first = true})
+			local none = look("nobody", {seconds = 0.1, first = true})
+			local out = io.open("/out", "w")
+			out:write(table.concat({half, both, first, tostring(took < 500), part, tostring(parttook < 500), none}, "\\n"), "\\n")
+			out:close()
+			""");
+		boot();
+		type("lua /scan.lua " + late + " 2> /err; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("err"))).isEmpty();
+		assertThat(read(root().resolve("out"))).isEqualTo(soon + "\nambiguous\n" + soon + "\ntrue\n" + late + "\ntrue\nunknown host\n");
+	}
+
+	@Test
+	void rshAndRcpTakeHowTheirHostIsLookedFor() {
+		java.util.UUID mine = java.util.UUID.randomUUID();
+		devices.put(Motherboard.exp(0), networkCard(new Object(), mine));
+		file("from", "copied");
+		boot();
+		type("hostname lab; rc rshd start; sleep 0.5; rsh -n --scantime 1000 --first lab 'echo hi' > /o 2> /e; echo $? > /a; "
+			+ "rcp --first --scantime=1000 /from lab:/to 2>> /e; echo $? > /b\r");
+		untilFile(root().resolve("b"), "0\n");
+		type("rsh --scantime x lab true 2> /dev/null; echo $? > /c; rsh --scantime 2> /dev/null; echo $? > /d; "
+			+ "rsh --last lab true 2> /dev/null; echo $? > /f; rcp --scantime 0 /from lab:/no 2> /dev/null; echo $? > /g\r");
+		untilFile(root().resolve("g"), "1\n");
+		assertThat(read(root().resolve("e"))).isEmpty();
+		assertThat(read(root().resolve("a")) + read(root().resolve("o")) + read(root().resolve("to"))).isEqualTo("0\nhi\ncopied");
+		assertThat(read(root().resolve("c")) + read(root().resolve("d")) + read(root().resolve("f"))).as("no time, none given, no such option").isEqualTo("1\n1\n1\n");
+		assertThat(Files.exists(root().resolve("no"))).isFalse();
+	}
+
 	@Test
 	void sendtoSaysWhenTheOtherCardIsBusy() {
 		Object world = new Object();

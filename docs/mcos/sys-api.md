@@ -250,7 +250,7 @@ negative one, or one that isn't a number (`0/0`), is `EINVAL`.
 ### sys.inotify() → fd, sys.watch(fd, path)
 `inotify` makes an open file whose reads are file changes, a line each: `CREATE`, `MODIFY`, `DELETE`,
 `MOVED_FROM`, `MOVED_TO`, each followed by the path (`MODIFY /log`), and `OVERFLOW` with no path
-(notices were dropped, or a disk was formatted: look again). `watch` adds a path; watching a directory
+(notices were dropped, as 16384 wait unread, or a disk was formatted: look again). `watch` adds a path; watching a directory
 reports its entries too. A [battery's charge](/mcos/dev/#the-computer-itself) can be watched as well. Poll it as any file.
 
 ```lua
@@ -304,7 +304,7 @@ As `recvfrom`, and where the datagram came in: `{interface, to, distance}` (the 
 its address, and how far the datagram came, in blocks), as `recvmsg`'s `IP_PKTINFO` says.
 Not on an `"inet"` socket.
 ### sys.listen(fd[, backlog]) → true
-Takes connections on its port.
+Takes connections on its port. `backlog` is how many may [wait to be accepted](/mcos/networking/#tcp).
 ### sys.accept(fd) → fd, address, port
 The next connection, a new descriptor, and who opened it. It waits for one.
 ### sys.connect(fd, address, port[, options]) → true

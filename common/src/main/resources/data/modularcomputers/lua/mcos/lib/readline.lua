@@ -26,7 +26,7 @@ local wcwidth = require("wcwidth")
 
 local readline = {}
 
-local HISTORY_SIZE = 100 -- lines kept for Up and Down
+local HISTORY_SIZE = 500 -- lines kept for Up and Down (bash's HISTSIZE)
 local DEFAULT_COLUMNS = 80
 local READ_SIZE = 256
 local GAP = 2 -- spaces between columns of completions

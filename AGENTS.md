@@ -1043,7 +1043,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
     field acts on nothing (it heard from it a tick ago at most: `Hold.seen`), frozen in time;
     what it holds unloaded, its card still holds, a move ending `blocked` with `name = ""`.
 - **What a device gives goes to every file open for reading on it, by its queues' `lossless` alone**
-  (the user's, 2026-12-30): each such file has its own bounded pipe a queue (32 items; `devfs.lua`),
+  (the user's, 2026-12-30): each such file has its own bounded pipe a queue, as deep as the device's queue (its `capacity`; `devfs.lua`),
   and everything is copied to all of them. A lossless queue with a reader's pipe full is taken no
   further, so its device's fills and the next action waits till that reader reads or closes, as
   `tee` does (mcos never makes lossless lossy: that would be a bug in mcos); with no readers its items
@@ -1181,7 +1181,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   (`hostname`: set in `/etc/hostname`; unset, the first card's address), a card's id, or a unique
   prefix, found by a UDP broadcast probe on port 514 that rshd answers with its name (asked once:
   the networks don't lose frames, and asking before rshd is up is the asker's mistake, the user's
-  call; no retries to hide it). `rcp` is rsh
+  call; no retries to hide it). `--scantime` says how long its answers are waited for, `--first` takes the first
+  that matches (the user's, 2027-01-02; `rcp` passes both on). `rcp` is rsh
   running `rcp` there (`-t`, `-f`), every file over the one connection in BSD's own protocol; a name sent is
   one of the target directory's, never a way out of it (`rcpTakesNoNameThatLeavesItsDirectory`).
 

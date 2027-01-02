@@ -11,7 +11,7 @@ hidden: true
 
 ## Synopsis
 
-<strong>rcp</strong> \[<strong>-r</strong>\] <em>source</em> \[<em>source</em>...\] <em>target</em>
+<strong>rcp</strong> \[<strong>-r</strong>\] \[<strong>--scantime</strong> <em>seconds</em>\] \[<strong>--first</strong>\] <em>source</em> \[<em>source</em>...\] <em>target</em>
 
 ## Description
 
@@ -25,6 +25,12 @@ It's <strong>rsh</strong> underneath, as BSD's rcp was: one <strong>rsh</strong>
 
 <strong>-r</strong>
 : Copies directories, and everything in them. Without it, a directory source is refused. A link is copied as what it leads to (a file's contents); it's never followed into a directory.
+
+<strong>--scantime</strong> <em>seconds</em>
+: How long <em>host</em> is looked for, as <strong>rsh</strong>(1) takes it.
+
+<strong>--first</strong>
+: Takes the first computer to answer that could be <em>host</em>, as <strong>rsh</strong>(1) does.
 
 <strong>-t</strong>, <strong>-f</strong>, <strong>-d</strong>
 : Given to the <strong>rcp</strong> on the other computer by this one: it takes files into its path, sends the ones at its paths, or takes them only into a directory.

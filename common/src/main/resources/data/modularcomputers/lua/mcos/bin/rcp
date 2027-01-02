@@ -1,11 +1,11 @@
--- rcp [-r] source... target: copies files between computers (Berkeley's name: no passwords, no
+-- rcp [-r] [--scantime seconds] [--first] source... target: copies files between computers (Berkeley's name: no passwords, no
 -- encryption). The sources are all on one side and the target on the other: a remote name is
 -- host:path (host as rsh takes it: a name, or a card's id, whole or its start); a name without a
 -- colon, or with a / before it, is local. With more than one source the target must be a directory.
 -- A target that's a directory gets each source's name in it; otherwise the source
 -- becomes the target. -r copies directories, all that's in them (a link is copied as what it
 -- leads to, a file's contents; it's never followed into a directory); without it a directory is
--- refused.
+-- refused. --scantime and --first say how the host is looked for, as rsh takes them.
 --
 -- It's rsh underneath, as BSD's: one rsh runs rcp on the other computer, -t (to: it writes what it's
 -- sent) or -f (from: it sends its files), and every file goes over that one connection, in BSD's
@@ -15,18 +15,30 @@
 -- -d: the target must be a directory.
 local sys = require("sys")
 local fs = require("fs")
+local rsh = require("rsh")
 
-local USAGE = "usage: rcp [-r] source... target (the sources or the target host:path)\n"
+local USAGE = "usage: rcp [-r] [--scantime seconds] [--first] source... target (the sources or the target host:path)\n"
 local CHUNK = 4096 -- bytes moved at a time; a file up to this is read whole first, so its size is what it has
 local OK, WARNING, FATAL = "\0", "\1", "\2"
 local LINE_MAX = 8192 -- the longest line taken of the other end (a name, a message)
 
 local recursive, directory, mode = false, false, nil
 local names = {}
+local scan = {}
 local options = true
-for _, word in ipairs(arg) do
+local i = 1
+while i <= #arg do
+  local word = arg[i]
+  i = i + 1
   if options and word == "--" then
     options = false
+  elseif options and word:sub(1, 2) == "--" then
+    local after, why = rsh.scanoption(arg, i - 1, scan)
+    if not after then
+      io.stderr:write(why and "rcp: " .. why .. "\n" or USAGE)
+      return 1
+    end
+    i = after
   elseif options and #word > 1 and word:sub(1, 1) == "-" then
     for letter in word:sub(2):gmatch(".") do
       if letter == "r" then
@@ -367,7 +379,15 @@ local inr, inw = sys.pipe()
 local outr, outw = sys.pipe()
 local command = "rcp " .. (recursive and "-r " or "") .. (sending and directory and "-d " or "") .. (sending and "-t" or "-f")
   .. " -- " .. table.concat(there, " ")
-local pid, why = sys.spawn("/bin/rsh", {host, command}, {default = {"SIGPIPE"}, fds = {[0] = inr, [1] = outw, [2] = 2}})
+local words = {} -- rsh's
+if scan.first then
+  words[1] = "--first"
+end
+if scan.seconds then
+  words[#words + 1] = "--scantime=" .. scan.seconds
+end
+words[#words + 1], words[#words + 2] = host, command
+local pid, why = sys.spawn("/bin/rsh", words, {default = {"SIGPIPE"}, fds = {[0] = inr, [1] = outw, [2] = 2}})
 sys.close(inr)
 sys.close(outw)
 if not pid then

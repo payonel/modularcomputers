@@ -11,7 +11,7 @@ hidden: true
 
 ## Synopsis
 
-<strong>rsh</strong> \[<strong>-n</strong>\] <em>host</em> \[<em>command</em>...\]
+<strong>rsh</strong> \[<strong>-n</strong>\] \[<strong>--scantime</strong> <em>seconds</em>\] \[<strong>--first</strong>\] <em>host</em> \[<em>command</em>...\]
 
 ## Description
 
@@ -26,6 +26,12 @@ With no command, a login: a shell on a pty on the other computer, as big as this
 <strong>-n</strong>
 : No input for the command (as from <strong>/dev/null</strong>).
 
+<strong>--scantime</strong> <em>seconds</em>
+: How long the answers of the computers in reach are waited for (half a second without it). All that come in that time are looked at, and it's an error when more than one could be <em>host</em>.
+
+<strong>--first</strong>
+: Connects to the first computer to answer that could be <em>host</em>, by its name or its id's start, without waiting for the others: soonest, but another that could be it isn't noticed.
+
 ## Exit status
 
 The command's, or the shell's; 1 when the host isn't found, the connection fails, or it's lost.
@@ -34,6 +40,8 @@ The command's, or the shell's; 1 when the host isn't found, the connection fails
 
 ```text
 rsh 1b9c0e uptime
+rsh --first lab uptime
+rsh --scantime 5 lab
 rsh 1b9c0e
 cat notes | rsh 1b9c0e 'cat > /notes'
 ```

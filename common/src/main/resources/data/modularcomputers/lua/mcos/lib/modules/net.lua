@@ -13,7 +13,7 @@
 -- recvmsg's IP_PKTINFO says the interface, and a radio's signal), a read takes one datagram's data. Its header: source and destination port (length and checksum are
 -- skipped: a frame knows its length, and nothing corrupts one). sendto says when the other card
 -- didn't take it (ENOBUFS: it's busy; EHOSTUNREACH); a datagram it took with no socket for it, or
--- no room in the socket's queue, is dropped there, as UDP's are: "taken" is the card's, not the
+-- no room in the socket's queue (RCVBUF), is dropped there, as UDP's are: "taken" is the card's, not the
 -- program's.
 --
 -- TCP ("stream"): listen(backlog) and accept() (a new socket, the peer's address and port), or
@@ -47,10 +47,11 @@ local UDP_HEADER, UDP_SIZE = ">BI2I2", 5 -- protocol, source port, destination p
 local TCP_HEADER, TCP_SIZE = ">BI2I2BI4I4I2", 16 -- protocol, ports, flags, sequence, acknowledgement, window
 local SYN, ACK, FIN, RST = 1, 2, 4, 8
 local MTU = 8192 -- the most data a card's frame carries
-local QUEUE = 64 -- datagrams a UDP socket holds before it drops the next (SO_RCVBUF)
+local RCVBUF = 212992 -- bytes a UDP socket holds unread: past it, the next datagram is dropped (Linux's rmem_default)
+local OVERHEAD = 768 -- what each datagram counts beside its data (Linux counts its buffers too: a small one's truesize)
 local MSS = 2048 -- the most data a TCP segment carries
 local WINDOW = 8192 -- what a TCP connection holds received and unread (its window), and unsent
-local BACKLOG = 8 -- connections waiting to be accepted, unless listen says
+local SOMAXCONN = 4096 -- the most connections wait to be accepted, whatever listen says, and how many may when it says nothing (Linux's)
 local RETRY_TICKS = 2 -- a segment the other card refused as busy (its ring full) is tried again this soon: it drains as its kernel reads
 local UNREACHABLE_TICKS = 60 -- a SYN no card took for this long: connect fails (no route to the host: ARP's 3 seconds, as Linux's; a peer not up yet is waited for this long)
 local SEQ_SPACE = 4294967296 -- sequence numbers are 32 bits
@@ -300,7 +301,7 @@ local function tcp(data, from)
     local listener = ports[TCP][dport]
     if flags & RST ~= 0 then
       return
-    elseif flags & SYN ~= 0 and flags & ACK == 0 and listener and listener.listening and #listener.pending < listener.backlog then
+    elseif flags & SYN ~= 0 and flags & ACK == 0 and listener and listener.listening and #listener.pending <= listener.backlog then
       c = newconn(from, dport, sport, nil)
       c.state, c.rcv_nxt, c.peerwnd, c.listener = SYN_RCVD, seq + 1, wnd, listener
       c.snd_nxt = c.snd_nxt + 1 -- (its SYN|ACK's number: sent now, or tried again from snd_una)
@@ -422,8 +423,9 @@ local function udp(data, from, to, distance)
   end
   local _, source, port = string.unpack(UDP_HEADER, data)
   local socket = ports[UDP][port]
-  if socket and #socket.queue < QUEUE then
+  if socket and socket.held <= RCVBUF then -- (what it holds before this one, as Linux judges: one always fits an empty queue)
     socket.queue[#socket.queue + 1] = {data:sub(UDP_SIZE + 1), from, source, to, distance}
+    socket.held = socket.held + #data - UDP_SIZE + OVERHEAD
   end
 end
 
@@ -559,7 +561,7 @@ function net.socket(kind)
   if kind ~= "dgram" and kind ~= "stream" then
     return fail("EPROTONOSUPPORT")
   end
-  local socket = {type = "socket", kind = kind, queue = {}}
+  local socket = {type = "socket", kind = kind, queue = {}, held = 0}
   if kind == "dgram" then
     function socket.events()
       pump()
@@ -640,6 +642,7 @@ function net.recvfrom(socket)
   if not datagram then
     return k.BLOCK
   end
+  socket.held = socket.held - #datagram[1] - OVERHEAD
   socket.last = datagram -- (recvmsg's: where it came in)
   return datagram[1], datagram[2], datagram[3]
 end
@@ -661,12 +664,16 @@ function net.recvmsg(socket)
   return data, from, port, {interface = name, to = datagram[4], distance = datagram[5]}
 end
 
--- listen([backlog]): it takes connections on its port (one is given, if it has none).
+-- listen([backlog]): it takes connections on its port (one is given, if it has none); 'backlog' (SOMAXCONN
+-- at most, and when it's left out or negative) and one more may wait to be accepted, as Linux counts them,
+-- and the next is refused. Called again, it changes the backlog: those waiting still do.
 function net.listen(socket, request, backlog)
   if socket.kind ~= "stream" then
     return fail("EOPNOTSUPP")
   elseif socket.conn then
     return fail("EISCONN")
+  elseif backlog ~= nil and math.type(backlog) ~= "integer" then
+    return fail("EINVAL")
   end
   if not socket.port then
     local ok, why, errno = bind(socket, 0)
@@ -674,8 +681,8 @@ function net.listen(socket, request, backlog)
       return nil, why, errno
     end
   end
-  socket.listening, socket.pending = true, {}
-  socket.backlog = math.type(backlog) == "integer" and backlog > 0 and backlog or BACKLOG
+  socket.listening, socket.pending = true, socket.pending or {}
+  socket.backlog = backlog and backlog >= 0 and math.min(backlog, SOMAXCONN) or SOMAXCONN
   function socket.events()
     pump()
     return {IN = #socket.pending > 0}

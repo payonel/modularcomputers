@@ -72,7 +72,7 @@ Lines are read with <em>/lib/readline.lua</em> and its keys:
 : Cut the line before the cursor, after it, or the word before it.
 
 <strong>Up Down</strong>
-: Go through the history (100 lines).
+: Go through the history (500 lines).
 
 <strong>^L</strong>
 : Clear the screen.

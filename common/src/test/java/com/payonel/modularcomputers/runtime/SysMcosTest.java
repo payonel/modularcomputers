@@ -139,6 +139,88 @@ class SysMcosTest extends McosHarness {
 		says("true EMFILE");
 	}
 
+	/** Linux's receive buffer: 212992 bytes, each datagram's overhead counted, so a small one fits 278 times; what's over is dropped. */
+	@Test
+	void aUdpSocketHoldsLinuxsReceiveBufferAndDropsTheRest() {
+		devices.put(Motherboard.exp(0), networkCard(new Object(), UUID.randomUUID()));
+		boot();
+		run("udp", """
+			local s = assert(sys.socket())
+			assert(sys.bind(s, 7))
+			local me = sys.ioctl(s, "SIOCGIFCONF")[1].address
+			local function held(data)
+			  for i = 1, 300 do assert(sys.sendto(s, data, me, 7)) end
+			  local n = 0
+			  while sys.poll({[s] = {IN = true}}, 0)[s] do
+			    assert(sys.recvfrom(s) == data)
+			    n = n + 1
+			  end
+			  return n
+			end
+			out(held(""), held(("x"):rep(8000)), held(""))
+			""");
+		says("278 25 278"); // (the first past 212992 is the last taken; read, its room is free again)
+	}
+
+	/** As Linux's: the backlog and one more wait, the next is refused; listening again changes it and loses none that wait. */
+	@Test
+	void aListenersBacklogIsLinuxs() {
+		devices.put(Motherboard.exp(0), networkCard(new Object(), UUID.randomUUID()));
+		boot();
+		run("backlog", """
+			local l = assert(sys.socket("stream"))
+			assert(sys.bind(l, 7))
+			local me = sys.ioctl(l, "SIOCGIFCONF")[1].address
+			local function connects(most)
+			  for n = 0, most - 1 do
+			    local ok, _, e = sys.connect(assert(sys.socket("stream")), me, 7)
+			    if not ok then return n .. e end
+			  end
+			  return most
+			end
+			local bad = errno(sys.listen(l, "x"))
+			assert(sys.listen(l, 1))
+			local one = connects(5)
+			assert(sys.listen(l))
+			local more = connects(20)
+			local waiting = 0
+			while sys.poll({[l] = {IN = true}}, 0)[l] do
+			  assert(sys.accept(l))
+			  waiting = waiting + 1
+			end
+			out(bad, one, more, waiting)
+			""");
+		says("EINVAL 2ECONNREFUSED 20 22");
+	}
+
+	/** Linux's max_queued_events: a program that never reads holds so many notices, then OVERFLOW once, and hears on once it's read. */
+	@Test
+	void inotifyHoldsSoManyNoticesThenSaysOverflowOnce() {
+		boot();
+		run("many", """
+			local fd = assert(sys.inotify())
+			io.open("/tmp/a", "w"):close()
+			assert(sys.watch(fd, "/tmp"))
+			for i = 1, 4200 do
+			  assert(os.rename("/tmp/a", "/tmp/b"))
+			  assert(os.rename("/tmp/b", "/tmp/a"))
+			end
+			local n, last, over = 0, nil, 0
+			local function read()
+			  while sys.poll({[fd] = {IN = true}}, 0)[fd] do
+			    last, n = sys.read(fd), n + 1
+			    if last == "OVERFLOW\\n" then over = over + 1 end
+			  end
+			end
+			read()
+			local first, final = n, last:sub(1, -2)
+			os.rename("/tmp/a", "/tmp/c")
+			read()
+			out(first, final, over, n - first, last:sub(1, -2))
+			""");
+		says("16385 OVERFLOW 1 2 MOVED_TO /tmp/c");
+	}
+
 	@Test
 	void dupRefusesADescriptorThatCantBeOne() {
 		boot();

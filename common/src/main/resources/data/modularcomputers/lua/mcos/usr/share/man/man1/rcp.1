@@ -4,6 +4,9 @@ rcp \- copy files between computers
 .SH SYNOPSIS
 .B rcp
 .RB [ \-r ]
+.RB [ \-\-scantime
+.IR seconds ]
+.RB [ \-\-first ]
 .I source
 .RI [ source ...]
 .I target
@@ -38,6 +41,20 @@ protocol.
 Copies directories, and everything in them. Without it, a directory
 source is refused. A link is copied as what it leads to (a file's
 contents); it's never followed into a directory.
+.TP
+.BI \-\-scantime " seconds"
+How long
+.I host
+is looked for, as
+.BR rsh (1)
+takes it.
+.TP
+.B \-\-first
+Takes the first computer to answer that could be
+.IR host ,
+as
+.BR rsh (1)
+does.
 .TP
 .BR \-t ", " \-f ", " \-d
 Given to the

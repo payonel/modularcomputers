@@ -71,7 +71,7 @@ and with bash's usual bindings:
 | Backspace, Delete | Erase |
 | Ctrl+U, Ctrl+K | Cut before or after the cursor |
 | Ctrl+W | Cut the word before the cursor |
-| Up, Down | Go through the history (the last 100 lines) |
+| Up, Down | Go through the history (the last 500 lines) |
 | Tab | Complete a command, a file name |
 | Ctrl+L | Clear the screen |
 | Ctrl+C | Drop the line, prompt again |
