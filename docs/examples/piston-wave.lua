@@ -13,16 +13,6 @@ local DELAY = 0.25   -- seconds between one piston and the next
 local face = arg[1] or "front"
 local rounds = tonumber(arg[2]) or 1
 
--- Waits for the result of the piston's action numbered 'action' (what its call answered): ok, or not,
--- why, and for blocked the block that won't move ("": no one block) and the face.
-local function ended(piston, action)
-  local got
-  repeat
-    got = assert(piston.next("actions"))
-  until got.action >= action
-  return got
-end
-
 -- What a failed end says: its why, and a blocked one's block's name (- for none: its name is "") and face.
 local function said(got)
   if got.why == "blocked" then
@@ -45,7 +35,7 @@ end
 for _ = 1, rounds do
   for _, piston in ipairs(pistons) do
     local action, why = piston.device.push(face)
-    local got = action and ended(piston.device, action)
+    local got = action and assert(piston.device.wait(action)) -- (its result: ok, or not and why)
     if not got or not got.ok then
       io.stderr:write("piston-wave: ", piston.name, ": ", got and said(got) or tostring(why), "\n")
     end

@@ -62,7 +62,7 @@ local devices = require("devices")
 local card = assert(devices.open("network0"))
 print(card.address())        -- this card's address
 card.setWake("letmein")
-local frame = card.next()    -- waits for the next frame in or out: an entry of its traffic log
+local frame = card.event()   -- waits for the next frame in or out: an entry of its traffic log
 print(frame.event, frame.bytes, frame.ok)
 ```
 

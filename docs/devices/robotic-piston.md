@@ -47,9 +47,8 @@ It's `actuator0` (`actuator1` for the next; its type is `actuator`, as [`lsdev`]
 ```lua
 local devices = require("devices")
 local piston = assert(devices.open("actuator0"))
-piston.extend("front")
-piston.retract("front")              -- waits until it's out, then starts back
-local done = piston.next("actions")  -- how the first went, waiting for it
+local sid = piston.extend("front")
+local done = piston.wait(sid)        -- how it went, once it's out
 print(done.event, done.ok, done.why or "")
 ```
 

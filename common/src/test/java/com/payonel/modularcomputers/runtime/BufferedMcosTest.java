@@ -316,10 +316,10 @@ class BufferedMcosTest extends McosHarness {
 			local one = assert(devices.open("fabricator0"))
 			local two = assert(devices.open("fabricator0"))
 			assert(one.work(2))
-			local a, b = devices.event(one), devices.event(two)
+			local a, b = one.event(), two.event()
 			assert(two.work(50))
 			assert(one.stop())
-			local ended = devices.event(two) -- (the second work's end: the stop's)
+			local ended = two.event() -- (the second work's end: the stop's)
 			local ok, why = ended.ok, ended.why
 			local _, refused, errno = one.work(0) -- the device's own refusal: at once, nothing started
 			local out = io.open("/out", "w")

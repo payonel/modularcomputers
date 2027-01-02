@@ -22,6 +22,6 @@ sys.signal("SIGTERM", function()
 end)
 
 while true do
-  local seen = assert(sensor.next()) -- waits until something moves
+  local seen = assert(sensor.event()) -- waits until something moves
   note(seen.name) -- (minecraft:pig)
 end

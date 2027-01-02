@@ -2,8 +2,7 @@
 --
 --   lua robotics-goto.lua forward [right [up]]
 --
--- walk answers with its number once it has started; how it went is its result, in the device's actions
--- queue, which next waits for. Exit status 0: it got there; 1: it
+-- walk answers with its number once it has started; how it went is its result, which wait waits for. Exit status 0: it got there; 1: it
 -- didn't, and why is printed ("blocked minecraft:stone front": the block in the way, and its face that
 -- met it).
 local devices = require("devices")
@@ -29,9 +28,6 @@ if not action then
   print(why)
   os.exit(1)
 end
-local done
-repeat
-  done = assert(robot.next("actions")) -- the next result, waiting for it
-until done.action >= action
+local done = assert(robot.wait(action)) -- how it went, once it's over
 print(done.ok and "arrived" or reason(done))
 os.exit(done.ok and 0 or 1)

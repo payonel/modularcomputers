@@ -124,8 +124,7 @@ time at all while the lever stays where it is:
 
 Put a lamp on the east side, a lever on the west, and run it with `lua mirror.lua`. Flip the lever:
 the lamp follows. `devices.open` gives the card as a table of its methods, and the call that waits is
-`card.next()`: it gives the card's next change. The line `card.subscribe("events")`, near the top, says the program wants only what the world changes: the card also has a result for each `set`,
-which this program never takes (see [Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up)).
+`card.event()`: it returns when something happens on the card, a signal changing or a `set` done.
 
 ### 8. Relative faces
 

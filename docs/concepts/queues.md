@@ -161,18 +161,18 @@ numbers begin again from 1, so don't compare a `seq` or an `action` with one fro
 
 ### The next item
 
-The [devices library](/mcos/devices-library/) gives a queue's next item, waiting for it if it isn't there yet:
+With the [devices library](/mcos/devices-library/) a program needs no queue's name:
 
 ```lua
 local robot = assert(devices.open("robotics0"))
-local action = assert(robot.walk(3))      -- its number
-local done = robot.next("actions")        -- the next result, waiting for it
-local item = robot.next()                 -- the next item of any queue, in the order they came
-local soon = devices.event(robot, 5)      -- the same, for at most 5 seconds
+local sid = assert(robot.walk(3))         -- its number
+local done = robot.wait(sid)              -- how that walk went, waiting for it
+local item = robot.event()                -- the next item of any queue, in the order they came, waiting for it
+local soon = robot.event(5)               -- the same, for at most 5 seconds
 ```
 
-Under it are two ioctls that every such file has, beside the device's own methods: `next([queue[, n]])` and
-`subscribe([queue, ...])`. A queue of bytes has to be named.
+Under it are two ioctls that every such file has, beside the device's own methods: `next([queue[, n]])`, the next
+item, waited for, and `subscribe([queue, ...])`, the queues the file is given. A queue of bytes has to be named.
 
 ```lua
 local fd = assert(sys.open("/dev/robotics0"))
@@ -204,25 +204,32 @@ end
 
 There are three ways to put it right, and which to use depends on what the program wants to know:
 
-- **It wants to know how each went:** take the results, `card.next("actions")`, after each action.
+- **It wants to know how each went:** wait for each, `card.wait(card.set(...))`.
 - **It wants none of it:** open the file only to write, `sys.open("/dev/redstone0", "w")`. Such a file is
   given nothing and holds up nobody, and its ioctls work as ever.
-- **It wants only what the world does:** say so with `subscribe`:
+- **It takes everything that happens:** `card.event()` gives the results too, and the program looks at what
+  each item is:
 
 ```lua
 local card = assert(devices.open("redstone0"))
-card.subscribe("events")                -- from now on, only the lossy queue
 while true do
-  local change = card.next()            -- a face the world changed
-  if change.face == "west" then
-    card.set({east = {powered = change.level}})
+  local item = card.event()
+  if item.event == "change" and item.face == "west" then
+    card.set({east = {powered = item.level}})
   end
 end
 ```
 
-`subscribe([queue, ...])` says which queues a file is given and polled for, from now on; with none named,
-all of them again. A program that polls a device's file and then asks only for its state (`card.get()`)
-needs it too: a result it never takes keeps the file ready, so its poll would return at once,
+A program that keeps a device open and seldom reads it (it sets a card when the weather changes, say) is given the
+results of other programs' actions meanwhile, and holds them up once its buffer's full. It can close the device between uses,
+or tell the kernel which queues its file is given:
+
+```lua
+sys.ioctl(devices.info(card).fd, "subscribe", "events")   -- from now on, only the lossy queue
+```
+
+With no queue named, `subscribe` gives it all of them again. A program that polls a device's file and then asks only for its
+state (`card.get()`) needs it too: a result it never takes keeps the file ready, so its poll would return at once,
 for ever.
 
 ### What `lost` counts
@@ -233,7 +240,7 @@ program sees no difference: it read too slowly for how much came. If that's too 
 operator can raise the device's depth ([Settings](/settings/#device)).
 
 ```lua
-local event = sensor.next("events")
+local event = sensor.event()
 if event.lost then
   print(event.lost .. " sightings went by before this one")
 end

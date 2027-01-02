@@ -64,14 +64,14 @@ What the robot gives a program waits in two [queues](/concepts/queues/):
 | `events` | no | notices: what happened to the robot that no program asked for |
 
 So a storm of shoves never costs the result of a walk, and a program that only wants to know how its
-walk went reads only `actions`:
+walk went waits for that alone:
 
 ```lua
 local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
-local action = assert(robot.walk(3))
-local done = robot.next("actions")  -- waits for it, whatever shoves the robot meanwhile
-print(done.action == action, done.ok)
+local sid = assert(robot.walk(3))
+local done = robot.wait(sid)  -- waits for it, whatever shoves the robot meanwhile
+print(done.ok)
 ```
 
 A program with the robot's file open to read is given every result, whoever gave the action, and must take them:
@@ -170,11 +170,9 @@ local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
 robot.walk(3)
 robot.turn("left")                  -- waits for the walk to end, then turns
-robot.swing("front")
-for _ = 1, 3 do
-  local done = robot.next("actions")  -- how each went, in order
-  print(done.event, done.ok, done.why or "")
-end
+local sid = robot.swing("front")
+local done = robot.wait(sid)        -- how the swing went, waiting for it
+print(done.event, done.ok, done.why or "")
 print(robot.get().state)            -- what it's doing now: this never waits
 ```
 

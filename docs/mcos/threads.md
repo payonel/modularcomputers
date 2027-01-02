@@ -38,7 +38,7 @@ print(ticker:join())                     -- true   done
   (two programs, or two threads that each opened it, both see it all); within one file,
   whoever reads first takes an item, as any reader of a file does. Threads sharing one open file
   share its items, one each: give a device's file to one thread, or open it in each.
-- **A thread that opens a device reads it**, or `subscribe`s only to `events`: a file whose results nobody reads
+- **A thread that opens a device reads it**, or asks only for its `events`: a file whose results nobody reads
   holds the device up for every thread ([Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up)).
 - **A device that does one thing at a time** (a robot, a field card: [one action at a
   time](/concepts/interrupts/#one-action-at-a-time)) makes a thread giving it an action wait until

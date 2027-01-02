@@ -2,7 +2,7 @@
 -- whose id matches one of WATCH is appended to a log with the world's time and where it came from
 -- ("Day 2 14:03:10 minecraft:block.chest.open 2.5 0.0 -1.5").
 --
--- The sensor's next waits until a sound is heard. The log is opened and closed for each line, so it is on
+-- The sensor's event waits until a sound is heard. The log is opened and closed for each line, so it is on
 -- the disk at once (a disk's file shows its writes at close).
 local devices = require("devices")
 
@@ -31,7 +31,7 @@ end
 
 local sensor = assert(devices.open("hearing0"))
 while true do
-  local heard = assert(sensor.next())
+  local heard = assert(sensor.event())
   if heard.lost then -- (more came at once than the sensor holds)
     note("lost", heard.lost)
   end

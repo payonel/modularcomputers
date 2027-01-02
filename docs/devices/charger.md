@@ -28,7 +28,7 @@ local devices = require("devices")
 local pad = assert(devices.open("charger0"))
 local now = pad.get()
 print(now.charging, now.docked, now.buffer .. " of " .. now.capacity)
-local event = pad.next()  -- waits until something comes onto it, or leaves
+local event = pad.event()  -- waits until something comes onto it, or leaves
 print(event.event, event.id)
 ```
 

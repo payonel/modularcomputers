@@ -3,18 +3,19 @@
 -- user space, on what any program can reach: /dev (a device's file, whose ioctls are its methods),
 -- /sys/class (what each device is, its methods' descriptions) and inotify (/dev's names coming and
 -- going). The kernel has no devices library: this is one program's convenience, as libudev is.
--- A call waits as its ioctl does: a command, till the device can take it; next, for an item; sync, till
--- it's idle. Each blocks the thread that calls it, only it.
+-- A call waits: a command, till the device can take it; wait, for how one went; event, for the next thing
+-- that happens; sync, till it's idle. Each blocks the thread that calls it, only it. Nothing is kept here:
+-- each open has its own file, which the kernel gives its own copy of everything.
 --
 --   local devices = require("devices")
 --   for _, device in ipairs(devices.list("robotics")) do print(device.name) end
 --   local robot = assert(devices.open("robotics0"))
---   robot.walk(3)                                   -- the device's walk, once it can take it
+--   local sid = robot.walk(3)                       -- the device's walk, once it can take it: its number
+--   local ret = robot.wait(sid)                     -- how it went: ret.ok, or ret.why
+--   local item = robot.event()                      -- the next thing that happens on it, waiting for it
+--   local item = robot.event(5)                     -- the same, for 5 s
 --   for name, method in pairs(robot) do print(name, method) end   -- each its description
 --   local name = devices.wait("charger", 10)        -- the first charger, waiting up to 10 s for one
---   local done = robot.next("actions")              -- the next result: its walk's, waiting for it
---   local item = devices.event(robot, 5)            -- the next item of any of its queues, for 5 s
---   robot.subscribe("events")                       -- only what the world does from now on
 --   devices.sync(robot)                             -- waits until it's idle: its walk done
 local sys = require("sys")
 local fs = require("fs")
@@ -68,6 +69,9 @@ local Method = {}
 Method.__index = Method
 
 function Method.__call(self, ...)
+  if self.call then
+    return self.call(self.fd, ...)
+  end
   return sys.ioctl(self.fd, self.name, ...)
 end
 
@@ -76,11 +80,47 @@ function Method.__tostring(self)
   return self.doc
 end
 
--- What a device with queues has besides its methods: its file's two calls of the kernel's.
-local QUEUE_CALLS = {
-  next = "next([queue[, n]])\n    the next item of a queue of its, or of any it's subscribed to, in the order they\n    came (seq); waits for one. Of a queue of bytes, at most n of them",
-  subscribe = "subscribe([queue, ...])\n    the queues its items come from, from now on; all of them, when none are named",
-}
+local ACTIONS = "actions" -- the queue a device's results come in
+
+-- The file's next item (of one queue, or of any), within 'seconds' when given: nil and "timed out" after that.
+local function take(fd, queue, seconds)
+  if seconds then
+    local ready, why, errno = sys.poll({[fd] = {PRI = true, queues = queue and {queue}}}, seconds)
+    if not ready then
+      return nil, why, errno
+    elseif not next(ready) then
+      return nil, "timed out"
+    end
+  end
+  return sys.ioctl(fd, "next", queue)
+end
+
+-- device.event([seconds]): see its doc below.
+local function event(fd, seconds)
+  return take(fd, nil, seconds)
+end
+
+-- device.wait(sid[, seconds]): reads results until that action's. Those before it are read and gone. Given a
+-- failed call's answer (nil, why...), it's the answer: robot.wait(robot.walk(3)).
+local function wait(fd, sid, seconds, ...)
+  if sid == nil then
+    return nil, seconds, ...
+  elseif math.type(sid) ~= "integer" then
+    return nil, "not an action's number"
+  end
+  local deadline = seconds and sys.uptime() + seconds
+  while true do
+    local item, why, errno, failure = take(fd, ACTIONS, deadline and math.max(0, deadline - sys.uptime()))
+    if not item then
+      return nil, why, errno, failure
+    elseif item.action >= sid then
+      return item
+    end
+  end
+end
+
+local EVENT_DOC = "event([seconds])\n    the next thing that happens on it, how an action went included, in the order they came\n    (its event says what it is); waits for it, at most so long: nil and \"timed out\""
+local WAIT_DOC = "wait(sid[, seconds])\n    how the action numbered sid (what its call answered) went: ok, or why not; waits for its\n    end, at most so long: nil and \"timed out\""
 
 -- devices.open(name): the device (robotics0, or /dev/robotics0) as a table of its methods, each
 -- called as a function (robot.walk(3)), and pairs over it lists them. Nil and why when there's no
@@ -97,15 +137,18 @@ function devices.open(name)
   end
   local base = CLASS .. "/" .. kind .. "/" .. name
   local device = {}
-  local function add(method, doc)
-    device[method] = setmetatable({fd = fd, name = method, doc = doc, path = base .. "/methods/" .. method}, Method)
+  local function add(method, doc, call)
+    device[method] = setmetatable({fd = fd, name = method, doc = doc, call = call, path = base .. "/methods/" .. method}, Method)
   end
   for _, method in ipairs(fs.list(base .. "/methods") or {}) do
     add(method.name)
   end
-  if fs.list(base .. "/queues") then -- (the kernel's own ioctls on its file, for one with queues; see sys-api)
-    for method, doc in pairs(QUEUE_CALLS) do
-      add(method, doc)
+  for i, queue in ipairs(fs.list(base .. "/queues") or {}) do
+    if i == 1 then
+      add("event", EVENT_DOC, event)
+    end
+    if queue.name == ACTIONS then
+      add("wait", WAIT_DOC, wait)
     end
   end
   about[device] = {name = name, type = kind, fd = fd}
@@ -177,25 +220,6 @@ function devices.wait(what, seconds)
   end
   sys.close(watch)
   return name
-end
-
--- devices.event(device[, seconds]): the next item of the queues an opened device is subscribed to (a
--- result, an event), waiting for one if none waits; with seconds, nil and "timed out" after that long
--- with none come. (One thread a device: two taking from it at once can each wait for what the other took.)
-function devices.event(device, seconds)
-  local opened = about[device]
-  if not opened or not device.subscribe then
-    return nil, "not an opened device with queues"
-  end
-  if seconds then
-    local ready, why, errno = sys.poll({[opened.fd] = {PRI = true}}, seconds)
-    if not ready then
-      return nil, why, errno
-    elseif not next(ready) then
-      return nil, "timed out"
-    end
-  end
-  return device.next()
 end
 
 -- devices.sync(device): waits until an opened device is idle, no action of its own under

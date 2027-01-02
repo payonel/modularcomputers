@@ -31,7 +31,7 @@ end
 local function watch(sensor)
   local device = assert(devices.open(sensor))
   while true do
-    record(device.next("events").name)
+    record(device.event().name)
   end
 end
 

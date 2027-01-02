@@ -3,7 +3,7 @@
 --
 -- The network card's events are its traffic, one for each frame sent or taken: a frame that came has
 -- arrived, its address the other card's and its distance in blocks, the card's own measure, which no
--- socket gives. devices.event waits for the next, or for the time left, so the program uses nothing
+-- socket gives. The card's event waits for the next, or for the time left, so the program uses nothing
 -- while the air is quiet.
 --
 -- usage: lua wlan-survey.lua [report [seconds]]
@@ -18,7 +18,7 @@ local nearest = {} -- each card heard, to its nearest distance
 local stop = sys.uptime() + SECONDS
 
 while sys.uptime() < stop do
-  local frame = devices.event(card, stop - sys.uptime())
+  local frame = card.event(stop - sys.uptime())
   if frame and frame.event == "arrived" then
     nearest[frame.address] = math.min(nearest[frame.address] or math.huge, frame.distance)
   end

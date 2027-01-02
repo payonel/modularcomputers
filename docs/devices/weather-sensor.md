@@ -31,7 +31,7 @@ With the [devices library](/mcos/devices-library/):
 local devices = require("devices")
 local sensor = assert(devices.open("weather0"))  -- (weather1 for the next)
 print(sensor.getWeather())    -- "clear", "rain", "snow" or "thunder"
-print(sensor.next().new)      -- the weather after the next change, waiting for it
+print(sensor.event().new)      -- the weather after the next change, waiting for it
 ```
 
 From the shell, the weather now is a file in [`/sys`](/mcos/dev/#sys-the-devices-as-text), and `evtest` prints each change:
@@ -90,7 +90,7 @@ yielding, see [Writing programs](/mcos/programs/).
 ```lua
 local sensor = assert(require("devices").open("weather0"))
 while true do
-  print("the weather is now " .. sensor.next().new)  -- waits for the next change
+  print("the weather is now " .. sensor.event().new)  -- waits for the next change
 end
 ```
 

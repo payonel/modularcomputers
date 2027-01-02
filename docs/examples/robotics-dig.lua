@@ -1,7 +1,6 @@
 -- Dig a tunnel: break the block in front with what the robot holds (a pickaxe), walk into the
 -- space, and again, LENGTH times. It breaks as a player does with that tool: swing answers at once
--- with its number, and its result comes in the device's actions queue once it's done, or couldn't
--- be. It stops at what it can't break or walk into, and says how far it got.
+-- with its number, and its result comes once it's done, or couldn't be: wait waits for it. It stops at what it can't break or walk into, and says how far it got.
 local devices = require("devices")
 
 local LENGTH = tonumber(arg[1] or "8")
@@ -23,10 +22,7 @@ local function go(method, ...)
   if not action then
     return false, why
   end
-  local done
-  repeat
-    done = assert(robot.next("actions")) -- the next result, waiting for it
-  until done.action >= action
+  local done = assert(robot.wait(action)) -- how it went, once it's over
   return done.ok, reason(done)
 end
 

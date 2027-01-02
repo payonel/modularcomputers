@@ -39,21 +39,21 @@ So a second card beside one that puts out 15 reads `level = 15, powered = 0`.
 
 ## In mcos
 
-With the [devices library](/mcos/devices-library/) the card is a table of its methods, and its `next` waits for
-what comes in its [queues](/concepts/queues/): the next change of `"events"`, the next set's result
-of `"actions"`.
+With the [devices library](/mcos/devices-library/) the card is a table of its methods, and its `event` waits for
+the next thing that happens on it: a face changed (`event = "change"`), or a set was done (`event = "set"`).
 
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("redstone0"))  -- (redstone1 for the next card)
-card.subscribe("events")    -- only what the world changes: this program takes no set's result
-card.set({north = {powered = 15}})
+card.wait(card.set({north = {powered = 15}}))   -- sets it, and waits until it's done
 print(card.get().west.level)
-local change = card.next()  -- waits until a face changes
-print(change.face, change.level)
+local item = card.event()                       -- waits until something happens on it
+if item.event == "change" then
+  print(item.face, item.level)
+end
 ```
 
-A program that sets more than a few times and never takes the results subscribes to `events` alone, as this one does.
+A program that sets the card again and again waits for each set, as this one does, or takes what happens with `event`.
 [Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up) explains why.
 
 The card does [one action at a time](/concepts/interrupts/#one-action-at-a-time): a change in the world
@@ -188,7 +188,7 @@ print("west is " .. west.level .. ", " .. west.powered .. " of it this card's")
 ```
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
-`card.next()` waits until the card reports a change, so the program uses no time while the
+`card.event()` waits until something happens on the card, so the program uses no time while the
 signal is steady. The [redstone tutorial](/tutorials/redstone/) walks through both programs.
 
 ### A door that closes by itself

@@ -1,15 +1,13 @@
 -- Copy the signal coming in on the west face out of the east face, and keep doing it.
 --
 -- The card's get says each face's signal: its level there, and how much of it is this card's own. Its
--- next waits for its next change, so the program uses no time while
--- nothing happens.
+-- event waits for the next thing that happens on it, so the program uses no time while nothing does.
 local devices = require("devices")
 
 local FROM = "west"
 local TO = "east"
 
 local card = assert(devices.open("redstone0"))
-card.subscribe("events") -- (what the world changes, not how its sets went: this program doesn't take that)
 
 local last = -1
 while true do
@@ -18,5 +16,5 @@ while true do
     card.set({[TO] = {powered = now}})
     last = now
   end
-  card.next() -- waits until a signal changes
+  card.event() -- waits until something happens: a signal changed (or a set done)
 end

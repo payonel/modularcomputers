@@ -1,7 +1,7 @@
 -- Keep a census of what walks past: a count of each kind of mob the motion sensor reports, kept in
 -- a file, a line a kind ("minecraft:pig 12"), sorted by name. `cat /home/census.txt` shows it.
 --
--- The sensor's next waits until it sees something, so the loop never spins. A mob that keeps moving is
+-- The sensor's event waits until it sees something, so the loop never spins. A mob that keeps moving is
 -- counted each time it is seen moving: this counts sightings, not mobs.
 local devices = require("devices")
 
@@ -24,7 +24,7 @@ local function save()
 end
 
 while true do
-  local seen = assert(sensor.next())
+  local seen = assert(sensor.event())
   counts[seen.name] = (counts[seen.name] or 0) + 1
   save()
 end

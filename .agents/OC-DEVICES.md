@@ -191,7 +191,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `getBootAddress()` / `setBootAddress(address)` (bios.lua, EEPROM data): the NVRAM's `getBoot`, `setBootEntry`, `removeBootEntry`, `setBootOrder`, `setBootNext` (`/dev/eeprom`, `efibootmgr`, `/sys/firmware/efi/efivars/*`): entries, BootOrder, BootNext, not one address.
 - `users()`, `addUser(name)`, `removeUser(name)`: **missing** (no owners).
 - `pushSignal(name, ...)`: **missing** (no signal queue; mcos has pipes, sockets, `sys.kill`).
-- `pullSignal([timeout])`: `board.waitForInterrupt(seconds, ...sources)` (by id, the queues with something in them), then `board.read(id, queue)`; mcos `sys.poll` and a file's `read` ioctl; `devices.event`, which waits.
+- `pullSignal([timeout])`: `board.waitForInterrupt(seconds, ...sources)` (by id, the queues with something in them), then `board.read(id, queue)`; mcos `sys.poll` and a file's `read` ioctl; an opened device's `event([seconds])`, which waits.
 - `beep([frequency|pattern[, duration]])`: **missing** as a method; a BEL to a terminal rings `TerminalBell` (one sound, no frequency or duration, 200 ms merged); the Sound Card plays samples.
 - `getDeviceInfo()` (pauses 1 s): `board.info(address)` a device at a time, `board.hardware()`, `board.status()`; mcos `/sys/class/<type>/<name>/...`, `lsdev`, `sys.devices()`; no vendor, product or clock.
 - `getProgramLocations()`: **missing**.

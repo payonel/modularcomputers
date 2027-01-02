@@ -145,7 +145,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			assert(devices.sync(robot))
 			assert(card.craft(1)) -- waits: the card's crafting
 			assert(devices.sync(card))
-			local first, second = devices.event(card), devices.event(card) -- (each craft's end, in order)
+			local first, second = card.event(), card.event() -- (each craft's end, in order)
 			local ok = second.ok
 			first, second = first.result, second.result
 			local out = io.open("/out", "w")
@@ -219,7 +219,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			assert(robot.walk(1))
 			assert(devices.sync(robot))
 			card.stop()
-			local ended = devices.event(card)
+			local ended = card.event()
 			local ok, why, call = ended.ok, ended.why, ended.call -- (its call: the count asked, the crafts done)
 			local out = io.open("/out", "w")
 			out:write(tostring(ok), " ", why, " ", tostring(call.args[1]), " ", tostring(call.progress > 0), "\\n") -- (crafts done while it walked)
@@ -363,7 +363,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			ready:close()
 			local got
 			repeat
-			  got = devices.event(slow)
+			  got = slow.event()
 			until got.event == "news"
 			local out = io.open("/out", "w")
 			out:write(got.event, "\\n")
@@ -413,7 +413,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			local working = slow.get().working
 			local ended
 			repeat
-			  ended = devices.event(slow, 0)
+			  ended = slow.event(0)
 			until not ended or ended.event == "work"
 			done = true
 			counter:join()
@@ -437,7 +437,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 			local f = io.open("/synced", "w")
 			f:write(tostring(robot.get().state), "\\n")
 			f:close()
-			local ended = devices.event(robot, 0)
+			local ended = robot.event(0)
 			local out = io.open("/out", "w")
 			out:write(tostring(ended and ended.event), " ", tostring(ended and ended.ok), "\\n")
 			out:close()
@@ -507,9 +507,9 @@ class BufferedWaitsMcosTest extends McosHarness {
 			  assert(f:write("\\n"))
 			  assert(f:close())
 			end
-			local ended = devices.event(field)
+			local ended = field.event()
 			while ended.event ~= "move" do
-			  ended = devices.event(field)
+			  ended = field.event()
 			end
 			local ok, why = ended.ok, ended.why
 			local out = io.open("/out", "w")

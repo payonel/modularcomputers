@@ -6,7 +6,7 @@
 -- "get" gives the slots as a table ({target = disk, source = disk}, each {tier, mode, used,
 -- capacity, label}, an empty slot left out); "clone" makes the target a copy of the source, its
 -- format and its files (their times kept), or refuses with nothing changed. An action answers its
--- number, and how it went is its result, in the station's "actions" queue. The source is only read: the
+-- number, and how it went is its result, which wait waits for. The source is only read: the
 -- station is its write blocker.
 local devices = require("devices")
 
@@ -27,10 +27,7 @@ print("target: " .. describe(slots.target) .. " (everything on it will be gone)"
 
 local number, why, _, failure = station.clone()
 if number then
-  local done
-  repeat
-    done = station.next("actions") -- waits for one (another program's may come too)
-  until done.action == number
+  local done = assert(station.wait(number))
   if not done.ok then
     number, why, failure = nil, done.why, done
   end

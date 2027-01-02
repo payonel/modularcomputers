@@ -37,7 +37,7 @@ changes are its `set`'s result, which says every face.
 A program waits for some ids (devices, or `"bus"`), with a time limit or none, and is answered with the
 queues that have something in them: `board.waitForInterrupt`, on [Queues](/concepts/queues/#waiting-for-one).
 In [mcos](/mcos/) you rarely do that yourself: the kernel waits when no process can run, and wakes the
-process that was waiting for the device. A program just asks for the next thing (`robot.next()`) and the call
+process that was waiting for the device. A program just asks for the next thing (`robot.event()`) and the call
 returns when there is one, or polls many files at once with `sys.poll` (see
 [Programming with sys](/mcos/sys-guide/)).
 
@@ -58,7 +58,7 @@ interrupt until there's more. Reading in a loop without waiting would spin, call
 thousands of times for nothing, at the CPU's running power.
 
 In [mcos](/mcos/) calls wait, as on Linux: `io.read()` returns when there's a line, and
-`robot.next("actions")` when there's a result. The kernel makes the board's wait and its
+`robot.wait(sid)` when that action has ended. The kernel makes the board's wait and its
 read into one call ([how](/os/syscalls/)): your program sleeps until the device's interrupt, and gets what the device had. A program that
 mustn't wait [says so of the file](/mcos/dev/#a-file-that-doesnt-wait).
 

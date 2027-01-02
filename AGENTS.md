@@ -915,8 +915,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   be live (robotics' `get`: where it really is, its drift). Every one has
   `sync` (the user's, 2026-10-29), free: whether its queue (one deep) is empty, as the sound card's
   OSS sync; in mcos it waits until it is and answers `true`, taking no results.
-  How a command went is its result, in `actions`, read as any (no wait on one command's: the user's;
-  its `action` says whose it is). A result is named after its method, `ok`, why (`DeviceQueues.ended`); a method that can run
+  How a command went is its result, in `actions`, read as any, its `action` saying whose it is (neither the
+  device nor the kernel waits for one command's: the library's `wait` reads until it). A result is named after its method, `ok`, why (`DeviceQueues.ended`); a method that can run
   over time always ends in its result, even when done at once (an extend already out), so a program
   never has to know which. No queue, no tags, no fault state: a failure ends its own command only
   (the user's: a robot stuck on its first failure looks broken). **`blocked` is one shape** (the
@@ -1007,8 +1007,10 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 - **`lib/devices.lua` is user space's convenience over `/dev`, `/sys` and inotify** (the user's;
   `sys` stays the kernel's calls): a device opened as a table of its methods (ioctls; `tostring` a
   method's doc, as OpenComputers' proxies), the bus listed, `devices.wait` for one to come,
-  `devices.event` for its next item within a time (the poll and the `next`), `devices.sync` until nothing's
-  pending. Its calls wait. The manual teaches the three layers
+  `devices.sync` until nothing's pending. Its calls wait. **An opened device names no queue** (the user's, 2027-01-01): `wait(sid[,
+  seconds])` is how the action with that number went, `event([seconds])` the next item of any queue. Both are loops over the
+  file's `next` that keep nothing: a result read on the way is gone, and threads sharing one opened device share its
+  one copy, with no promise who gets what (each opens its own). Nothing anywhere knows who gave an action. The manual teaches the three layers
   side by side (the board, `sys`, `devices`: concepts/device-layers, tutorials/device-layers).
 - **Threads are the kernel's tasks** (user design, 2026-10-25; Linux's, not OpenOS's): a process is
   one or more, each its own coroutine and syscall under way (one blocked leaves the others running),

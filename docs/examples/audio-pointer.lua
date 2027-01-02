@@ -4,7 +4,7 @@
 -- noise is, however the computer is turned.
 --
 -- Each sound the sensor heard says where it was in its at: how far forward, right and up of the
--- computer. devices.event, given no time to wait, takes the ones heard since the last look.
+-- computer. The sensor's event, given no time to wait, takes the ones heard since the last look.
 local sys = require("sys")
 local devices = require("devices")
 
@@ -12,7 +12,6 @@ local LOOK = 0.5 -- seconds between looks
 
 local sensor = assert(devices.open("hearing0"))
 local card = assert(devices.open("redstone0"))
-card.subscribe("events") -- (not how its sets went: this program doesn't take that)
 
 -- The face toward a direction: the axis it is most along.
 local function toward(forward, right, up)
@@ -29,7 +28,7 @@ local lit
 while true do
   local last
   repeat -- (the newest one heard since the last look)
-    local sound = devices.event(sensor, 0)
+    local sound = sensor.event(0)
     last = sound or last
   until not sound
   if last then
@@ -39,7 +38,7 @@ while true do
       for _, name in ipairs({"front", "back", "left", "right", "up", "down"}) do
         faces[name] = {powered = name == face and 15 or 0}
       end
-      card.set(faces)
+      card.wait(card.set(faces))
       lit = face
     end
   end

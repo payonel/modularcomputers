@@ -9,10 +9,9 @@ local FACE = "north"  -- any face: north, south, east, west, up, down (or front,
 local HALF = 0.5      -- seconds on, and seconds off
 
 local card = assert(devices.open("redstone0"))
-card.subscribe("events") -- (not how its sets went: this program doesn't take that)
 
 local function set(strength)
-  assert(card.set({[FACE] = {powered = strength}}))
+  assert(card.wait(card.set({[FACE] = {powered = strength}}))) -- (waits until it's set)
 end
 
 while true do

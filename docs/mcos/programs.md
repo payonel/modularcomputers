@@ -11,13 +11,14 @@ loop.** Your program is a plain program. When it has nothing to do, it waits.
 ## Waiting is how a program idles
 
 A call that has to wait blocks your program until it can finish. The computer runs other things
-meanwhile and wakes yours when it is time. There are four ways to wait, and they cover everything:
+meanwhile and wakes yours when it is time. There are five ways to wait, and they cover everything:
 
 | To wait for | Use | Example |
 |---|---|---|
 | Some time | `sys.sleep(seconds)` | `sys.sleep(0.5)` |
 | What's typed, a file, a pipe | a read | `io.read()` gives the next line, when there is one |
-| A device's next event or result | its `next`, in the [devices library](/mcos/devices-library/) | `card.next("events")` gives a redstone card's next change, as a table |
+| An action to end | the device's `wait`, in the [devices library](/mcos/devices-library/) | `robot.wait(robot.walk(3))` gives how the walk went, as a table |
+| The next thing that happens on a device | its `event` | `card.event()` gives a redstone card's next change, as a table |
 | Several things at once | `sys.poll(fds, seconds)` | wait for a card to change, a keypress and a timeout together |
 
 `require("devices")` and `io` are all that most programs need: their calls wait, and so do a device's commands, until the
@@ -55,7 +56,7 @@ there is nothing to do.
 
 ## Waiting for a change
 
-A redstone card also tells you when something changed. Its `next`, in the
+A redstone card also tells you when something changed. Its `event`, in the
 [devices library](/mcos/devices-library/), waits for that, so this program uses no time at all while the
 signal is steady:
 
@@ -64,19 +65,18 @@ signal is steady:
 ```
 [Download redstone-mirror.lua](/examples/redstone-mirror.lua)
 
-Power the west face of the case and the east face follows it. The program `subscribe`s only to the card's
-`events`, as it doesn't read how its own sets went: see [Queues](/concepts/queues/).
+Power the west face of the case and the east face follows it.
 
 ## Waiting for an event
 
-A sensor has no state to ask for, only events. Its `next` waits until there is one, and gives it as a table. This program sounds an alarm for each thing the [motion sensor](/devices/motion-sensor/) sees:
+A sensor has no state to ask for, only events. Its `event` waits until there is one, and gives it as a table. This program sounds an alarm for each thing the [motion sensor](/devices/motion-sensor/) sees:
 
 ```lua
 {% include motion-alarm.lua %}
 ```
 [Download motion-alarm.lua](/examples/motion-alarm.lua)
 
-`motion.next()` is the program's whole event loop. Events that come while the alarm sleeps wait
+`motion.event()` is the program's whole event loop. Events that come while the alarm sleeps wait
 for the next one; when more come than are kept, the oldest go, and the next says how many did, in its `lost`.
 
 ## Doing two things at once
@@ -96,7 +96,7 @@ ready, so one loop can serve a sensor and the keyboard together.
 
 | In OpenComputers | In mcos |
 |---|---|
-| `event.pull()` in a loop | The device's own `next`, or `sys.poll` for several things |
+| `event.pull()` in a loop | The device's own `event`, or `sys.poll` for several things |
 | `os.sleep(t)` | `sys.sleep(t)` |
 | A program that does not yield for a while is killed | No such limit: a busy program is frozen and thawed |
 | `component.redstone.setOutput(sides.north, 15)` | `devices.open("redstone0").set({north = {powered = 15}})` |

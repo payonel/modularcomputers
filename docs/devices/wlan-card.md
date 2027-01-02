@@ -55,7 +55,7 @@ local devices = require("devices")
 local card = assert(devices.open("network0"))
 print(card.setStrength(16))  -- 16: how far it reaches now
 print(card.getStrength())
-local frame = card.next()    -- waits for the next frame in or out
+local frame = card.event()   -- waits for the next frame in or out
 print(frame.address, frame.distance)
 ```
 

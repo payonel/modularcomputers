@@ -2,7 +2,7 @@
 --
 --   lua charger-log.lua [log]   (run it with & to keep it going)
 --
--- The pad's events say each coming and going (docked, undocked); its next waits for one, so the program
+-- The pad's events say each coming and going (docked, undocked); its event waits for one, so the program
 -- uses no time meanwhile. Its get says how it is now.
 local devices = require("devices")
 
@@ -11,7 +11,7 @@ local LOG = arg[1] or "/home/charger.log"
 local pad = assert(devices.open("charger0"))
 
 while true do
-  local event = assert(pad.next()) -- waits until a robot comes or goes
+  local event = assert(pad.event()) -- waits until a robot comes or goes
   local now = pad.get()
   local log = assert(io.open(LOG, "a"))
   log:write(event.event, " ", event.id, " (buffer ", now.buffer, "/", now.capacity, ")\n")

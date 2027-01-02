@@ -593,24 +593,59 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("true /home/seen");
 	}
 
+	/**
+	 * An opened device's wait (the user's) gives the result of the action with that number, past those before it, which
+	 * are gone, and leaves what the world did to event, which gives everything in order. A failed call's answer is its
+	 * answer, and with a time it gives up. A device with no queues has neither.
+	 */
 	@Test
-	void theDevicesLibraryTakesItemsAndSubscribesAsItsMethodsAreCalled() {
+	void anOpenedDevicesWaitIsHowThatActionWentAndItsEventWhatHappensNext() {
 		boot();
 		run("library", """
 			local devices = require("devices")
 			local slow = assert(devices.open("fabricator0"))
-			local action = assert(slow.work(1))
-			local done = slow.next("actions")
-			slow.subscribe("events")
-			local none, why = devices.event(slow, 0.1)
+			local first, second = assert(slow.work(1)), assert(slow.work(1))
+			local done = assert(slow.wait(second))
+			local long = assert(slow.work(100000))
+			local none, why = slow.wait(long, 0.1)
 			mark("open")
-			local item = devices.event(slow, 60)
+			repeat local ready = sys.poll({[devices.info(slow).fd] = {PRI = true, queues = {"events"}}}) until next(ready)
+			assert(slow.stop())
+			local stopped = slow.wait(long)
+			local news = slow.event()
+			local nothing, late = slow.event(0.1)
+			local refused, because, errno = slow.wait(slow.work(0))
+			local _, odd = slow.wait("walk")
 			local eeprom = assert(devices.open("eeprom"))
-			out(tostring(done.action == action), tostring(none), why, item.event, tostring(eeprom.next), tostring(slow.next):match("^next%b()"))
+			out(tostring(first < second and done.action == second), tostring(none), why, stopped.why, news.event, tostring(nothing), late,
+			  tostring(refused), because, errno, odd, tostring(eeprom.wait or eeprom.event), tostring(slow.wait):match("^wait%b()"), tostring(slow.event):match("^event%b()"))
 			""");
 		marked("open");
 		at(() -> slow.newsBurst(1));
-		says("true nil timed out news nil next([queue[, n]])");
+		says("true nil timed out stopped news nil timed out nil bad_argument EINVAL not an action's number nil wait(sid[, seconds]) event([seconds])");
+	}
+
+	/** Two threads that each open a device each wait for their own action's result, whichever ends first. */
+	@Test
+	void threadsThatEachOpenADeviceEachWaitForTheirOwnAction() {
+		boot();
+		run("each", """
+			local devices, thread = require("devices"), require("thread")
+			local function worker()
+			  local slow = assert(devices.open("fabricator0"))
+			  for _ = 1, 5 do
+			    local sid = assert(slow.work(1))
+			    local ret = assert(slow.wait(sid))
+			    assert(ret.action == sid and ret.ok)
+			  end
+			  return "done"
+			end
+			local a, b = thread.create(worker), thread.create(worker)
+			local _, one = a:join()
+			local _, two = b:join()
+			out(tostring(one), tostring(two))
+			""");
+		says("done done");
 	}
 
 	// A device that goes, and comes back.
@@ -1106,8 +1141,8 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local before = more(fd)
 			mark("full")
 			local half = sys.ioctl(fd, "next", "events")
-			local same = dsp.next("events")
-			local last = devices.event(dsp, 60)
+			local same = dsp.event()
+			local last = dsp.event(60)
 			out(tostring(before), half.event, half.used, half.capacity, same.seq - half.seq, last.used)
 			""");
 		marked("full");

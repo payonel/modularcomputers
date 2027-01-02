@@ -23,13 +23,10 @@ local function reason(event)
   return event.why
 end
 
--- How the action numbered 'action' (what its call answered) went: waits for its result, in the
--- device's actions queue (ok, or false and why).
+-- How the action numbered 'action' (what its call answered) went: waits for its result (ok, or
+-- false and why).
 local function ended(device, action)
-  local done
-  repeat
-    done = assert(device.next("actions"))
-  until done.action >= action
+  local done = assert(device.wait(action))
   return done.ok, reason(done)
 end
 

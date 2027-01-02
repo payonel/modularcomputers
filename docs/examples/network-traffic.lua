@@ -2,7 +2,7 @@
 --
 -- The card's events are its traffic, one for each frame: send (to one card), broadcast (to all it
 -- reaches) or arrived (one that came), with the other card's address, how far it is, the frame's bytes,
--- and ok, or why it was refused. The card's next waits for the next one, so the program uses no time
+-- and ok, or why it was refused. The card's event waits for the next one, so the program uses no time
 -- between frames. Each line is added to the log, and the log closed again, so what's logged is on the
 -- disk at once (a file's writes reach the disk when it's closed).
 --
@@ -24,7 +24,7 @@ local function went(frame)
 end
 
 while true do
-  local frame = assert(card.next()) -- waits for a frame
+  local frame = assert(card.event()) -- waits for a frame
   local other = frame.address or "broadcast"
   local log = assert(io.open(LOG, "a"))
   log:write(string.format("%10.2f %s %s %d %s\n", sys.time(), frame.event, other, frame.bytes, went(frame)))

@@ -64,8 +64,8 @@ reads from top to bottom:
 ```lua
 local devices = require("devices")
 local card = assert(devices.open("redstone0"))
-card.set({north = {powered = 15}})
-local change = card.next("events")  -- waits until a face changes
+card.wait(card.set({north = {powered = 15}}))  -- sets it, and waits until it's done
+local item = card.event()                      -- waits for the next thing that happens on it
 ```
 
 Under it, every device is a file in [`/dev`](/mcos/dev/), as on Linux: its methods are the file's ioctls, by name

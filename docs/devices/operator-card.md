@@ -37,7 +37,7 @@ local went = assert(card.command("time set day"))
 print(went.successes, went.message)
 ```
 
-Its `next` gives its [log](#the-log)'s next entry, waiting for one.
+Its `event` gives its [log](#the-log)'s next entry, waiting for one.
 
 From the shell, a line written to `command`'s file in [`/sys`](/mcos/dev/#calling-a-method-from-the-shell) runs it. The command is one
 argument, in double quotes, with single ones round it all for the shell:

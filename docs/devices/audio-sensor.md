@@ -30,14 +30,14 @@ computer powers it.
 
 ## In mcos
 
-With the [devices library](/mcos/devices-library/), its `next` waits for the next [event](#events):
+With the [devices library](/mcos/devices-library/), its `event` waits for the next [event](#events):
 
 ```lua
 local devices = require("devices")
 local sensor = assert(devices.open("hearing0"))  -- (hearing1 for the next)
-local heard = sensor.next()                     -- waits for one
+local heard = sensor.event()                    -- waits for one
 print(heard.name, heard.at.forward, heard.at.right, heard.at.up)
-local soon = devices.event(sensor, 5)        -- or for 5 seconds at most: nil, when nothing came
+local soon = sensor.event(5)                 -- or for 5 seconds at most: nil, when nothing came
 ```
 
 Where is in blocks, from its computer's middle: 1.5 forward and -3 right is ahead and to its left. Each file
@@ -73,7 +73,7 @@ Each sound heard waits in its one [queue](/concepts/queues/), `events`: at the b
 
 <!-- lua-fragment -->
 ```lua
-local event = sensor.next()  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
+local event = sensor.event()  -- {seq = 7, event = "sound", name = "minecraft:entity.pig.ambient", at = {forward = 1.5, right = -3.0, up = 0.0}}
 ```
 
 | Field | Value |
@@ -104,7 +104,7 @@ yielding, see [Writing programs](/mcos/programs/).
 ```lua
 local sensor = assert(require("devices").open("hearing0"))
 for i = 1, 5 do
-  print(i, sensor.next().name)  -- waits for each sound
+  print(i, sensor.event().name)  -- waits for each sound
 end
 ```
 

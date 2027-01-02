@@ -104,8 +104,8 @@ The same file and the same calls, as plain functions.
 1. **Open the card by name**, as a table of its methods: `devices.open(devices.wait("redstone"))`.
    `devices.wait` gives the first redstone card's name, waiting for one to come onto the bus if none's
    there yet.
-2. **Say what it wants, and take it**: `card.subscribe("events")`, then `card.next()`, which waits for the next
-   change. `devices.event(card, 5)` is the same with a time limit: it gives up after 5 seconds with
+2. **Take what happens**: `card.event()` waits for the next thing that happens on the card, and its `event` says what
+   it is: `"change"` for a signal, `"set"` for how a set went. `card.event(5)` gives up after 5 seconds with
    `nil, "timed out"`.
 3. **Act**: `card.set({east = {powered = 15}})`, the file's ioctl, once the card can take it.
 
@@ -143,11 +143,9 @@ local done = assert(sys.ioctl(fd, "next", "actions"))  -- waits until there's a 
 -- Layer 3 (devices):
 local devices = require("devices")
 local robot = assert(devices.open("robotics0"))
-robot.walk(3)
-robot.turn("right")                   -- (waits for the walk: the robot does one at a time)
-local walked = robot.next("actions")  -- the walk's result: ok, or not (its why says why)
-local turned = robot.next("actions")  -- the turn's, waiting for it
-print(walked.ok, turned.ok)
+local sid = robot.walk(3)      -- its number
+local walked = robot.wait(sid) -- its result, waiting for it: ok, or not (its why says why)
+print(walked.ok)
 ```
 
 What the world does to the robot meanwhile (a shove, a fall) comes in its other queue, `events`, so it

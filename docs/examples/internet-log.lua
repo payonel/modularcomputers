@@ -4,7 +4,7 @@
 -- The card's events are its log: a request's says its method, its URL and how it went, the status, the
 -- time and the bytes it brought in its result. The card keeps its last ones, as many as its queue holds
 -- (the next one's "lost" counts those that went), so a program that wants them all takes each as it
--- comes. Its next waits for one, so the program uses no time between requests.
+-- comes. Its event waits for one, so the program uses no time between requests.
 --
 -- usage: lua internet-log.lua [log]
 local devices = require("devices")
@@ -22,7 +22,7 @@ local WHAT = {
 }
 
 while true do
-  local entry = assert(card.next()) -- waits until a request ends
+  local entry = assert(card.event()) -- waits until a request ends
   local what = WHAT[entry.event](entry)
   local how = entry.why -- (why it failed, when it did)
   if entry.ok then

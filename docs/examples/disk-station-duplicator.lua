@@ -30,10 +30,7 @@ local function run(action)
   if not number then
     return nil, why -- (refused: no power, or a source that doesn't fit)
   end
-  local done
-  repeat
-    done = station.next("actions")
-  until done.action == number
+  local done = assert(station.wait(number))
   return done.ok or nil, done.why
 end
 

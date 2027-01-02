@@ -74,8 +74,8 @@ local devices = require("devices")
 local card = assert(devices.open("crafting0"))
 card.take("front", nil, 2, 1)       -- two planks from a chest in front of it, into its grid: one over the other
 card.move(1, 4, 1)
-card.craft(1)                       -- waits for the robot's moves, then starts
-local done = card.next("actions")   -- waits until it's crafted, or couldn't be
+local sid = card.craft(1)           -- waits for the robot's moves, then starts
+local done = card.wait(sid)         -- waits until it's crafted, or couldn't be
 if done.ok then
   print(done.result.count, done.result.name)
 end

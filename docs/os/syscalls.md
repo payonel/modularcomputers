@@ -216,8 +216,8 @@ Only the drivers call a device. Nothing else in the kernel does, and no program 
 | the file, asked again | `board.invoke(id, "walk", 3)`: `true, 42` |
 | `sys` | the program is thawed: `42`, the action's number |
 
-The walk has *begun*. How it went is an item, later, in `actions`: `robot.next("actions")` is another
-ioctl, waiting on the same queue the same way.
+The walk has *begun*. How it went is an item, later, in `actions`: `next` is another
+ioctl, waiting on the same queue the same way (`robot.wait(sid)` is that, until the item is number 42's).
 
 With `O_NONBLOCK` the refusal reaches the program, as `EBUSY` and the board's own table.
 

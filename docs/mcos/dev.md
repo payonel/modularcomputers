@@ -91,8 +91,8 @@ method the device doesn't have.
 On the file of every device with [queues](/concepts/queues/), two ioctls are the kernel's own (Linux's video devices
 have the same two, `VIDIOC_DQEVENT` and `VIDIOC_SUBSCRIBE_EVENT`):
 
-- **`next([queue[, n]])`** gives the next item of a queue, or, with none named, of any the file is subscribed to,
-  in the order they came (`seq`). It waits for one. A queue of bytes must be named, and gives at most `n`.
+- **`next([queue[, n]])`** gives the next thing the device has to tell: how an action went, or what happened
+  on it, in the order they came (`seq`). It waits for one. With a queue named, it's that queue's next item. A queue of bytes must be named, and gives at most `n`.
 - **`subscribe([queue, ...])`** says which queues the file is given, and polled for, from now on; with none
   named, all of them. A file starts with all.
 

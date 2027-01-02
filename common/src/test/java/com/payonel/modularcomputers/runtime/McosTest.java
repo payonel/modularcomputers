@@ -602,7 +602,7 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("came"))).as("devices.wait's name, and inotify's notice of /dev").isEqualTo("motion0\nCREATE /dev/motion0\n");
 	}
 
-	/** devices.event: a device's next item, waited for; with seconds and none coming, nil and "timed out"; a device without queues refused. */
+	/** An opened device's event: its next item, waited for; with seconds and none coming, nil and "timed out"; a device without queues has none. */
 	@Test
 	void devicesEventWaitsForADevicesNextEventOrTimesOut() {
 		com.payonel.modularcomputers.device.RedstoneCard card = new com.payonel.modularcomputers.device.RedstoneCard();
@@ -610,12 +610,12 @@ class McosTest extends McosHarness {
 		file("event.lua", """
 			local devices = require("devices")
 			local card = assert(devices.open("redstone0"))
-			local none, why = devices.event(card, 0.2)
+			local none, why = card.event(0.2)
 			local eeprom = assert(devices.open("eeprom"))
-			local _, refused = devices.event(eeprom)
+			local refused = eeprom.event
 			io.open("/ready", "w"):close()
-			local change = devices.event(card)
-			local f = io.open("/got", "w"); f:write(tostring(none), " ", why, "\\n", refused, "\\n", change.face, " ", change.level, "\\n"); f:close()
+			local change = card.event()
+			local f = io.open("/got", "w"); f:write(tostring(none), " ", why, "\\n", tostring(refused), "\\n", change.face, " ", change.level, "\\n"); f:close()
 			""");
 		boot();
 		type("lua /event.lua 2> /err\r");
@@ -624,7 +624,7 @@ class McosTest extends McosHarness {
 		untilIdle();
 		server.add(() -> card.sense(3, 9)); // west: 9 comes in
 		settle(() -> Files.exists(root().resolve("got")) && read(root().resolve("got")).endsWith("\n") && read(root().resolve("got")).split("\n").length == 3);
-		assertThat(read(root().resolve("got"))).isEqualTo("nil timed out\nnot an opened device with queues\nwest 9\n");
+		assertThat(read(root().resolve("got"))).isEqualTo("nil timed out\nnil\nwest 9\n");
 	}
 
 	/** The computer's power as Linux's power_supply class: its case's store (a UPS) and a battery a bay, in Linux's units. */

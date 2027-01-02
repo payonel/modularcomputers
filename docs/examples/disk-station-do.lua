@@ -5,8 +5,8 @@
 --   station  the station's name (default diskstation0)
 --
 -- The station's get says what's in its two docks, target and source. Each action is a method of its, which
--- answers its number once it has begun (or nil and why it can't); how it went is its result, in the
--- station's actions queue.
+-- answers its number once it has begun (or nil and why it can't); how it went is its result, which
+-- wait waits for.
 local devices = require("devices")
 
 local ACTIONS = {format = true, wipe = true, clone = true, install = true, update = true}
@@ -44,10 +44,7 @@ local number, why = station[action]()
 if not number then
   die(action, ": ", why)
 end
-local result
-repeat
-  result = assert(station.next("actions")) -- waits for one (another program's may come too)
-until result.action == number
+local result = assert(station.wait(number))
 if not result.ok then
   die(action, ": ", result.why)
 end

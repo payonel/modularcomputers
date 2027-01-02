@@ -2,8 +2,8 @@
 -- has changed for a few seconds (a pressure plate or a button held keeps it open).
 --
 -- The door (an iron door, a piston) is on the north face. The card's get reads the button, its set
--- powers the door, and its events say when a signal changes: next waits for one, devices.event
--- for only so long.
+-- powers the door, and its events say when a signal changes: event waits for the next thing that
+-- happens on the card, for only so long when it's given a time.
 local devices = require("devices")
 
 local BUTTON = "west"
@@ -11,23 +11,22 @@ local DOOR = "north"
 local HOLD = 3 -- seconds the door stays open after the last change
 
 local card = assert(devices.open("redstone0"))
-card.subscribe("events") -- (not how its sets went: this program doesn't take that)
 
 local function pressed()
   return card.get({BUTTON})[BUTTON].level > 0
 end
 
 local function door(strength)
-  card.set({[DOOR] = {powered = strength}})
+  card.wait(card.set({[DOOR] = {powered = strength}})) -- (done: its result read)
 end
 
 door(0)
 while true do
   if pressed() then
     door(15)
-    while devices.event(card, HOLD) or pressed() do -- (each change, the button let go too, starts the wait again)
+    while card.event(HOLD) or pressed() do -- (each change, the button let go too, starts the wait again)
     end
     door(0)
   end
-  card.next() -- waits for the next change
+  card.event() -- waits until something happens on the card
 end

@@ -277,5 +277,5 @@ sys.ioctl(fd, "subscribe", "events")              -- only events
   `O_NONBLOCK` it's `EBUSY`.
 - _(mine)_ `/sys/class/<kind>/<device>/queues/<queue>/` has `lossless`, `capacity`, `used` and `doc`,
   a file each (as Linux's `/sys/class/net/eth0/queues/`).
-- _(mine)_ `lib/devices.lua`: a device's `next` and `subscribe` are called as its methods are, and its `next`
-  waits (the user's); `devices.event(dev, seconds)` gives the next item with a time limit.
+- `lib/devices.lua` names no queue (the user's): an opened device's `wait(sid[, seconds])` is how that action
+  went, and its `event([seconds])` the next item of any queue. Both are loops over the file's `next`, keeping nothing.

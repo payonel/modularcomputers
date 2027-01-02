@@ -72,8 +72,8 @@ for _, thing in ipairs(card.scan()) do
   print(thing.name, thing.id)
 end
 if card.capture(2) then              -- what's nearest the point two ahead
-  card.move(0, 0, 4)                 -- four up
-  local done = card.next("actions")  -- waits until it's there, or something stops it
+  local sid = card.move(0, 0, 4)     -- four up
+  local done = card.wait(sid)        -- waits until it's there, or something stops it
   print(done.ok, done.why or "")
   card.release()
 end

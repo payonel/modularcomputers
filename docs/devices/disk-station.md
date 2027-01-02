@@ -44,7 +44,7 @@ local target = station.get().target
 print(target and target.mode .. ", " .. target.used .. " bytes used" or "no disk in the target slot")
 local number, why = station.install()     -- refused: nil and why
 if number then
-  local done = station.next("actions")    -- waits: how it went
+  local done = station.wait(number)       -- waits: how it went
   print(done.event, done.ok)
 end
 ```

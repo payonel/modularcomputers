@@ -11,7 +11,7 @@ easy. Which you use depends on where your code runs. Under [mcos](/mcos/), that'
 library.
 
 ```
-  Layer 3   the devices library    robot.walk(3)   robot.next("actions")
+  Layer 3   the devices library    robot.walk(3)   robot.wait(sid)   robot.event()
               │  (a program's help, in user space)
   Layer 2   mcos's sys             sys.open("/dev/robotics0")   sys.ioctl   sys.poll
               │  (the kernel's system calls: it owns the devices)
@@ -25,10 +25,11 @@ library.
 | Who uses it | The EEPROM, [your own OS](/os/), mcos's kernel | Programs close to the kernel: shells, servers, libraries | Nearly every program |
 | A device is | An address (`exp:0`, `id:...`) | A file (`/dev/redstone0`) | A table of its methods |
 | Calling a method | `board.invoke(address, "set", ...)` | `sys.ioctl(fd, "set", ...)` | `card.set(...)` |
-| The next item of a [queue](/concepts/queues/) | `board.read(address, "events")` | `sys.ioctl(fd, "next", "events")` | `card.next("events")` |
+| The next thing that happened | `board.read(address, "events")`, a [queue](/concepts/queues/) at a time | `sys.ioctl(fd, "next")` | `card.event()` |
+| How an action went | read `"actions"` until its number | `sys.ioctl(fd, "next", "actions")` until its number | `card.wait(sid)` |
 | ...with nothing there | `true, nil` | waits | waits |
 | An action while another runs | `false, {why = "busy", ...}` | waits its turn | waits its turn |
-| A time limit | `board.waitForInterrupt(seconds, address)` | `sys.poll({[fd] = {PRI = true}}, seconds)` | `devices.event(card, seconds)` |
+| A time limit | `board.waitForInterrupt(seconds, address)` | `sys.poll({[fd] = {PRI = true}}, seconds)` | `card.event(seconds)`, `card.wait(sid, seconds)` |
 | Not waiting | it never does | the file's `O_NONBLOCK` | |
 | Which queues it has | `board.queues(address)` | `/sys/class/redstone/redstone0/queues` | the same |
 | Finding a device | `board.list()` | `/dev`, `/sys/class` | `devices.list`, `devices.wait` |
@@ -100,8 +101,7 @@ libudev is on Linux. It makes nothing new possible, only shorter to write and ea
 
 ```lua
 local card = assert(devices.open("redstone0"))
-card.subscribe("events")
-local change = card.next()
+local change = card.event()   -- the next thing that happens on it, waited for
 card.set({east = {powered = 15}})
 ```
 

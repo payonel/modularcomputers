@@ -22,16 +22,6 @@ local function log(text)
   file:close()
 end
 
--- Waits for the result of the piston's action numbered 'action' (what its call answered): ok, or not,
--- why, and for blocked the block that won't move ("": no one block) and the face.
-local function ended(piston, action)
-  local got
-  repeat
-    got = assert(piston.next("actions"))
-  until got.action >= action
-  return got
-end
-
 -- What a failed end says: its why, and a blocked one's block's name (- for none: its name is "") and face.
 local function said(got)
   if got.why == "blocked" then
@@ -43,7 +33,7 @@ end
 local blocked = false
 while true do
   local action, why = piston.push(face)
-  local got = action and ended(piston, action)
+  local got = action and assert(piston.wait(action)) -- (its result: ok, or not and why)
   if got and got.ok then
     if blocked then
       log("moving again")

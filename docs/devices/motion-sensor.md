@@ -29,14 +29,14 @@ running computer powers it.
 
 ## In mcos
 
-With the [devices library](/mcos/devices-library/), its `next` waits for the next [event](#events):
+With the [devices library](/mcos/devices-library/), its `event` waits for the next [event](#events):
 
 ```lua
 local devices = require("devices")
 local sensor = assert(devices.open("motion0"))  -- (motion1 for the next)
-local seen = sensor.next()                     -- waits for one
+local seen = sensor.event()                    -- waits for one
 print(seen.name, seen.at.forward, seen.at.right, seen.at.up)
-local soon = devices.event(sensor, 5)        -- or for 5 seconds at most: nil, when nothing came
+local soon = sensor.event(5)                 -- or for 5 seconds at most: nil, when nothing came
 ```
 
 Where is in blocks, from its computer's middle: 1.5 forward and -3 right is ahead and to its left. Each file
@@ -72,7 +72,7 @@ What it saw waits in its one [queue](/concepts/queues/), `events`: at the board,
 
 <!-- lua-fragment -->
 ```lua
-local event = sensor.next()  -- {seq = 7, event = "motion", name = "minecraft:pig", at = {forward = 1.5, right = -3.0, up = 0.0}}
+local event = sensor.event()  -- {seq = 7, event = "motion", name = "minecraft:pig", at = {forward = 1.5, right = -3.0, up = 0.0}}
 ```
 
 | Field | Value |
@@ -98,7 +98,7 @@ middle and front, so a case and a golem facing the same way agree. So a program 
 
 ```lua
 local sensor = assert(require("devices").open("motion0"))
-print("something moved: " .. sensor.next().name)  -- waits until the sensor sees one
+print("something moved: " .. sensor.event().name)  -- waits until the sensor sees one
 ```
 
 ### An alarm that never stops watching
@@ -108,7 +108,7 @@ print("something moved: " .. sensor.next().name)  -- waits until the sensor sees
 ```
 [Download motion-alarm.lua](/examples/motion-alarm.lua)
 
-The `while true do` loop is the program's whole event loop: it sleeps in `next` until something
+The `while true do` loop is the program's whole event loop: it sleeps in `event` until something
 moves. It needs a [redstone card](/devices/redstone-card/) as well, for the alarm's output. See
 [Writing programs](/mcos/programs/).
 
@@ -127,4 +127,4 @@ moves. It needs a [redstone card](/devices/redstone-card/) as well, for the alar
 [Download motion-nearlight.lua](/examples/motion-nearlight.lua)
 
 Put the [redstone card](/devices/redstone-card/) in the same computer, and a lamp on top of it.
-`next` gives the coordinates as numbers, so the distance is plain arithmetic.
+An event's coordinates are numbers, so the distance is plain arithmetic.

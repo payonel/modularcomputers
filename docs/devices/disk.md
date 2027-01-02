@@ -91,7 +91,7 @@ local devices = require("devices")
 local disk = assert(devices.open("storage1"))
 local free = disk.getCapacity() - disk.getUsed()
 disk.setLabel("backups")              -- on the disk's item
-local change = disk.next("events")    -- waits for the next change on it, whoever makes it
+local change = disk.event()        -- waits for the next thing that happens on it: a change, whoever makes it
 ```
 
 Paths given to `list`, `stat` and the others are the disk's own, from its root, whatever it is
