@@ -214,6 +214,23 @@ class RoboticsExamplesTest extends McosHarness {
 	}
 
 	@Test
+	void theLaneProgramPushesABlockAlongWalkingAfterItTillItWontMove() {
+		var card = new com.payonel.modularcomputers.device.PistonCard(com.payonel.modularcomputers.device.CardKind.PISTON);
+		int[] room = {2}; // (a wall two blocks on)
+		card.robotIn(() -> robotics, (face, motion) -> {
+			asked.add("push " + face.id());
+			return room[0]-- > 0 ? com.payonel.modularcomputers.device.RoboticPiston.Moved.DONE : com.payonel.modularcomputers.device.RoboticPiston.Moved.CANNOT_PUSH;
+		}, face -> "minecraft:obsidian");
+		devices.put(Motherboard.exp(0), card);
+		boot();
+		file("lane.lua", example("piston-card-lane"));
+		type("lua /lane.lua > /out; echo $? > /status\r");
+		untilFile(root().resolve("status"), "0\n");
+		assertThat(asked).containsExactly("push front", "walk 1 0 0", "push front", "walk 1 0 0", "push front");
+		assertThat(read(root().resolve("out"))).isEqualTo("stopped: blocked\npushed it 2 blocks\n");
+	}
+
+	@Test
 	void theSquareProgramWalksFourSidesTurningRightAfterEach() {
 		boot();
 		file("square.lua", example("robotics-square"));

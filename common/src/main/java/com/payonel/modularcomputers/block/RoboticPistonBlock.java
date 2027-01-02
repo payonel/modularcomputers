@@ -91,30 +91,35 @@ public final class RoboticPistonBlock extends HorizontalDirectionalBlock impleme
 		if (!(state.getBlock() instanceof RoboticPistonBlock piston) || side == state.getValue(PORT)) {
 			return false;
 		}
+		return push(level, pos, side, piston.sticky);
+	}
+
+	/** Pushes on {@code side} of {@code pos}, whatever's there (this block, or a robot with a piston card): false when what's in front won't move. */
+	static boolean push(Level level, BlockPos pos, Direction side, boolean sticky) {
 		PistonStructureResolver resolver = new PistonStructureResolver(level, pos, side, true);
 		if (!resolver.resolve()) {
 			return false;
 		}
 		BlockState arm = ModBlocks.ROBOTIC_PISTON_ARM.defaultBlockState().setValue(RoboticPistonArmBlock.FACING, side)
-			.setValue(RoboticPistonArmBlock.STICKY, piston.sticky);
+			.setValue(RoboticPistonArmBlock.STICKY, sticky);
 		move(level, pos, side, true, resolver, arm);
 		level.playSound(null, pos, SoundEvents.PISTON_EXTEND, SoundSource.BLOCKS, 0.5f, level.getRandom().nextFloat() * 0.25f + 0.6f);
 		return true;
 	}
 
-	/** Takes its arm on {@code side} back; a sticky one pulls back what's in front of it. */
-	static void retract(Level level, BlockPos pos, Direction side) {
-		BlockState state = level.getBlockState(pos);
+	/** Takes the arm out of {@code pos} on {@code side} back; a sticky one pulls back what's in front of it, if it's to ({@code pull}). */
+	static void retract(Level level, BlockPos pos, Direction side, boolean pull) {
 		BlockPos armPos = pos.relative(side);
 		if (level.getBlockEntity(armPos) instanceof PistonMovingBlockEntity sliding && sliding.isExtending()
 			&& sliding.getMovedState().is(ModBlocks.ROBOTIC_PISTON_ARM)) {
 			sliding.finalTick(); // still sliding out: it's out now, then back
 		}
-		if (!(state.getBlock() instanceof RoboticPistonBlock piston) || !level.getBlockState(armPos).is(ModBlocks.ROBOTIC_PISTON_ARM)) {
+		BlockState arm = level.getBlockState(armPos);
+		if (!arm.is(ModBlocks.ROBOTIC_PISTON_ARM) || arm.getValue(RoboticPistonArmBlock.FACING) != side) {
 			return;
 		}
 		level.setBlock(armPos, Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL | Block.UPDATE_MOVE_BY_PISTON); // (taken back, not broken: it's the arm's to know)
-		if (piston.sticky) {
+		if (pull && arm.getValue(RoboticPistonArmBlock.STICKY)) {
 			PistonStructureResolver resolver = new PistonStructureResolver(level, pos, side, false);
 			BlockState pulled = level.getBlockState(armPos.relative(side));
 			if (!pulled.isAir() && !pulled.is(Blocks.MOVING_PISTON) && resolver.resolve()) {

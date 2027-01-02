@@ -51,7 +51,7 @@ given while an action runs is refused at once, `{why = "busy", id, queue = "acti
 action given while its results' queue is full is refused too, `{why = "limit", of = "actions", max}`, until
 some are read. mcos waits for you ([One action at a time](/concepts/interrupts/#one-action-at-a-time)). A [crafting
 card](/devices/crafting-card/)'s commands wait for the robot's moves too, but its craft is the
-card's own: the robot is free while it crafts.
+card's own: the robot is free while it crafts. A [piston card](/devices/piston-card/)'s wait the same way.
 
 ## Its queues
 

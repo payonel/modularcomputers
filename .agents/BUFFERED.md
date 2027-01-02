@@ -8,7 +8,7 @@ failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
 ## Kinds
 
 - A **buffered** device (`Buffered`, a Java interface) runs at most one command at a time: robotics, the
-  crafting card, the energy field card, the redstone card, the robotic piston. Every other device is
+  crafting card, the energy field card, the redstone card, the robotic piston, the piston card. Every other device is
   **direct**. The sound and internet cards are direct: streams with their own flow control.
 - A buffered device's methods are **commands**, except those it names **free** (`Buffered.free`: a live
   `get`, `stop`, `sync`): a free method answers at once, always.
@@ -49,4 +49,5 @@ failures' shapes are in `AGENTS.md` and their words in `FIELDS.md`.
   `stop` ends a move where it is, holding on. A capture outlives the process that made it.
 - **Redstone card:** `set` ends once the world has it, its result every face; `get` is a command, so it
   sees a `set` given before it.
-- **Robotic piston:** `push`, `extend` and `retract` each end once the arm has moved.
+- **Robotic piston, piston card:** `push`, `extend` and `retract` each end once the arm has moved. The card's come after
+  its robot's, as the crafting card's do; the robot is free while an arm moves.

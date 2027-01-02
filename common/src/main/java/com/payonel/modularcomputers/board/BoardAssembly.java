@@ -758,6 +758,12 @@ public final class BoardAssembly {
 		if (card instanceof com.payonel.modularcomputers.device.FieldCard field) {
 			field.projectorIn(new com.payonel.modularcomputers.entity.FieldProjector(field, () -> (ServerLevel) host.level(), this::frame, host::robot));
 		}
+		if (card instanceof com.payonel.modularcomputers.device.PistonCard piston) {
+			// Its arms are its robot's (none in a case).
+			piston.robotIn(() -> host.robot() == null ? null : host.robot().robotics(),
+				(face, motion) -> host.robot().arms().move(frame().side(face), motion, com.payonel.modularcomputers.device.PistonCard.sticky(kind)),
+				face -> com.payonel.modularcomputers.block.RoboticPistonBlock.blocker(host.level(), host.pos(), frame().side(face)));
+		}
 		if (card instanceof com.payonel.modularcomputers.device.RedstoneCard redstone) {
 			redstone.block(side -> CardWorld.redstone(cards(), side));
 			redstone.onOutput(() -> {

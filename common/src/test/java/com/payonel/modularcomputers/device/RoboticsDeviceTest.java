@@ -281,7 +281,7 @@ class RoboticsDeviceTest {
 	}
 
 	/** A body that can drift, be off its spot, fall, and says what it was asked to plan. */
-	private static class Drifting implements RoboticsDevice.Body {
+	static class Drifting implements RoboticsDevice.Body {
 		final List<String> asked = new ArrayList<>();
 		Map<String, Object> drift;
 		boolean off;

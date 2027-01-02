@@ -147,7 +147,7 @@ print("charging pad here: " .. name)
 ## One action at a time
 
 A device that acts over time runs one action at a time: a robot, a crafting card, an energy field
-card, a redstone card, a robotic piston. An action given while another runs **waits**: the call blocks its
+card, a redstone card, a robotic piston, a piston card. An action given while another runs **waits**: the call blocks its
 thread, and only its thread, until the device is free, then starts and returns its number. It waits the same
 way while a field holds the robot, and while the device's results, unread, fill their queue. So a series of
 actions runs in order, each starting as the one before ends, and a program that wants to do something else

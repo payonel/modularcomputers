@@ -37,8 +37,8 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 | internet | the internet card | a connection's queues for `internet_ready`; arguments and answers in other shapes; no redirects followed |
 | redstone | the redstone card | `level` includes the block's cards' output; no comparator, no wake threshold; no old value in the event; `set` and `get` are commands |
 | motion_sensor | the motion sensor card | no sensitivity method (a server setting); a cube, not a sphere |
-| piston | the robotic piston (a block) | no `isSticky`; push, extend and retract are actions, each with a result |
-| robot | the robotics device | one hand, no slots or `select`; no tanks, light, compare, `name`; drop only from the crafting card; moves and swings end in events |
+| piston | the robotic piston (a block), the piston card (a robot's) | no `isSticky`; push, extend and retract are actions, each with a result |
+| robot | the robotics device | one hand, no slots or `select`; no tanks, light, compare; drop only from the crafting card; moves and swings end in results |
 | inventory controller | the crafting card, robotics | no single-slot queries, sizes, equivalence; no item inventories |
 | crafting | the crafting card | its own grid; an action with a result |
 | leash, tractor beam | the field card, `pickup()` | a different design (suspend and move) |
@@ -352,7 +352,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 **Deliberate (AGENTS.md / PLAN.md):** sensors say where in their computer's frame; tier 1 has no settings on purpose (its class doc; PLAN.md "Motion sensor, tier 2 maybe": finer motion, fluids, drops, filters by mob). Only what's in sight, never the invisible (the user's, 2027-01-01).
 
 ### piston (UpgradePiston.scala: piston and sticky piston upgrades)
-**modcomp:** RoboticPiston (device/RoboticPiston.java), a cabled block (block/RoboticPistonBlock.java, sticky or not), buffered; OC's is a robot/drone/tablet upgrade.
+**modcomp:** RoboticPiston (device/RoboticPiston.java), a cabled block (block/RoboticPistonBlock.java, sticky or not), and PistonCard (device/PistonCard.java, sticky or not), a robot's, one API (`Pushing`), buffered; OC's is a robot/drone/tablet upgrade.
 **Signals:**
 - none in OC. modcomp: each action's result, `{event, action, ok, why}`, in its `actions` queue (`push`, `extend`, `retract`).
 **API:**
@@ -360,12 +360,12 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - `push([side:number]): boolean`: `push(face)` pulses (out and back by itself); the face required, a name (its front faces who placed it), OC's optional number defaulting to front. An action: its number at once, its result `push` once the arm is back: `ok`, or `blocked` with `name` (the first block down its line that won't move, `""` when no one block is to blame) and `face` (OC answers `false, "move failed"` at once); its cable port's side ends `blocked` at once. A face that isn't one is refused `bad_argument`. Costs `power.cost.robotic_piston.push` whether or not it moved; OC pauses a tick.
 - `pull([side:number]): boolean` (sticky only): `retract(face)`, works on a non-sticky too (a sticky one pulls what's in front); an action, its result `retract`, `ok` at once with no arm out (nothing to do). OC's reaches out and pulls a block in one call (fails `false, "path is obstructed"`).
 - (no OC equivalent) `extend(face)`: the arm stays out until `retract`; its end `extend` (`ok` at once when it's out already), `blocked` as `push`'s.
-**Deliberate (AGENTS.md / PLAN.md):** faces are names (`Face`); an action answers at once and has a result; a move already done is no failure. Its arms' state isn't readable, nor their changes reported but as its actions' results (an open gap in ISSUES.md). A robot or drone piston upgrade: in neither doc (an open question in ISSUES.md); the golem's robotics device is its only actuator.
+**Deliberate (AGENTS.md / PLAN.md):** faces are names (`Face`); an action answers at once and has a result; a move already done is no failure. Its arms' state isn't readable, nor their changes reported but as its actions' results. The card needs robotics (the user's, 2027-01-02): in a case or a hub its moves fail.
 
 ### modcomp-only (no OC equivalent)
 - AudioSensorCard: its `events` queue gives `{event = "sound", name, at}`, the sound's id as the game plays it (`minecraft:entity.pig.ambient`) and where, `{forward, right, up}` in its computer's frame; it hears what a player at its block would.
 - WeatherCard: `getWeather()` (clear, rain, snow, thunder); its `events` queue gives `{event = "change", old, new}` when the weather changes.
-- RoboticPiston's `extend`/`retract` arm states; a cabled block, not an upgrade.
+- The robotic piston's `extend`/`retract` arm states, and its block, cabled.
 - ChargingPad (`/dev/charger0`): `get()` → `{charging, docked, buffer, capacity}` (`docked` the board id of what's on it, `""` for nothing); its `events` queue gives `{event = "docked", id}` and `{event = "undocked", id}`. OC's charger block has no API.
 - SoundCard (`/dev/dsp`): a DAC: `setFormat({rate, encoding, channels, block})`, `getFormat()`, `write(data)` (what fits), `getDelay()`, `sync()`, `reset()`, and its `events`, how full its buffer is; OSS's shape. OC's nearest is `computer.beep`.
 

@@ -120,6 +120,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private static final String HOVERING_SAVED = "hovering";
 	private static final String PATHFINDING_SAVED = "pathfinding";
 	private static final String LABEL_SAVED = "label";
+	/** The sides its extended arms are out on. */
+	private static final String ARMS_SAVED = "arms";
 	/** Where a field took hold of it, while one holds it (or it's still coming down): a save isn't a let-go. */
 	private static final String FROZEN_AT_SAVED = "frozen_at";
 	/** Whether it holds its plan in the air (off after a way back it couldn't make). */
@@ -143,6 +145,11 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private final RoboticsDevice robotics = new RoboticsDevice();
 	/** Its senses and its hand, in the world. */
 	private final GolemHands hands = new GolemHands(this);
+	/** Its piston cards' arms, out of the space it stands in; the space and the way it faces are where they came out. */
+	private final com.payonel.modularcomputers.block.PistonArms arms = new com.payonel.modularcomputers.block.PistonArms(this::level, this::armsAt, () -> {
+	});
+	private BlockPos armsAt;
+	private Direction armsFacing;
 	/** What its redstone cards put out, in the world where it is. */
 	private final GolemRedstone redstone = new GolemRedstone(this);
 	/** A walk under way, stepped across the world (null: none, or a pathfinding walk searching): a straight line between each of its points. */
@@ -714,12 +721,55 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 
 	/** Whether a crafting card is in it (its parts as the server sent them, on a client): a chest on its back. */
 	public boolean hasCraftingCard() {
+		return hasCard(com.payonel.modularcomputers.device.CardKind.CRAFTING);
+	}
+
+	private boolean hasCard(com.payonel.modularcomputers.device.CardKind kind) {
 		for (int lane = 0; lane < CaseMenu.LANES; lane++) {
-			if (ModItems.cardKind(board.parts().getItem(CaseMenu.EXP_SLOTS + lane)).orElse(null) == com.payonel.modularcomputers.device.CardKind.CRAFTING) {
+			if (ModItems.cardKind(board.parts().getItem(CaseMenu.EXP_SLOTS + lane)).orElse(null) == kind) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/** Where its arms are out of: where they came out, or with none out, where it is. */
+	private BlockPos armsAt() {
+		if (armsAt == null || !arms.any()) {
+			armsAt = blockPosition();
+			armsFacing = getDirection();
+		}
+		return armsAt;
+	}
+
+	/** Its piston cards' arms. */
+	public com.payonel.modularcomputers.block.PistonArms arms() {
+		return arms;
+	}
+
+	/**
+	 * Its arms, each tick: an arm is out only while it stays where it pushed from, as a piston's is while the piston's
+	 * there. So they come in as it's told to move or turn, as anything else moves it, and with its card gone.
+	 */
+	private void tickArms() {
+		boolean card = hasCard(com.payonel.modularcomputers.device.CardKind.PISTON) || hasCard(com.payonel.modularcomputers.device.CardKind.STICKY_PISTON);
+		if (arms.any() && (!card || !frozen && robotics.moving() || !armsAt().equals(blockPosition()) || armsFacing != getDirection())) {
+			arms.in();
+		}
+		if (card) {
+			arms.tick();
+		}
+	}
+
+	/** An arm of its own sliding out of its space doesn't push it, on a player's game either; any other piston does. */
+	@Override
+	public net.minecraft.world.level.material.PushReaction getPistonPushReaction() {
+		for (Direction side : Direction.values()) {
+			if (com.payonel.modularcomputers.block.PistonArms.sliding(level(), blockPosition(), side)) {
+				return net.minecraft.world.level.material.PushReaction.IGNORE_ENTITY;
+			}
+		}
+		return super.getPistonPushReaction();
 	}
 
 	/** Its senses and hand. */
@@ -826,6 +876,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 				blockedNext = null;
 				robotics.blocked(blockedNextBlock, face);
 			}
+			tickArms(); // (before it moves: an arm isn't in its own way)
 			if (!frozen) {
 				move();
 			}
@@ -2007,6 +2058,9 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			board.removed(); // picked up, or gone: a power cut (an unload only freezes it)
 		}
 		board.unloaded();
+		if (reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER && arms.any()) {
+			arms.in();
+		}
 		redstone.gone(reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER);
 	}
 
@@ -2024,6 +2078,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		output.putBoolean(LEGS_SAVED, legs());
 		output.putBoolean(HOVERING_SAVED, hovering); // (a save isn't a power cut: it hovers on)
 		output.putBoolean(PATHFINDING_SAVED, pathfinding);
+		output.store(ARMS_SAVED, com.mojang.serialization.Codec.STRING.listOf(), arms.extended());
 		output.storeNullable(LABEL_SAVED, com.mojang.serialization.Codec.STRING, label);
 		output.store(ORIGINS_SAVED, ORIGINS_CODEC, Map.copyOf(origins));
 		if (frozen) {
@@ -2039,6 +2094,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		hovering = input.getBooleanOr(HOVERING_SAVED, false);
 		pathfinding = input.getBooleanOr(PATHFINDING_SAVED, false);
 		label = input.getString(LABEL_SAVED).orElse(null);
+		armsAt = null;
+		arms.extended(input.read(ARMS_SAVED, com.mojang.serialization.Codec.STRING.listOf()).orElse(List.of()));
 		setNoGravity(hovering); // (a walk under way at the save doesn't go on: its steps' hold on gravity neither)
 		origins.clear();
 		input.read(ORIGINS_SAVED, ORIGINS_CODEC).ifPresent(origins::putAll);

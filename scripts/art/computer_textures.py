@@ -381,6 +381,17 @@ def crafting_card_item():
 	im.putpixel((14, 7), (200, 200, 206, 255))  # its latch
 	return im
 
+def piston_card_item(face=(176, 142, 90, 255)):
+	"""A piston on the board, lying down (its wooden face, its iron rod, its stone body), and the face again on the bracket."""
+	im = card_base()
+	rect(im, 3, 6, 6, 10, (112, 112, 112, 255))  # its body
+	rect(im, 3, 6, 6, 6, (140, 140, 140, 255))
+	rect(im, 7, 8, 8, 8, (196, 196, 200, 255))  # its rod
+	rect(im, 9, 6, 10, 10, (176, 142, 90, 255))  # its arm's wood
+	rect(im, 10, 6, 10, 10, face)
+	rect(im, 14, 6, 15, 9, face)
+	return im
+
 def energy_field_card_item():
 	"""A blue field emitter on the board, glowing, and its lens on the bracket."""
 	im = card_base()
@@ -444,7 +455,7 @@ for name, fn in [("tier1_cpu", tier1_cpu_item), ("tier2_cpu", tier2_cpu_item), (
 		("tier1_hard_disk", lambda: hard_disk_item(1)), ("tier2_hard_disk", lambda: hard_disk_item(2)), ("tier3_hard_disk", lambda: hard_disk_item(3)),
 		("tier1_wlan_card", lambda: wlan_card_item(1)), ("tier2_wlan_card", lambda: wlan_card_item(2)), ("network_card", network_card_item), ("tier1_battery", tier1_battery_item), ("tier2_battery", tier2_battery_item), ("tier3_battery", tier3_battery_item), ("redstone_card", redstone_card_item),
 		("sound_card", sound_card_item), ("internet_card", internet_card_item), ("operator_card", operator_card_item), ("motion_sensor_card", motion_sensor_card_item), ("audio_sensor_card", audio_sensor_card_item),
-		("weather_sensor_card", weather_sensor_card_item), ("bluetooth_card", bluetooth_card_item), ("gps_card", gps_card_item), ("crafting_card", crafting_card_item), ("energy_field_card", energy_field_card_item)]:
+		("weather_sensor_card", weather_sensor_card_item), ("bluetooth_card", bluetooth_card_item), ("gps_card", gps_card_item), ("crafting_card", crafting_card_item), ("piston_card", piston_card_item), ("sticky_piston_card", lambda: piston_card_item((118, 190, 98, 255))), ("energy_field_card", energy_field_card_item)]:
 	fn().save(f"{OUT}/../item/{name}.png")
 
 # Preview sheet, scaled up, for review.

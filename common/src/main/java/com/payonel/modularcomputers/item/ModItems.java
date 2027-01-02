@@ -80,6 +80,9 @@ public final class ModItems {
 	public static final Item GPS_CARD = register("gps_card");
 	/** Storage and a crafting grid: a player crafts with it in its computer's view; a robot's programs too. */
 	public static final Item CRAFTING_CARD = register("crafting_card", ModItems::holdsData);
+	/** A robotic piston's push, in a robot; the sticky one pulls too. */
+	public static final Item PISTON_CARD = register("piston_card");
+	public static final Item STICKY_PISTON_CARD = register("sticky_piston_card");
 	/** Suspends creatures and items in a field of energy, and moves them. */
 	public static final Item ENERGY_FIELD_CARD = register("energy_field_card");
 	/** Each card item and the kind of card it is. */
@@ -108,6 +111,8 @@ public final class ModItems {
 		cards.put(WEATHER_SENSOR_CARD, CardKind.WEATHER_SENSOR);
 		cards.put(GPS_CARD, CardKind.GPS);
 		cards.put(CRAFTING_CARD, CardKind.CRAFTING);
+		cards.put(PISTON_CARD, CardKind.PISTON);
+		cards.put(STICKY_PISTON_CARD, CardKind.STICKY_PISTON);
 		cards.put(ENERGY_FIELD_CARD, CardKind.ENERGY_FIELD);
 		return Collections.unmodifiableMap(cards);
 	}

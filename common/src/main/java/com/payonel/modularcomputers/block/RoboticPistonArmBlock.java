@@ -25,7 +25,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * shaped as vanilla's, facing the way it pushed, sticky on a sticky piston. It can't be pushed. It and
  * its piston are one thing, as vanilla's head and base are (the user's, 2026-12-31): broken, whatever
  * broke it, its piston breaks too and drops; with its piston gone, it goes. Only its piston takes it
- * back alone ({@link RoboticPistonBlock#retract}: a move by a piston, which breaks nothing).
+ * back alone ({@link RoboticPistonBlock#retract}: a move by a piston, which breaks nothing). A robot's
+ * (a piston card's) is out of the space the robot stands in: broken, the robot's as it was, without it.
  */
 public final class RoboticPistonArmBlock extends DirectionalBlock {
 	public static final BooleanProperty STICKY = BooleanProperty.create("sticky");
@@ -76,7 +77,16 @@ public final class RoboticPistonArmBlock extends DirectionalBlock {
 
 	@Override
 	protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
-		return fits(state, level.getBlockState(base(state, pos)));
+		return fits(state, level.getBlockState(base(state, pos))) || level instanceof Level world && robotIn(world, base(state, pos));
+	}
+
+	/** Whether a robot stands in {@code base}, or may: its chunk's entities aren't loaded yet. */
+	private static boolean robotIn(Level level, BlockPos base) {
+		if (level instanceof ServerLevel server && !server.areEntitiesLoaded(net.minecraft.world.level.ChunkPos.containing(base).pack())) {
+			return true;
+		}
+		return !level.getEntitiesOfClass(com.payonel.modularcomputers.entity.BotGolem.class, new net.minecraft.world.phys.AABB(base),
+			golem -> golem.isAlive() && golem.blockPosition().equals(base)).isEmpty();
 	}
 
 	@Override

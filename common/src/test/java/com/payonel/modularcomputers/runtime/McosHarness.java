@@ -123,6 +123,8 @@ abstract class McosHarness {
 					redstone.tick(); // (its block's tick, as the world's: a set waiting is applied)
 				} else if (device instanceof com.payonel.modularcomputers.device.RoboticPiston piston) {
 					piston.tick(); // (a move running counts down)
+				} else if (device instanceof com.payonel.modularcomputers.device.PistonCard piston) {
+					piston.tick();
 				}
 			}
 			for (Runnable tick : ticks) {

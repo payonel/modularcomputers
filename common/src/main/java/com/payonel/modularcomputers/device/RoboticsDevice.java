@@ -1058,6 +1058,16 @@ public final class RoboticsDevice implements Device, Buffered {
 		return active != null ? com.payonel.modularcomputers.bus.DeviceQueue.ACTIONS : com.payonel.modularcomputers.bus.DeviceQueue.EVENTS;
 	}
 
+	/** Whether its body is off where its last command left it, so a positional command of another device's ends drifted too (a piston card's). */
+	public boolean offSpot() {
+		return body.offSpot();
+	}
+
+	/** Whether a command of its own is moving or turning it. */
+	public boolean moving() {
+		return active != null && OVER_TIME.contains(active);
+	}
+
 	/** Whether it's running a command now (its body's ticks ask: a stop, a freeze). */
 	@Override
 	public boolean busy() {

@@ -25,6 +25,10 @@ public enum CardKind {
 	GPS(DeviceType.GPS),
 	/** Storage and a 3x3 crafting grid; programs work it through a robot's robotics. */
 	CRAFTING(DeviceType.CRAFTING),
+	/** A robotic piston's push, in a robot: its arms are the robot's. */
+	PISTON(DeviceType.ACTUATOR),
+	/** One whose arms pull back what's in front of them. */
+	STICKY_PISTON(DeviceType.ACTUATOR),
 	/** Suspends a creature or an item in a field of energy, and moves it. */
 	ENERGY_FIELD(DeviceType.FIELD);
 

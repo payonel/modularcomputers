@@ -41,7 +41,7 @@ found and changed.
 | energy field card | `actions` | yes | results: move |
 | | `events` | no | notices: what it held lost, out of reach, no power |
 | crafting card | `actions` | yes | results: craft |
-| robotic piston | `actions` | yes | results: push, extend, retract |
+| robotic piston, piston card | `actions` | yes | results: push, extend, retract |
 | motion, audio, weather sensors, charging pad | `events` | no | what they saw |
 | disk | `events` | no | changes to its files or bytes |
 | operator, internet card | `events` | no | a log: each command run; each request finished, connection made or not, and port opened or not |

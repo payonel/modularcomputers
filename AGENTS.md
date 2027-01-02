@@ -609,6 +609,16 @@ the other way. Creative
 only until the Advanced Robotics Assembly. Its board's state reaches players by
 `BoardStatePayload` (an entity has no block update), its screen's rows as a block's do.
 
+### The piston card
+
+A robotic piston's API in a robot (the user's, 2027-01-02: it gives the robot strength, to handle blocks as the
+piston does), and it needs robotics as the crafting card does: in a case or a hub its moves fail. Plain and sticky, as
+the block is. One API in code too: `Pushing` is the methods, `PistonMoves` the moves, `PistonArms` the arms in the
+world, for the block and the card alike. An arm is the block's own arm block, out of the space the robot stands in,
+only while it stays there: it comes in, pulling nothing, as the robot moves, turns, is moved or goes, or its card does
+(`BotGolem.tickArms`). An arm of its own doesn't push the robot (`getPistonPushReaction`), and broken, it's only the
+arm. Its moves come after the robot's and are positional (`drifted`), and the robot is free while an arm moves.
+
 ### The GPS card
 
 Where its computer is in the world and the way it faces, `get()` → `{x, y, z, heading}`, whole blocks and
@@ -926,7 +936,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   (`CREATE /dev/charger0`, udev's way), so a program waits for a device as for a file.
 - **Buffered devices** (the user's design, 2026-10-28; its spec, `.agents/BUFFERED.md`):
   a device that acts over time (`Buffered`: robotics, the crafting card, the field card, the
-  redstone card, the robotic piston; a disk and a Disk Station too, whose actions are done as they're given, so
+  redstone card, the robotic piston, the piston card; a disk and a Disk Station too, whose actions are done as they're given, so
   they're never busy; the sound and internet cards stay direct, streams with their
   own flow control) runs one command at a time; a command while one runs is refused `busy`
   at the board (the manual's layer 1, which can't wait: a board call freezes the whole program), and its

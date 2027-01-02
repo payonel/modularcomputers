@@ -30,7 +30,7 @@ class OneDoorTest {
 	/** What a device gives is read from its queues, by board.read alone: no method of a device's own gives an item of one. */
 	@Test
 	void noDeviceHasAMethodThatReadsAQueue() {
-		for (Class<?> device : List.of(RoboticsDevice.class, FieldCard.class, CraftingCard.class, RedstoneCard.class, RoboticPiston.class, ChargingPad.class,
+		for (Class<?> device : List.of(RoboticsDevice.class, FieldCard.class, CraftingCard.class, RedstoneCard.class, RoboticPiston.class, PistonCard.class, ChargingPad.class,
 			MotionSensorCard.class, AudioSensorCard.class, WeatherCard.class, NetworkCard.class, OperatorCard.class, InternetCard.class, InternetCard.Request.class,
 			InternetConnection.class,
 			Terminal.class, com.payonel.modularcomputers.console.ConsoleSplitter.class, Disk.class, SoundCard.class)) {

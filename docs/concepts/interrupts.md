@@ -67,7 +67,7 @@ mustn't wait [says so of the file](/mcos/dev/#a-file-that-doesnt-wait).
 A device that acts over time runs one **action** at a time, as a real robot's controller runs one
 motion or a printer one job: a [robot](/devices/robotics/), a [crafting card](/devices/crafting-card/), an
 [energy field card](/devices/energy-field-card/), a [redstone card](/devices/redstone-card/), a
-[robotic piston](/devices/robotic-piston/). An action answers its number as it starts, and ends in a
+[robotic piston](/devices/robotic-piston/) or a [piston card](/devices/piston-card/). An action answers its number as it starts, and ends in a
 result named after its method, in the device's lossless `actions` queue: `{event = "walk", action = 42,
 ok = true}`, or `ok = false` and why.
 

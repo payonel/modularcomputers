@@ -67,6 +67,9 @@ A [crafting card](/devices/crafting-card/) gives it storage (a tiny chest appear
 crafting grid its programs craft with; what it breaks goes there first. Each card has a tab under
 its hands.
 
+A [piston card](/devices/piston-card/) lets it push blocks from any of its faces, as a robotic piston does, and a
+sticky one pulls them back.
+
 ## Flight
 
 A golem flies two ways, each with its price:

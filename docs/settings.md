@@ -103,7 +103,7 @@ What devices' actions cost, in running CPU ticks.
 | `power.cost.robot.thrusters` | `5` | The bot golem: each tick its thrusters fire, flying or hovering. | a number, 0 or more |
 | `power.cost.photomask.turn` | `1` | A [photomask](/hardware/photomask/): each turn of its work, on a computer's power or its own. A turn of its crank by hand charges a turn of work and its idle draw till its next turn (`power.draw.photomask`), and its buffer holds four cranks. | a number, 0 or more |
 | `power.cost.redstone.change` | `1` | A [redstone card](/devices/redstone-card/): each change of an output. | a number, 0 or more |
-| `power.cost.robotic_piston.push` | `5` | A [robotic piston](/devices/robotic-piston/): each push, extend or retract, whether it moved anything or not. | a number, 0 or more |
+| `power.cost.robotic_piston.push` | `5` | A [robotic piston](/devices/robotic-piston/) or a [piston card](/devices/piston-card/): each push, extend or retract, whether it moved anything or not. | a number, 0 or more |
 | `power.cost.field.hold` | `2` | An [energy field card](/devices/energy-field-card/): each tick it holds something. | a number, 0 or more |
 | `power.cost.field.move` | `1` | An energy field card: each block it moves what it holds. | a number, 0 or more |
 | `power.cost.crafting.craft` | `1` | A [crafting card](/devices/crafting-card/): each craft. | a number, 0 or more |

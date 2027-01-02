@@ -28,7 +28,7 @@ A robotic piston is a piston a computer can push with.
 Place a robotic piston and join it to a computer: a [cable](/hardware/cable/) goes on its one cable
 port, the face it was placed against. It can push on every other face, when a program says so, naming them from its front (the one with a
 status panel, which faces you as you place it). See
-[Robotic Piston](/devices/robotic-piston/).
+[Robotic Piston](/devices/robotic-piston/). A robot pushes with a [piston card](/devices/piston-card/).
 
 It moves blocks as a piston does: the blocks in front move (the game's own piston rules, so it
 cannot push obsidian or too many blocks), its arm comes out, and goes back after a moment. A push

@@ -53,6 +53,7 @@ its own page in the Devices section, with what a program can do with it:
 - [Internet Card](/devices/internet-card/)
 - [Energy Field Card](/devices/energy-field-card/)
 - [Crafting Card](/devices/crafting-card/) (its methods need a robot)
+- [Piston Card](/devices/piston-card/) and Sticky Piston Card (they work in a robot)
 - [Operator Card](/devices/operator-card/) (creative only)
 - [Motion Sensor](/devices/motion-sensor/), [Audio Sensor](/devices/audio-sensor/) and
   [Weather Sensor](/devices/weather-sensor/) cards

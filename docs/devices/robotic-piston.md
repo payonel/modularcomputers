@@ -22,7 +22,7 @@ moves blocks.
 </div>
 
 For the block, the plain and sticky kinds, and how to place it, see
-[Robotic Piston](/hardware/robotic-piston/).
+[Robotic Piston](/hardware/robotic-piston/). A robot has the same methods with a [piston card](/devices/piston-card/).
 
 ## How it moves
 

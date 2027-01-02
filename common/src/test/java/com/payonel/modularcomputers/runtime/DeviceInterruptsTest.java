@@ -101,6 +101,16 @@ class DeviceInterruptsTest {
 			card.capture(new com.payonel.modularcomputers.runtime.Arguments(List.of("a")));
 			card.lost("gone");
 		}),
+		Map.entry(com.payonel.modularcomputers.device.PistonCard.class, device -> {
+			// A push, in a robot, its arm back: its result.
+			var card = (com.payonel.modularcomputers.device.PistonCard) device;
+			var robot = new com.payonel.modularcomputers.device.RoboticsDevice();
+			card.robotIn(() -> robot, (face, motion) -> com.payonel.modularcomputers.device.RoboticPiston.Moved.DONE, face -> null);
+			card.push(new com.payonel.modularcomputers.runtime.Arguments(List.of("front")));
+			for (int tick = 0; tick <= com.payonel.modularcomputers.device.RoboticPiston.PUSH_TICKS; tick++) {
+				card.tick();
+			}
+		}),
 		Map.entry(com.payonel.modularcomputers.device.CraftingCard.class, device -> {
 			// A craft, in a robot, done: its event.
 			var card = (com.payonel.modularcomputers.device.CraftingCard) device;

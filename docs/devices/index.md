@@ -39,7 +39,7 @@ Every device also has a **type**, which the bus reports as a lower case word:
 | `hearing` | [Audio sensor](/devices/audio-sensor/) |
 | `weather` | [Weather sensor](/devices/weather-sensor/) |
 | `gps` | [GPS card](/devices/gps-card/) |
-| `actuator` | [Robotic piston](/devices/robotic-piston/) |
+| `actuator` | [Robotic piston](/devices/robotic-piston/), [piston card](/devices/piston-card/) |
 | `robotics` | [Robotics device](/devices/robotics/) |
 | `charger` | [Charging pad](/devices/charger/) |
 | `crafting` | [Crafting card](/devices/crafting-card/) |
@@ -110,7 +110,7 @@ what's in it (`nil`: nothing), and a slow action answers when it has started, wi
 coming later in the device's `actions` queue. To wait for a device, use `board.waitForInterrupt`, then
 read. See [Queues](/concepts/queues/) and
 [Interrupts](/concepts/interrupts/#device-calls-never-wait). A device that acts over time (a robot, a
-crafting card, a field card, a redstone card, a robotic piston) runs [one action at a
+crafting card, a field card, a redstone card, a robotic piston, a piston card) runs [one action at a
 time](/concepts/interrupts/#one-action-at-a-time): given one while another runs, it answers
 `false, {why = "busy", id, queue}`, the queue whose news ends the wait (its own, or another device's). A
 device never drops a result: given an action with that queue full, it answers
@@ -228,6 +228,7 @@ printable characters. A device with no item to keep it on cannot have one.
 | [Weather sensor](/devices/weather-sensor/) | Reports the weather and its changes |
 | [GPS card](/devices/gps-card/) | Says where it is in the world, and the way it faces |
 | [Robotic piston](/devices/robotic-piston/) | Pushes and retracts on any side |
+| [Piston card](/devices/piston-card/) | A robotic piston's pushes, from a robot |
 | [Robotics device](/devices/robotics/) | A bot golem's motors and hands: walks it, senses round it, uses what it holds |
 | [Charging pad](/devices/charger/) | Charges a robot standing on it |
 | [Crafting card](/devices/crafting-card/) | Storage and a crafting grid; a robot's programs craft with it |

@@ -1,0 +1,18 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "redstone",
+	"key": {
+		"G": "minecraft:gold_nugget",
+		"P": "minecraft:piston",
+		"Q": "modularcomputers:chip",
+		"c": "minecraft:copper_nugget"
+	},
+	"pattern": [
+		"PQP",
+		"ccc",
+		"GGG"
+	],
+	"result": {
+		"id": "modularcomputers:piston_card"
+	}
+}

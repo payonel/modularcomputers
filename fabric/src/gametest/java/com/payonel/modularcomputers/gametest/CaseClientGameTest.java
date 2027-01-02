@@ -194,6 +194,9 @@ public class CaseClientGameTest implements FabricClientGameTest {
 			check(!slotOutlined(context, expHover, hotbar + cpuHotbar, 1), "but not the CPU");
 
 			// Tooltips: data first, details with Shift. The test can't hold the real Shift key.
+			singleplayer.getServer().runOnServer(server -> server.getPlayerList().getPlayers().get(0).getInventory()
+				.setItem(LAST_INVENTORY_SLOT, ModItems.TIER2_BATTERY.charged())); // (there are more items than an inventory holds)
+			context.waitTicks(2);
 			int battery = inventoryMenuSlotOf(context, ModItems.TIER2_BATTERY);
 			moveCursorTo(context, screen -> ((CaseScreen) screen).slotArea(battery));
 			context.waitTicks(2);
@@ -540,6 +543,9 @@ public class CaseClientGameTest implements FabricClientGameTest {
 		});
 		return rgb == 0xF2F2E6;
 	}
+
+	/** The last slot of a player's inventory: a given item's, in place of whatever giveall put there. */
+	private static final int LAST_INVENTORY_SLOT = 35;
 
 	/** The case menu's slot showing the first stack of this item in the player's inventory. */
 	private static int inventoryMenuSlotOf(ClientGameTestContext context, net.minecraft.world.item.Item item) {

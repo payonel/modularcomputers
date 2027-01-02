@@ -73,7 +73,7 @@ sys.close(card)
 ```
 
 **A command waits its turn.** A device that does [one action at a time](/concepts/interrupts/#one-action-at-a-time) (a robot,
-a crafting card, a field card, a redstone card, a robotic piston) can't take another while one runs, while a
+a crafting card, a field card, a redstone card, a robotic piston, a piston card) can't take another while one runs, while a
 field holds its robot, or while its results, unread, fill their queue. The ioctl waits until it can, its thread only,
 then gives the command and answers. It doesn't wait for the command to end: `walk` answers as the robot sets off, and how
 it went is a [result](/concepts/queues/#which-result-is-mine), by `next`. A `stop` ends what the device is doing, and the next

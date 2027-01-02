@@ -133,6 +133,7 @@ thread only), and a program that wants to know how a move went takes its result:
 | `robot.swing()` | `robot.swing("front")`: its result says when the block's broken |
 | `robot.use()`, `robot.place()` | `robot.use("front")` |
 | `robot.suck()`, `robot.drop()` | `take`, `store` (a container), or a [crafting card](/devices/crafting-card/)'s `pickup` and `drop` |
+| the piston upgrades | the [piston card](/devices/piston-card/), plain and sticky |
 | the crafting upgrade | the [crafting card](/devices/crafting-card/) |
 
 ## Running programs
