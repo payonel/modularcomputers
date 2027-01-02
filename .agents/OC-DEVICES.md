@@ -153,7 +153,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - `getSize(): number`: **missing** (no limit, an open decision in ISSUES.md; `board.info(address).used` the bytes in use).
 - `getChecksum(): string`: **missing**.
 - `makeReadonly(checksum): boolean`: **missing** (no read-only EEPROM).
-- `getDataSize()`, `getData()`, `setData(data)`: **missing** as a free store; instead `getBoot()` (`{entries = {{number, disk, path, label}...}, order, next, current}`, each -1 for none) and checked calls: `setBootEntry(number, disk[, path[, label]])` (0-7), `removeBootEntry(number)`, `setBootOrder(numbers)`, `setBootNext([number])`; `setBootCurrent([number])` the bootloader's, kept until the power goes. In mcos `/dev/eeprom`, `efibootmgr`, `/sys/firmware/efi/efivars`.
+- `getDataSize()`, `getData()`, `setData(data)`: **missing** as a free store; instead `getBoot()` (`{entries = {{number, disk, path, label, options}...}, order, next, current}`, each -1 for none) and checked calls: `setBootEntry(number, disk[, path[, label[, options]]])` (0-7), `removeBootEntry(number)`, `setBootOrder(numbers)`, `setBootNext([number])`; `setBootCurrent([number])` the bootloader's, kept until the power goes. In mcos `/dev/eeprom`, `efibootmgr`, `/sys/firmware/efi/efivars`.
 - modcomp only: `getRestoreOnPowerLoss()`, `setRestoreOnPowerLoss(on)` (a BIOS's restore on AC power loss: a computer whose power ran out powers itself on when it returns); `getConsole()`, `setConsole([terminal, ...])` (the screens the console uses, by id, from power-on).
 **Deliberate (AGENTS.md):** boot order is the EEPROM's NVRAM, UEFI's typed boot variables checked at every write, never a free store; it's "eeprom", not firmware; its data's one home is the item.
 

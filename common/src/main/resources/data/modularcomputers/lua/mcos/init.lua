@@ -1,7 +1,8 @@
 -- mcos (Lua): the kernel. The bootloader hands it its boot disk's address, then its command line
--- (words: console=<address> names the input device its console tty reads, the board's console by
+-- (words, a boot entry's options: console=<address> names the input device its console tty reads, the board's console by
 -- default; init=<path> the program it starts on it, /bin/sh by default; rc=<path> the shell script
--- it runs first, to its end, /etc/rc by default).
+-- it runs first, to its end, /etc/rc by default; log_entries=<n> how many entries its log keeps, 200
+-- by default).
 --
 -- Kernel and user space, as Linux keeps them: the kernel owns every resource (open files, pipes,
 -- ttys, mounts, processes) and runs only on its own coroutine; a process runs its own code and
@@ -180,13 +181,15 @@ local tmpfs = module("tmpfs", k, vfs)
 -- lookup. Nothing depends on it being fresh: an open file holds a device's id, so it reaches that
 -- device or fails (ENODEV), never another one.
 -- The kernel's log (Linux's ring buffer, which dmesg reads): what it saw, newest last, the oldest
--- dropped past KLOG_SIZE. Each: {seq, time (the world's clock, in seconds: its ticks counted from
+-- dropped past KLOG_SIZE, or the command line's log_entries. Each: {seq, time (the world's clock, in seconds: its ticks counted from
 -- the machine's, asked once), source (a device's name, or the kernel's part: kernel, mount, a
 -- process), id (a device's, or ""), text}. What goes in: devices joining and leaving the bus, mounts,
 -- a process that crashed past its own handler (ld's reports a program's error itself, as an exit),
 -- and the kernel's own messages. Never what a device gives (the user's, 2026-12-31): as on Linux, that's
 -- its file's to show, and it would push these out.
-local KLOG_SIZE = 200
+local KLOG_SIZE = 200 -- entries kept, unless the command line says (log_entries=)
+local klogsize = tonumber(options.log_entries)
+klogsize = klogsize and klogsize >= 1 and math.tointeger(klogsize) or KLOG_SIZE
 local KLOG_TEXT = 1024 -- the most of an entry's text kept (Linux's PRINTKRB_RECORD_MAX)
 local klog, klogseq, clockoffset = {}, 0, nil
 function k.log(source, id, text)
@@ -196,7 +199,7 @@ function k.log(source, id, text)
   klogseq = klogseq + 1
   klog[#klog + 1] = {seq = klogseq, time = (clockoffset + k.now()) / TICKS_PER_SECOND, source = source, id = id or "",
     text = text:sub(1, KLOG_TEXT)}
-  if #klog > KLOG_SIZE then
+  if #klog > klogsize then
     table.remove(klog, 1)
   end
 end
@@ -1977,6 +1980,13 @@ local function sysinit()
   console.foreground = p.pgid
 end
 
+-- The command line, as Linux's log has it, and a word of it that can't be taken.
+if (cmdline or "") ~= "" then
+  k.log("kernel", "", "command line: " .. cmdline)
+end
+if options.log_entries and tonumber(options.log_entries) ~= klogsize then
+  k.log("kernel", "", "log_entries: not a number of entries: " .. klogsize .. " are kept")
+end
 -- Why the computer last stopped (its board's record): /sys/firmware/last_shutdown's, and the log's
 -- when it was an abort (a fault: what a script looks for after the next boot).
 k.lastShutdown = board.lastShutdown()

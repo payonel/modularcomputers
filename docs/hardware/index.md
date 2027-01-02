@@ -31,6 +31,7 @@ or by Bluetooth.
 - [CPU](/hardware/cpu/): sets the bus size and how much power the computer draws.
 - [RAM](/hardware/memory/): sets how much memory programs get.
 - [EEPROM](/hardware/eeprom/): holds the program a CPU starts.
+- [The EEPROM's boot manager](/hardware/boot-manager/): the program it comes with, which finds and starts an operating system.
 - [Hard Disk](/hardware/disk/): tiers 1 to 3, storage, with two formats.
 - [Battery](/hardware/battery/): powers a computer.
 - [Cable](/hardware/cable/): joins a computer to the devices outside it.

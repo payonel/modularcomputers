@@ -178,6 +178,7 @@ reads this table and the Fields below and checks the code against them.
 | `offset` | a byte offset on a raw disk | number | a raw disk's `write` change |
 | `of` | of what (a limit's, a bad state's) | word | `limit`, `bad_state` |
 | `ok` | how a result or a record went | boolean | results, logs |
+| `options` | what a boot entry's file is given (a kernel's command line) | string | EEPROM's boot entries |
 | `order` | the boot order | list | EEPROM's `getBoot` |
 | `part` | which part a fault is with | word | `fault` |
 | `path` | a path on a disk | string | disk |

@@ -5,7 +5,7 @@ Section / path (under `docs/`) — owner
 Start: `index.md` (front page), `install.md`, `settings.md` (every server setting: the one page that gives their values)
 Concepts: `concepts/index.md`, `bus.md`, `faces.md`, `power.md`, `interrupts.md`, `queues.md`, `device-layers.md`, `names.md`, `persistence.md`
 Hardware: `hardware/index.md`, `case.md` (tiers 1-3), `broken-case.md`, `screen.md`,
-  `cpu.md`, `memory.md`, `eeprom.md`, `disk.md`, `battery.md`, `cable.md`, `expansion-hub.md`,
+  `cpu.md`, `memory.md`, `eeprom.md`, `boot-manager.md` (what the EEPROM's own program does, for any OS), `disk.md`, `battery.md`, `cable.md`, `expansion-hub.md`,
   `disk-station.md`, `photomask.md`, `robotic-piston.md`, `bot-golem.md`, `charging-pad.md`
 Devices: `devices/index.md`, `terminal.md`, `disk.md`, `disk-station.md`, `eeprom.md`, `redstone-card.md`,
   `network-card.md`, `wlan-card.md`, `bluetooth-card.md`, `sound-card.md`, `internet-card.md`,

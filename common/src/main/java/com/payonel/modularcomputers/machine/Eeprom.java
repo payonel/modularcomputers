@@ -140,7 +140,7 @@ public final class Eeprom implements Device {
 		return storage.nvram();
 	}
 
-	@Method(doc = "getBoot(): the NVRAM's boot variables: {entries = {{number, disk, path, label}, ...} by number, order = {numbers}, next = a number, current = the entry booted now; each -1 for none (entries count from 0, as UEFI's)}")
+	@Method(doc = "getBoot(): the NVRAM's boot variables: {entries = {{number, disk, path, label, options}, ...} by number, order = {numbers}, next = a number, current = the entry booted now; each -1 for none (entries count from 0, as UEFI's)}")
 	public Result getBoot(Arguments args) {
 		BootVariables vars = storage.nvram();
 		List<Map<String, Object>> entries = new ArrayList<>();
@@ -150,6 +150,7 @@ public final class Eeprom implements Device {
 			each.put("disk", entry.disk());
 			each.put("path", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.path())); // (kept as text)
 			each.put("label", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.label())); // (kept as text)
+			each.put("options", com.payonel.modularcomputers.runtime.ProgramText.bytes(entry.options())); // (kept as text)
 			entries.add(each);
 		});
 		Map<String, Object> boot = new LinkedHashMap<>();
@@ -197,13 +198,14 @@ public final class Eeprom implements Device {
 		bootCurrent = saved.get(BOOT_CURRENT) instanceof Number number ? number.intValue() : BootVariables.NONE;
 	}
 
-	@Method(doc = "setBootEntry(number, disk[, path[, label]]): makes boot entry number (0 to 7) or replaces it: a disk by its id (id:<uuid>, there or not), the file it boots (/init.lua if none), and a label")
+	@Method(doc = "setBootEntry(number, disk[, path[, label[, options]]]): makes boot entry number (0 to 7) or replaces it: a disk by its id (id:<uuid>, there or not), the file it boots (/init.lua if none), a label, and the options the bootloader gives the file (a kernel's command line)")
 	public Result setBootEntry(Arguments args) {
 		long number = args.checkInteger(0);
 		String disk = args.checkString(1);
 		String path = args.get(2) == null ? null : args.checkString(2);
 		String label = args.get(3) == null ? null : args.checkString(3);
-		return change(vars -> vars.withEntry(number, disk, path, label));
+		String options = args.get(4) == null ? null : args.checkString(4);
+		return change(vars -> vars.withEntry(number, disk, path, label, options));
 	}
 
 	@Method(doc = "removeBootEntry(number): removes a boot entry, from the boot order and as BootNext too")

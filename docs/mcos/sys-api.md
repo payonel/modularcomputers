@@ -338,7 +338,7 @@ Since boot.
 `{totalram, usedram, freeram, uptime, procs}`, memory in bytes.
 
 ### sys.klog(after) → list
-The kernel's log (the last 200 entries) since the entry numbered `after`, oldest first: `{seq, time,
+The kernel's log (the last 200 entries, or the [boot option](/mcos/boot/#the-command-line) `log_entries`' number) since the entry numbered `after`, oldest first: `{seq, time,
 source, id, text}` each: devices joining and leaving, mounts, crashes, the kernel's messages; never what a
 device gives. `"clear"` empties it. `dmesg` reads it.
 

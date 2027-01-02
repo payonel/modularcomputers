@@ -21,7 +21,7 @@ The EEPROM holds the program a CPU starts when the computer powers on.
 
 Put an EEPROM in the EEPROM socket of a [case](/hardware/case/). The [CPU](/hardware/cpu/) runs
 what is on it at power-on, and stops with an error if it cannot. A new EEPROM comes from the
-factory with a bootloader on it, which starts the operating system from a [disk](/hardware/disk/).
+factory with a [boot manager](/hardware/boot-manager/) on it, which starts the operating system from a [disk](/hardware/disk/).
 The EEPROM is also a device on the bus, so a program can read it or flash it; a new image takes
 effect the next time the computer starts. See [EEPROM](/devices/eeprom/).
 

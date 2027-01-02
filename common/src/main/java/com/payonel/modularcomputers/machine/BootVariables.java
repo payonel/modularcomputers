@@ -10,7 +10,8 @@ import java.util.UUID;
 /**
  * An EEPROM's NVRAM: its boot variables, as UEFI's (user design, 2026-10-25), a closed set of typed
  * values checked at every write, never a free store (UEFI's free store let bad writes brick laptops):
- * boot entries ({@code Boot0000}...), each a disk by its id, a file on it, and a label; the order
+ * boot entries ({@code Boot0000}...), each a disk by its id, a file on it, a label, and what
+ * the file is given as it's booted (its options: a kernel's command line, UEFI's optional data); the order
  * they're tried in ({@code BootOrder}); the one to try once, next ({@code BootNext}); and the
  * screens the console uses ({@code ConOut}). An entry, or a screen, is checked for its form, not for
  * being there (as UEFI keeps a USB stick's entry while it's out): a disk not on the bus is skipped at boot. Immutable: each change makes a new one.
@@ -30,6 +31,8 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 	public static final int NONE = -1;
 	/** The longest file path an entry names, in characters (code points). */
 	public static final int MAX_PATH = 128;
+	/** The longest options an entry gives, in characters (code points): the longest command line an x86 Linux kernel takes. */
+	public static final int MAX_OPTIONS = 2048;
 	/** The file an entry boots when it names none: what the factory bootloader looks for. */
 	public static final String DEFAULT_PATH = "/init.lua";
 	/** A device's name in its NVRAM: its id, as the bus names it. */
@@ -60,8 +63,12 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 		return new BootVariables(entries, order, next, restoreOnPowerLoss, terminals);
 	}
 
-	/** A boot entry: a disk ({@code id:<uuid>}), a file on it, and a label ("" for none); its path and label text (a program's are its UTF-8: {@link com.payonel.modularcomputers.runtime.ProgramText}). */
-	public record Entry(String disk, String path, String label) {
+	/** A boot entry: a disk ({@code id:<uuid>}), a file on it, a label and options ("" for none); its path, label and options text (a program's are its UTF-8: {@link com.payonel.modularcomputers.runtime.ProgramText}). */
+	public record Entry(String disk, String path, String label, String options) {
+		/** One with no options. */
+		public Entry(String disk, String path, String label) {
+			this(disk, path, label, "");
+		}
 	}
 
 	/** A change refused, and why (a device's failure: the program's to handle). */
@@ -90,8 +97,13 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 		return entries;
 	}
 
-	/** Adds entry {@code number} (or replaces it): {@code path} null for {@link #DEFAULT_PATH}, {@code label} null for none. */
+	/** An entry with no options. */
 	public BootVariables withEntry(long number, String disk, String path, String label) throws Invalid {
+		return withEntry(number, disk, path, label, null);
+	}
+
+	/** Adds entry {@code number} (or replaces it): {@code path} null for {@link #DEFAULT_PATH}, {@code label} and {@code options} null for none. */
+	public BootVariables withEntry(long number, String disk, String path, String label, String options) throws Invalid {
 		int at = number(number);
 		com.payonel.modularcomputers.runtime.Failure why = diskInvalid(disk);
 		String file = path == null ? DEFAULT_PATH : com.payonel.modularcomputers.runtime.ProgramText.text(path); // (kept as text)
@@ -102,11 +114,15 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 		if (why == null && label != null) {
 			why = Label.invalid(text, label, 4); // (setBootEntry's fourth)
 		}
+		String given = options == null ? "" : com.payonel.modularcomputers.runtime.ProgramText.text(options); // (kept as text)
+		if (why == null) {
+			why = optionsInvalid(given, options);
+		}
 		if (why != null) {
 			throw new Invalid(why);
 		}
 		Map<Integer, Entry> now = new TreeMap<>(entries);
-		now.put(at, new Entry(disk, file, text == null ? "" : text));
+		now.put(at, new Entry(disk, file, text == null ? "" : text, given));
 		return new BootVariables(now, order, next, restoreOnPowerLoss, console);
 	}
 
@@ -202,7 +218,7 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 	 * paths take them), and at most {@link #MAX_PATH} characters.
 	 */
 	public static com.payonel.modularcomputers.runtime.Failure pathInvalid(String path, String given) {
-		if (path == null || !path.codePoints().allMatch(c -> c >= ' ' && (c < 0x7F || c > 0x9F))) {
+		if (!printable(path)) {
 			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "printable");
 		} else if (!path.startsWith("/")) {
 			return com.payonel.modularcomputers.runtime.Failure.badArgument(3, given, "absolute_path");
@@ -210,5 +226,20 @@ public record BootVariables(Map<Integer, Entry> entries, List<Integer> order, in
 			return com.payonel.modularcomputers.runtime.Failure.limit("path", MAX_PATH);
 		}
 		return null;
+	}
+
+	/** Why {@code options}, text (null when the program's bytes weren't UTF-8), can't be an entry's (setBootEntry's fifth, {@code given} those bytes), or null. */
+	private static com.payonel.modularcomputers.runtime.Failure optionsInvalid(String options, String given) {
+		if (!printable(options)) {
+			return com.payonel.modularcomputers.runtime.Failure.badArgument(5, given, "printable");
+		} else if (options.codePointCount(0, options.length()) > MAX_OPTIONS) {
+			return com.payonel.modularcomputers.runtime.Failure.limit("options", MAX_OPTIONS);
+		}
+		return null;
+	}
+
+	/** Whether it's text with no control characters, C0 or C1. */
+	private static boolean printable(String text) {
+		return text != null && text.codePoints().allMatch(c -> c >= ' ' && (c < 0x7F || c > 0x9F));
 	}
 }

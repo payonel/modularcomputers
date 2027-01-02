@@ -1,5 +1,5 @@
--- efibootmgr [options]: shows and changes the EEPROM's boot variables (its NVRAM: boot entries, a
--- disk by its id and a file on it; BootOrder, the order they're tried in; BootNext, the one tried
+-- efibootmgr [options] [-u] [words...]: shows and changes the EEPROM's boot variables (its NVRAM: boot entries, a
+-- disk by its id, a file on it, and the options it's given; BootOrder, the order they're tried in; BootNext, the one tried
 -- once, next; BootCurrent, the one that booted), as Linux's efibootmgr does UEFI's, through /dev/eeprom's ioctls (the EEPROM's own
 -- methods: it checks every change). The variables are readable in /sys/firmware/efi/efivars too.
 --   -c, --create        a new entry (number -b's, else the first free one), first in BootOrder;
@@ -7,21 +7,24 @@
 --   -d, --disk DISK       its disk: a /dev name (storage1, /dev/storage1) or an id (id:<uuid>)
 --   -l, --loader PATH     the file it boots (/init.lua when not given)
 --   -L, --label LABEL     its label
+--   words...              its options, joined by spaces: what the file is given as it's booted (a kernel's
+--                         command line). -u, --unicode may come before them, as Linux's is given (they're
+--                         UTF-8 with it or without); after --, every word is one
 --   -b, --bootnum XXXX  the entry (hex, as Boot0001's) -B, -c act on
 --   -B, --delete-bootnum  deletes entry -b's (from BootOrder and BootNext too)
 --   -o, --bootorder X,Y   sets BootOrder; -O, --delete-bootorder clears it
 --   -n, --bootnext X      boots entry X next time only; -N, --delete-bootnext clears it
---   -v, --verbose         shows each entry's disk and file, and whether its disk is on the bus
+--   -v, --verbose         shows each entry's disk and file, whether its disk is on the bus, and its options
 --   -q, --quiet           shows nothing after a change
 -- With no change it shows the variables; after one, it shows them as they are now (unless -q).
 -- Exit status: 0 done, 1 refused (the EEPROM's why on stderr), 2 bad usage.
 local sys = require("sys")
 
 local USAGE = "usage: efibootmgr [-v] [-q] [-c | -C -d disk [-l path] [-L label]] [-b XXXX [-B]]\n"
-  .. "                  [-o X,Y | -O] [-n X | -N]\n"
+  .. "                  [-o X,Y | -O] [-n X | -N] [-u] [options...]\n"
 local EEPROM = "/dev/eeprom"
 local LONG = {create = "c", ["create-only"] = "C", disk = "d", loader = "l", label = "L", bootnum = "b", ["delete-bootnum"] = "B",
-  bootorder = "o", ["delete-bootorder"] = "O", bootnext = "n", ["delete-bootnext"] = "N", verbose = "v", quiet = "q"}
+  bootorder = "o", ["delete-bootorder"] = "O", bootnext = "n", ["delete-bootnext"] = "N", verbose = "v", quiet = "q", unicode = "u"}
 local TAKES = {d = true, l = true, L = true, b = true, o = true, n = true} -- options with a value
 
 local function usage()
@@ -31,12 +34,17 @@ end
 
 -- The options, by their short letter (true, or the value given).
 local options = {}
+local words, ended = {}, false -- the new entry's options
 local i = 1
 while i <= #arg do
   local word = arg[i]
   local letter, value
   local long, given = word:match("^%-%-([%w-]+)=?(.*)$")
-  if long then
+  if ended or word:sub(1, 1) ~= "-" then
+    words[#words + 1] = word
+  elseif word == "--" then
+    ended = true
+  elseif long then
     letter = LONG[long] or usage()
     value = given ~= "" and given or nil
   elseif word:match("^%-%a$") then
@@ -44,18 +52,23 @@ while i <= #arg do
   else
     usage()
   end
-  if TAKES[letter] then
+  if not letter then
+    -- (one of the entry's options)
+  elseif TAKES[letter] then
     if not value then
       i = i + 1
       value = arg[i] or usage()
     end
     options[letter] = value
-  elseif TAKES[letter] == nil and not ("cCBONvq"):find(letter, 1, true) then
+  elseif TAKES[letter] == nil and not ("cCBONvqu"):find(letter, 1, true) then
     usage()
   else
     options[letter] = true
   end
   i = i + 1
+end
+if words[1] and not (options.c or options.C) then
+  usage() -- (only a new entry takes them)
 end
 
 -- An entry's number from its hex (0001, 1).
@@ -115,7 +128,7 @@ if options.c or options.C then
     io.stderr:write("efibootmgr: ", options.d and options.d .. ": No such device" or "a new entry needs its disk: -d", "\n")
     return 1
   end
-  call("setBootEntry", at, id, options.l, options.L)
+  call("setBootEntry", at, id, options.l, options.L, words[1] and table.concat(words, " ") or nil)
   if options.c then
     local order = {at}
     for _, n in ipairs(boot.order) do
@@ -177,6 +190,7 @@ for _, entry in ipairs(boot.entries) do
   local line = "Boot" .. hex(entry.number) .. "  " .. entry.label
   if options.v then
     line = line .. "\t" .. entry.disk .. " " .. entry.path .. (present[entry.disk] and "" or " (not present)")
+      .. (entry.options ~= "" and "\t" .. entry.options or "")
   end
   print(line)
 end

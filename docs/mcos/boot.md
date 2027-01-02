@@ -12,13 +12,8 @@ A [CPU](/hardware/cpu/) only runs what the [EEPROM](/hardware/eeprom/) holds. Th
 slot of the board, like the reset vector of a real chip. If the EEPROM has nothing the CPU can run,
 the computer [aborts](/hardware/cpu/#aborts): it turns off, its power light blinking amber.
 
-A new EEPROM comes with a boot manager, as a UEFI board has. It tries the boot entries the chip
-keeps in its NVRAM, each a disk by its id and a file on it: `BootNext`'s once, then `BootOrder`'s in
-turn, skipping a disk that isn't on the bus. Then, UEFI's fallback, it looks through the
-[bus](/concepts/bus/) in order for the first disk that has `/init.lua`. It reads the file it found
-and runs it, giving it the disk's address. A file that doesn't compile is reported and skipped; with
-nothing left it writes `boot: no bootable disk: press a key to try again` to the console and waits:
-a key, or a disk joining the bus, and it restarts to look again.
+A new EEPROM comes with [a boot manager](/hardware/boot-manager/), as a UEFI board has. It boots the disk its boot
+entries name, or with none, the first disk on the [bus](/concepts/bus/) that has `/init.lua`.
 
 So with no boot entries, the order of the bus decides: a computer with several disks boots the first
 one that has `/init.lua`. To boot another, make it an entry with
@@ -33,11 +28,7 @@ efibootmgr -v                         # what's set, and which disks are on the b
 
 ## 2. The kernel starts
 
-`/init.lua` is the kernel. It is told its boot disk's address and, optionally, a command line of
-words. These words are `console=<address>` (the input device of its console, the board's console by
-default), `init=<path>` (the program to start on the console, `/bin/sh` by default) and
-`rc=<path>` (the script to run first, `/etc/rc` by default). The EEPROM that comes with the mod gives
-none.
+`/init.lua` is the kernel. It is told its boot disk's address and its [command line](#the-command-line).
 
 The kernel:
 
@@ -46,6 +37,29 @@ The kernel:
    a filesystem in memory on `/tmp`,
 3. clears the screen and prints `mcos` and its version,
 4. mounts every other disk on the bus (see [Filesystem](/mcos/filesystem/)).
+
+### The command line
+
+The [options of the boot entry](/hardware/boot-manager/#what-your-operating-system-is-given) that booted it, as a Linux kernel's. The
+EEPROM passes them on; these words are mcos's:
+
+| Word | What it says | Without it |
+|---|---|---|
+| `log_entries=<n>` | how many entries the kernel's log keeps; each takes some memory | `200` |
+| `init=<path>` | the program to start on the console | `/bin/sh` |
+| `rc=<path>` | the script to run first | `/etc/rc` |
+| `console=<address>` | the device its console is on | `console`, the board's: every screen |
+
+[`efibootmgr`](/programs/efibootmgr/) gives an entry its options, as on Linux:
+
+```sh
+efibootmgr -c -d storage0 -L mcos -u log_entries=1000
+reboot
+dmesg                                 # says it: command line: log_entries=1000
+```
+
+With no boot entry (a computer's first disk, found by looking), there are none. To try some first, leave the entry out of the
+order and boot it once: `-C` in place of `-c`, then `efibootmgr -n` with its number.
 
 ## 3. /etc/rc
 

@@ -11,7 +11,11 @@ prints the kernel's log, oldest first: devices joining and leaving the bus,
 mounts,
 a process that crashed (past its own error handler: a program's error is
 reported by the program, as an exit), and the kernel's own messages. It keeps the
-last 200. What a device gives (a motion, a result, a frame) isn't in it: read the
+last 200, or as many as the boot option
+.B log_entries
+says
+.RB ( efibootmgr (1)).
+What a device gives (a motion, a result, a frame) isn't in it: read the
 device's queues, with
 .BR evtest (1).
 .PP

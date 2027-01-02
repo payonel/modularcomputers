@@ -12,11 +12,11 @@ hidden: true
 ## Synopsis
 
 <strong>efibootmgr</strong> \[<strong>-v</strong>\] \[<strong>-q</strong>\] \[<strong>-c</strong> \| <strong>-C</strong>\
-<strong>-d</strong> <em>disk</em> \[<strong>-l</strong> <em>path</em>\] \[<strong>-L</strong> <em>label</em>\]\] \[<strong>-b</strong> <em>XXXX</em> \[<strong>-B</strong>\]\] \[<strong>-o</strong> <em>X,Y</em> \| <strong>-O</strong>\] \[<strong>-n</strong> <em>X</em> \| <strong>-N</strong>\]
+<strong>-d</strong> <em>disk</em> \[<strong>-l</strong> <em>path</em>\] \[<strong>-L</strong> <em>label</em>\]\] \[<strong>-b</strong> <em>XXXX</em> \[<strong>-B</strong>\]\] \[<strong>-o</strong> <em>X,Y</em> \| <strong>-O</strong>\] \[<strong>-n</strong> <em>X</em> \| <strong>-N</strong>\] \[<strong>-u</strong>\] \[<em>option</em>...\]
 
 ## Description
 
-The EEPROM keeps boot variables in its NVRAM, as a UEFI board does: boot entries (<strong>Boot0000</strong> to <strong>Boot0007</strong>), each a disk by its id and a file on it; <strong>BootOrder</strong>, the order the entries are tried in; <strong>BootNext</strong>, an entry tried once, at the next boot only; and <strong>BootCurrent</strong>, the entry that booted the computer this time (none when it booted by the fallback), kept until it's off. At power-on the EEPROM's bootloader tries <strong>BootNext</strong> (and clears it), then each entry of <strong>BootOrder</strong> whose disk is on the bus, then every disk in bus order holding <strong>/init.lua</strong>.
+The EEPROM keeps boot variables in its NVRAM, as a UEFI board does: boot entries (<strong>Boot0000</strong> to <strong>Boot0007</strong>), each a disk by its id, a file on it, and the options that file is given; <strong>BootOrder</strong>, the order the entries are tried in; <strong>BootNext</strong>, an entry tried once, at the next boot only; and <strong>BootCurrent</strong>, the entry that booted the computer this time (none when it booted by the fallback), kept until it's off. At power-on the EEPROM's bootloader tries <strong>BootNext</strong> (and clears it), then each entry of <strong>BootOrder</strong> whose disk is on the bus, then every disk in bus order holding <strong>/init.lua</strong>.
 
 With no options, <strong>efibootmgr</strong> shows the variables. After a change it shows them as they are now, unless <strong>-q</strong>. An entry's number is the one in its name, in hexadecimal: <strong>1</strong> is <strong>Boot0001</strong>, whatever disk it names and wherever it is in <strong>BootOrder</strong>.
 
@@ -37,6 +37,9 @@ With no options, <strong>efibootmgr</strong> shows the variables. After a change
 <strong>-L</strong>, <strong>--label</strong> <em>label</em>
 : The new entry's label.
 
+<strong>-u</strong>, <strong>--unicode</strong> <em>option</em>...
+: The new entry's options: the words left on the line, joined by spaces, which the bootloader gives the file as it boots it. For mcos they're the kernel's command line (see below). They're the same with or without <strong>-u</strong>, and after <strong>--</strong> every word is one. To change an entry's, make it again with its number (<strong>-b</strong>).
+
 <strong>-b</strong>, <strong>--bootnum</strong> <em>XXXX</em>
 : The entry <strong>-c</strong> or <strong>-C</strong> makes, or <strong>-B</strong> deletes.
 
@@ -56,10 +59,28 @@ With no options, <strong>efibootmgr</strong> shows the variables. After a change
 : Clears <strong>BootNext</strong>.
 
 <strong>-v</strong>, <strong>--verbose</strong>
-: Shows each entry's disk and file, and <strong>(not present)</strong> for a disk that isn't on the bus.
+: Shows each entry's disk and file, <strong>(not present)</strong> for a disk that isn't on the bus, and its options.
 
 <strong>-q</strong>, <strong>--quiet</strong>
 : Shows nothing after a change.
+
+## The kernel's command line
+
+What mcos's kernel takes, each a word:
+
+<strong>log\_entries=</strong><em>n</em>
+: How many entries the kernel's log keeps, 200 without it (<strong>dmesg</strong>(1)). Each takes some of the computer's memory.
+
+<strong>init=</strong><em>path</em>
+: The program started on the console, in place of the shell.
+
+<strong>rc=</strong><em>path</em>
+: The script run first, in place of <strong>/etc/rc</strong>.
+
+<strong>console=</strong><em>address</em>
+: The device the console is on, in place of <strong>console</strong>, every screen.
+
+<strong>dmesg</strong>(1) shows the command line the kernel was given.
 
 ## Exit status
 
@@ -82,6 +103,7 @@ efibootmgr -C -d storage1 -L test
 efibootmgr -n 1
 efibootmgr -o 1,0
 efibootmgr -b 1 -B
+efibootmgr -c -d storage0 -L mcos -u log_entries=1000
 ```
 
 ## Notes
@@ -90,6 +112,6 @@ Linux's efibootmgr writes UEFI's variables, which name a partition by its GUID a
 
 ## See also
 
-<strong>label</strong>(1), <strong>lsdev</strong>(1)
+<strong>dmesg</strong>(1), <strong>label</strong>(1), <strong>lsdev</strong>(1)
 
 {% endraw %}

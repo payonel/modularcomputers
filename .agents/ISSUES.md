@@ -31,6 +31,9 @@ None known.
 - **The handheld scanner's shape** (PLAN.md). How it reaches the bus (a Bluetooth-style link, a
   range); what it scans and reports, and relative to what (the computer knows no world position);
   its power (a battery); whether the computer can answer on it (a line on its display, a beep).
+- **How `rsh` finds a host.** It broadcasts a probe and listens for half a second, or `--scantime`'s seconds, or till
+  the first match (`--first`); `rcp` the same. The user isn't satisfied with these options. Open: what
+  should replace them.
 - **RAM sizes.** The tiers' sizes (and their ring sizes), once the VM and mcos are finished, with
   OC's values as a reference.
 

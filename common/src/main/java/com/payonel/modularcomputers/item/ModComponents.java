@@ -107,14 +107,15 @@ public final class ModComponents {
 
 	/** The NVRAM's codec: its entries as a list (a map's keys must be strings), each with its number. */
 	private static final class Nvram {
-		private record Numbered(int number, String disk, String path, String label) {
+		private record Numbered(int number, String disk, String path, String label, String options) {
 		}
 
 		private static final Codec<Numbered> ENTRY = RecordCodecBuilder.create(entry -> entry.group(
 			Codec.INT.fieldOf("number").forGetter(Numbered::number),
 			Codec.STRING.fieldOf("disk").forGetter(Numbered::disk),
 			Codec.STRING.fieldOf("path").forGetter(Numbered::path),
-			Codec.STRING.optionalFieldOf("label", "").forGetter(Numbered::label)
+			Codec.STRING.optionalFieldOf("label", "").forGetter(Numbered::label),
+			Codec.STRING.optionalFieldOf("options", "").forGetter(Numbered::options)
 		).apply(entry, Numbered::new));
 
 		static final Codec<com.payonel.modularcomputers.machine.BootVariables> CODEC = RecordCodecBuilder.create(vars -> vars.group(
@@ -126,14 +127,14 @@ public final class ModComponents {
 		).apply(vars, Nvram::of));
 
 		private static java.util.List<Numbered> numbered(com.payonel.modularcomputers.machine.BootVariables vars) {
-			return vars.entries().entrySet().stream().map(e -> new Numbered(e.getKey(), e.getValue().disk(), e.getValue().path(), e.getValue().label())).toList();
+			return vars.entries().entrySet().stream().map(e -> new Numbered(e.getKey(), e.getValue().disk(), e.getValue().path(), e.getValue().label(), e.getValue().options())).toList();
 		}
 
 		private static com.payonel.modularcomputers.machine.BootVariables of(java.util.List<Numbered> entries, java.util.List<Integer> order, int next,
 			boolean restore, java.util.List<String> console) {
 			java.util.Map<Integer, com.payonel.modularcomputers.machine.BootVariables.Entry> map = new java.util.TreeMap<>();
 			for (Numbered entry : entries) {
-				map.put(entry.number(), new com.payonel.modularcomputers.machine.BootVariables.Entry(entry.disk(), entry.path(), entry.label()));
+				map.put(entry.number(), new com.payonel.modularcomputers.machine.BootVariables.Entry(entry.disk(), entry.path(), entry.label(), entry.options()));
 			}
 			return new com.payonel.modularcomputers.machine.BootVariables(map, order, next, restore, console);
 		}

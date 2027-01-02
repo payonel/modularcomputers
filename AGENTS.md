@@ -231,7 +231,7 @@ blank, and its files leave the world save when the player takes it.
   power returns. Tests' programs park (`Program.park`: a wait nothing raises) instead of halting.
 - **Boot order is the EEPROM's NVRAM, not the bus's** (user design, 2026-10-25): a case's sockets are
   fixed connectors, as a motherboard's ports, and the EEPROM keeps UEFI's boot variables on its item
-  (`ModComponents.NVRAM`, `BootVariables`): entries (a disk by its id, a file, a label), BootOrder,
+  (`ModComponents.NVRAM`, `BootVariables`): entries (a disk by its id, a file, a label, options), BootOrder,
   BootNext. A closed set of typed values, checked by the chip at every write, never a free store
   (UEFI's let bad writes brick laptops); an entry is checked for its form, not for its disk being
   there (UEFI keeps an unplugged stick's). The factory bootloader is a boot manager: BootNext once
@@ -239,6 +239,8 @@ blank, and its files leave the world save when the player takes it.
   parts view marks the disk it boots, read from the EEPROM item in the slot, so the mark is the
   chip's. In mcos: `efibootmgr` writes them (the chip's methods, through `/dev/eeprom`), and
   `/sys/firmware/efi/efivars` reads them, text a file each, plain names (no vendor GUIDs).
+  **An entry's options are its file's command line** (UEFI's optional data; the user's, 2027-01-02), given after the
+  disk's address; mcos's kernel takes `console=`, `init=`, `rc=` and `log_entries=` (entries, not `log_buf_len`'s bytes).
 - **The console's screens are the EEPROM's NVRAM too** (UEFI's `ConOut`; the user's, 2027-01-01): `setConsole(id, ...)` lists
   them by id, none for every screen; only ids, never what's on a screen. Read at power-on; `bind` and `unbind`
   change the group till the power goes. While none listed is on the bus, every screen is used, so there's always one to type
@@ -1118,7 +1120,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   tick).
 - **The kernel's log** (`k.log`, `sys.klog`; `dmesg`, in OpenOS's colors and columns, `-w`): devices
   joining and leaving, mounts, crashes, `printk`, and nothing a device gives (the user's, 2026-12-31, as Linux's:
-  the queues are too busy for a log; `evtest` shows what a device gives); the last 200, timed by the world's clock (one board call at its first entry, then the machine's tick).
+  the queues are too busy for a log; `evtest` shows what a device gives); the last 200 (`log_entries=` on the command line), timed by the world's clock (one board call at its first entry, then the machine's tick).
   The console keeps no log of its own (the user's, 2027-01-01).
 - **`evtest [device]`** (the user's, 2026-12-31) prints what any device's
   queues give, a line an item in `seq` order: Linux's, which is for input devices, made for every device. Keys are
@@ -1216,6 +1218,9 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   which then touches the world off its thread (a stopping server deadlocks on it).
 - **A test opens a menu or sends as the mod does** (`ModMenus.open`, `ModNetwork.send`,
   `GameTests.serverPlayer`): the loaders need their part.
+- **A change to the EEPROM's own program** (`lua/eeprom/boot.lua`), or to what it gives what it boots, updates its
+  page, `docs/hardware/boot-manager.md`, written for any OS (the user's, 2027-01-02); mcos's own words on the command
+  line are `docs/mcos/boot.md`'s and `efibootmgr`'s man page's.
 - **A change to an mcos program** (`lua/mcos/bin/<name>`) updates its man page
   (`lua/mcos/usr/share/man/man1/<name>.1`); a new program gets one (options, behavior, exit
   statuses, NOTES where it differs from GNU), using only the macros `/bin/man` supports. A test

@@ -21,13 +21,15 @@ efibootmgr \- show and change the EEPROM's boot entries and boot order
 .RB [ \-n
 .I X
 .RB | " \-N" ]
+.RB [ \-u ]
+.RI [ option ...]
 .SH DESCRIPTION
 The EEPROM keeps boot variables in its NVRAM, as a UEFI board does:
 boot entries
 .RB ( Boot0000
 to
 .BR Boot0007 ),
-each a disk by its id and a file on it;
+each a disk by its id, a file on it, and the options that file is given;
 .BR BootOrder ,
 the order the entries are tried in;
 .BR BootNext ,
@@ -86,6 +88,16 @@ when not given.
 .BR \-L ", " \-\-label " \fIlabel\fR"
 The new entry's label.
 .TP
+.BR \-u ", " \-\-unicode " \fIoption\fR..."
+The new entry's options: the words left on the line, joined by spaces, which the
+bootloader gives the file as it boots it. For mcos they're the kernel's
+command line (see below). They're the same with or without
+.BR \-u ,
+and after
+.B \-\-
+every word is one. To change an entry's, make it again with its number
+.RB ( \-b ).
+.TP
 .BR \-b ", " \-\-bootnum " \fIXXXX\fR"
 The entry
 .B \-c
@@ -122,12 +134,34 @@ Clears
 .BR BootNext .
 .TP
 .BR \-v ", " \-\-verbose
-Shows each entry's disk and file, and
+Shows each entry's disk and file,
 .B (not present)
-for a disk that isn't on the bus.
+for a disk that isn't on the bus, and its options.
 .TP
 .BR \-q ", " \-\-quiet
 Shows nothing after a change.
+.SH THE KERNEL'S COMMAND LINE
+What mcos's kernel takes, each a word:
+.TP
+.BI log_entries= n
+How many entries the kernel's log keeps, 200 without it
+.RB ( dmesg (1)).
+Each takes some of the computer's memory.
+.TP
+.BI init= path
+The program started on the console, in place of the shell.
+.TP
+.BI rc= path
+The script run first, in place of
+.BR /etc/rc .
+.TP
+.BI console= address
+The device the console is on, in place of
+.BR console ,
+every screen.
+.PP
+.BR dmesg (1)
+shows the command line the kernel was given.
 .SH EXIT STATUS
 0 when done; 1 when the EEPROM refuses a change (why is on standard error:
 an id that isn't one, a path that isn't absolute, an entry that doesn't
@@ -148,11 +182,13 @@ efibootmgr -C -d storage1 -L test
 efibootmgr -n 1
 efibootmgr -o 1,0
 efibootmgr -b 1 -B
+efibootmgr -c -d storage0 -L mcos -u log_entries=1000
 .fi
 .SH NOTES
 Linux's efibootmgr writes UEFI's variables, which name a partition by its
 GUID and a file on it; mcos's name a disk by its id. The EEPROM checks
 every change, so a variable is always one its bootloader can read.
 .SH SEE ALSO
+.BR dmesg (1),
 .BR label (1),
 .BR lsdev (1)

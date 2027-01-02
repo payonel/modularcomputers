@@ -43,6 +43,24 @@ class BootVariablesTest {
 	}
 
 	@Test
+	void anEntrysOptionsAreTextKeptWithItAndNoLongerThanAKernelsCommandLine() throws Exception {
+		String longest = "é".repeat(BootVariables.MAX_OPTIONS);
+		String given = com.payonel.modularcomputers.runtime.ProgramText.bytes(longest);
+		assertThat(BootVariables.EMPTY.withEntry(0, DISK, null, null, given).entries().get(0).options()).isEqualTo(longest);
+		assertThat(BootVariables.EMPTY.withEntry(0, DISK, null, null, null).entries().get(0).options()).isEmpty();
+		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, null, null, given + "x")))
+			.isEqualTo(java.util.Map.of("why", "limit", "of", "options", "max", (long) BootVariables.MAX_OPTIONS));
+		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, null, null, "a\nb")))
+			.isEqualTo(java.util.Map.of("why", "bad_argument", "argument", 5L, "value", "a\nb", "expected", "printable"));
+		assertThat(refused(() -> BootVariables.EMPTY.withEntry(0, DISK, null, null, "\u00c3("))).as("not UTF-8").containsEntry("expected", "printable");
+		Eeprom eeprom = new Eeprom("");
+		assertThat(eeprom.setBootEntry(args(0L, DISK, null, null, given)).failed()).isFalse();
+		@SuppressWarnings("unchecked") var boot = (Map<String, Object>) eeprom.getBoot(args()).values().get(0);
+		@SuppressWarnings("unchecked") var entry = ((List<Map<String, Object>>) boot.get("entries")).get(0);
+		assertThat(entry).as("given back as its bytes").containsEntry("options", given);
+	}
+
+	@Test
 	void theOrderAndBootNextNameEntriesThatExistOnceEach() throws Exception {
 		BootVariables vars = BootVariables.EMPTY.withEntry(0, DISK, null, null).withEntry(1, OTHER, "/boot/os.lua", null);
 		assertThat(refused(() -> vars.withOrder(List.of(0L, 2L)))).isEqualTo(java.util.Map.of("why", "not_found", "kind", "boot_entry", "value", "0002"));

@@ -1,9 +1,9 @@
 -- boot: what a new EEPROM comes flashed with, a boot manager as UEFI's. It tries the NVRAM's boot
--- entries (the EEPROM's getBoot: a disk by its id and a file on it): BootNext's once (cleared
+-- entries (the EEPROM's getBoot: a disk by its id, a file on it, and its options): BootNext's once (cleared
 -- before it boots, as UEFI does), then BootOrder's in turn, skipping a disk that isn't on the bus;
 -- then, UEFI's fallback, each disk in bus order holding /init.lua. It runs the file found, handing
--- it the disk's address, and tells the EEPROM which entry that was (BootCurrent: none for the
--- fallback). A file that doesn't compile is said and skipped; with none left, it says
+-- it the disk's address and its entry's options (a kernel's command line; none for the fallback), and
+-- tells the EEPROM which entry that was (BootCurrent: none for the fallback). A file that doesn't compile is said and skipped; with none left, it says
 -- so and waits for a key (or a disk coming), then restarts to try again.
 local function say(text)
   board.invoke("console", "write", text)
@@ -65,7 +65,7 @@ if ok and vars then
     local init = disk and find(disk, entry.path)
     if init then
       board.invoke("eeprom", "setBootCurrent", number)
-      return init(disk)
+      return init(disk, entry.options)
     end
   end
 end

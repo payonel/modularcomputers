@@ -107,8 +107,9 @@ OS clear the order (the next pages' shell can: `call eeprom setBootOrder {}`), o
 
 ## What each line does
 
-- **`local disk = ...`** The bootloader runs your file as a function and passes it one value: the
-  address of the disk it came from (`sata:1`). Your OS uses it to read more files from that disk.
+- **`local disk = ...`** The bootloader runs your file as a function and passes it a value: the
+  address of the disk it came from (`sata:1`). Your OS uses it to read more files from that disk. A boot entry with
+  options passes those second, as a string: `local disk, options = ...` ([the boot manager](/hardware/boot-manager/#what-your-operating-system-is-given)).
 - **`board.invoke("console", "write", ...)`** calls the `write` method of the device at address
   `console`. The console is a device the motherboard always has: it stands for every
   [terminal](/devices/terminal/) on the bus at once, so whatever you write shows on all your

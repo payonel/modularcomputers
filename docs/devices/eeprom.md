@@ -30,12 +30,8 @@ it turns off, and its power light blinks amber. The EEPROM's contents are
 plain text, one character a byte, and for the Lua CPU they are Lua code. The mod has no size limit
 for it.
 
-The chip a computer comes with is a boot manager, as a UEFI board's. It tries the boot entries in
-the chip's NVRAM (below): `BootNext`'s once, then `BootOrder`'s in turn, skipping a disk that isn't
-on the bus. Then, as UEFI's fallback, it boots the first disk in bus order that holds `/init.lua`.
-It hands the file it runs the disk's address. A file that doesn't compile is reported and skipped;
-with nothing left, it says `boot: no bootable disk: press a key to try again`, waits for a key or
-a change to the bus, and restarts. The code on the chip runs before any
+A new chip comes with [the boot manager](/hardware/boot-manager/), which finds an operating system on a disk by the boot entries in
+the chip's NVRAM (below) and starts it. The code on the chip runs before any
 OS, so it calls the board directly (`board.invoke`, `board.list`).
 
 The chip keeps its contents on its item: reads and writes go straight there. A write takes effect at
@@ -48,7 +44,7 @@ image keeps them), as a UEFI board keeps `Boot####`, `BootOrder` and `BootNext`:
 
 | Variable | What it is |
 |---|---|
-| `Boot0000` to `Boot0007` | A boot entry: a disk by its id (`id:<uuid>`), the file on it to boot (`/init.lua` if none), and a label |
+| `Boot0000` to `Boot0007` | A boot entry: a disk by its id (`id:<uuid>`), the file on it to boot (`/init.lua` if none), a label, and the [options](/hardware/boot-manager/#what-your-operating-system-is-given) that file is given |
 | `BootOrder` | The entries' numbers, in the order they're tried |
 | `BootNext` | An entry to try first, next time only: the bootloader clears it as it boots |
 | `ConOut` | The screens the console uses, by their ids; none for every screen. See [below](#the-consoles-screens) |
@@ -126,7 +122,7 @@ $ cat /sys/firmware/efi/efivars/BootOrder
 0000
 ```
 
-An entry is its disk, a space, its file (which may have spaces in its path), a tab and its label. One
+An entry is its disk, a space, its file (which may have spaces in its path), a tab and its label, a tab and its options. One
 whose disk isn't on the bus says `not present` on a second line. Linux's files are binary
 and named with UEFI's vendor GUID (`BootOrder-8be4df61-...`); mcos's are text, with plain names (a
 closed set: no vendors). To change them, use [`efibootmgr`](/programs/efibootmgr/), or the methods
@@ -171,18 +167,19 @@ Replaces the chip's contents with `data`. It takes effect at the next power-on.
 
 ### getBoot() → table
 
-The boot variables: `entries`, a list of `{number, disk, path, label}` by number; `order`, a list of
+The boot variables: `entries`, a list of `{number, disk, path, label, options}` by number; `order`, a list of
 numbers; `next`, BootNext's number; and `current`, the entry that booted. `next` and `current` are
 `-1` for none (entries count from 0, as UEFI's `Boot0000`).
 
-### setBootEntry(number, disk[, path[, label]]) → nothing
+### setBootEntry(number, disk[, path[, label[, options]]]) → nothing
 
 Makes boot entry `number` (0 to 7), or replaces it: `disk` its id (`id:<uuid>`, on the bus or not),
 `path` the file it boots (`/init.lua` if none: starting at `/`, printable, at most 128
-characters; spaces are fine), and `label` (at most 50 printable characters). Both are text in any
+characters; spaces are fine), `label` (at most 50 printable characters), and `options`, what the
+[boot manager](/hardware/boot-manager/#what-your-operating-system-is-given) gives that file after its disk's address (at most 2048 printable characters). All are text in any
 language, as a program writes it (UTF-8), and come back from `getBoot` as written. Fails with
 `bad_argument`, its `expected` saying what's wrong: `entry` (the number), `disk_id`, `absolute_path` or
-`printable`; or with `limit`, `of = "path"` or `of = "label"`, for one too long.
+`printable`; or with `limit`, `of` `"path"`, `"label"` or `"options"`, for one too long.
 
 ### removeBootEntry(number) → nothing
 

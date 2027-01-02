@@ -38,7 +38,7 @@ There are three layers, as on a real PC:
 
 - **The CPU's firmware** builds a safe place for Lua to run (a sandbox), and runs whatever the
   [EEPROM](/hardware/eeprom/) holds in it. You can't change this layer, and you don't need to.
-- **The EEPROM's bootloader** is what a new EEPROM comes with, like a UEFI board's boot manager. It
+- **The EEPROM's bootloader** is what a new EEPROM comes with, like a UEFI board's: [the boot manager](/hardware/boot-manager/). It
   boots the disk its boot entries name (a disk by its id, set with
   [`efibootmgr`](/programs/efibootmgr/)), or with none, the first [disk](/hardware/disk/) on the
   [bus](/concepts/bus/) holding a file named `/init.lua`. It reads that file and runs it, passing it

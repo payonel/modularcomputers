@@ -100,6 +100,44 @@ class BootOrderTest extends McosHarness {
 		assertThat(booted(first)).isFalse();
 	}
 
+	/** What an entry boots is given its options after its disk's address; the fallback gives none. */
+	@Test
+	void anEntrysOptionsAreGivenToWhatItBoots() throws Exception {
+		twoDisks();
+		Files.writeString(second.resolve("init.lua"), MARKS.replace("local disk = ...", "local disk, options = ...").replace("\"yes\"", "disk .. '|' .. tostring(options)"));
+		Files.writeString(first.resolve("init.lua"), Files.readString(second.resolve("init.lua")));
+		eeprom.setBootEntry(args(0L, Motherboard.id(SECOND), null, null, "quiet  init=/bin/lua"));
+		eeprom.setBootNext(args(0L));
+		bootOnce();
+		assertThat(Files.readString(second.resolve("booted"))).endsWith("|quiet  init=/bin/lua");
+		bootOnce();
+		assertThat(Files.readString(first.resolve("booted"))).as("found by looking").endsWith("|nil");
+	}
+
+	/** Linux's way to give a kernel its command line: efibootmgr's last words; the kernel's log says it, and keeps as many entries as it says. */
+	@Test
+	void efibootmgrGivesTheKernelItsCommandLine() {
+		file("my.rc", "echo ran > /ran\n");
+		boot();
+		type("efibootmgr -c -d storage0 -L mcos -u rc=/my.rc log_entries=2 > /dev/null; efibootmgr -v > /v; cat /sys/firmware/efi/efivars/Boot0000 > /b0\r");
+		untilIdle();
+		type("efibootmgr -q log_entries=5; echo $? > /alone; efibootmgr -q -C -b 1 -d storage0 -- log_entries=lots -x; reboot\r");
+		untilFile(root().resolve("ran"), "ran\n");
+		untilIdle();
+		type("dmesg > /two\r");
+		settle(() -> Files.exists(root().resolve("two")) && read(root().resolve("two")).lines().count() == 2);
+		assertThat(read(root().resolve("v"))).endsWith("/init.lua\trc=/my.rc log_entries=2\n");
+		assertThat(read(root().resolve("b0"))).endsWith(" /init.lua\tmcos\trc=/my.rc log_entries=2\n");
+		assertThat(read(root().resolve("alone"))).as("options are a new entry's").isEqualTo("2\n");
+		assertThat(eeprom().nvram().entries().get(1).options()).isEqualTo("log_entries=lots -x");
+		type("efibootmgr -q -n 1; reboot\r");
+		settle(() -> eeprom().bootCurrent() == 1);
+		untilIdle();
+		type("dmesg > /all; touch /done\r");
+		untilFile(root().resolve("done"), "");
+		assertThat(read(root().resolve("all"))).contains("command line: log_entries=lots -x", "log_entries: not a number of entries: 200 are kept");
+	}
+
 	@Test
 	void bootCurrentIsTheEntryBootedNoneForTheFallbackAndGoesWithThePower() throws Exception {
 		twoDisks();
