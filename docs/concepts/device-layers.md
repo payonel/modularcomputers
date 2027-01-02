@@ -83,12 +83,11 @@ file in [/dev](/mcos/dev/), as Linux does. Many programs can share a device this
 
 ```lua
 local fd = assert(sys.open("/dev/redstone0"))
-sys.ioctl(fd, "subscribe", "events")         -- only what the world does
-local change = sys.ioctl(fd, "next")         -- the next change, waited for
+local item = sys.ioctl(fd, "next")           -- the next thing that happened, waited for
 sys.ioctl(fd, "set", {east = {powered = 15}})
 ```
 
-A file's ioctls are its device's methods by name, and two of the kernel's, `next` and `subscribe`. `sys.read` and
+A file's ioctls are its device's methods by name, and one of the kernel's, `next`. `sys.read` and
 `sys.write` are for the few devices that have bytes: a terminal, a raw disk, the sound card. See
 [/dev and /sys](/mcos/dev/) for the files and [Programming with sys](/mcos/sys-guide/) for whole programs.
 

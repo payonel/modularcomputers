@@ -15,7 +15,7 @@
 -- them, a text in double quotes whole ("time set day", with \" a quote in it), any other word as it is; an
 -- empty line, none. An action's result is an item of the device's queue, as ever (evtest shows it); any other
 -- answer isn't kept.
--- Its queues (what its file's next and subscribe ioctls name; Linux's net/eth0/queues), a directory
+-- Its queues (what its file's next ioctl names; Linux's net/eth0/queues), a directory
 -- each: whether anything in it is ever dropped (true, false), the most it holds, how much of that is
 -- used now, still in the device (items, or bytes), and what it's for.
 -- Linux has a /sys/devices tree too, by where each device is; mcos's bus is flat, so there's only

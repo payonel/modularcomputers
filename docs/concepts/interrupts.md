@@ -98,9 +98,8 @@ drain and no fault to clear.
 A result is the one answer to how an action went, so a device never drops one, the way a disk
 controller never drops a completion. With its `actions` queue full it refuses the next action instead
 (`limit`), until some are read. What the world does is kept apart, in `events`, which is lossy: a storm
-of it never costs a result. [Queues](/concepts/queues/) explains both, and what they mean for programs
-sharing a device in mcos: **a program that gives actions reads their results, or subscribes only to
-`events`**.
+of it never costs a result. [Queues](/concepts/queues/) explains both, and what they mean in mcos:
+**a program that gives actions reads their results**.
 
 ## Why it matters
 

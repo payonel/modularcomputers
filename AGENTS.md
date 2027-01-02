@@ -858,10 +858,10 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   descriptor of the caller's, as KVM's `KVM_CREATE_VM`, closed with it: no code for the internet card;
   a method only the kernel can use, a disk's `open`, isn't offered, its ioctl a method the
   device hasn't and `/sys` not listing it, the kernel's `KERNEL_METHODS`), so
-  nothing mcos makes up stands for a device's method (no invented `SIOC*`). Two ioctls beside them are the kernel's,
-  for the device's queues, named for V4L2's (`VIDIOC_DQEVENT`, `VIDIOC_SUBSCRIBE_EVENT`): `next([queue[, n]])`, the next item (no name: any queue's, in
-  `seq` order), waiting for one, and `subscribe([queue, ...])`, which queues the file has (all by
-  default). Its file is ready for poll (`PRI`) while a queue it's subscribed to has something (of those a
+  nothing mcos makes up stands for a device's method (no invented `SIOC*`). One ioctl beside them is the kernel's,
+  for the device's queues, named for V4L2's (`VIDIOC_DQEVENT`): `next([queue[, n]])`, the next item (no name: any queue's, in
+  `seq` order), waiting for one. There's none to choose queues (the user's, 2027-01-01): an item says what it is, and a poll names
+  the queues it's for. Its file is ready for poll (`PRI`) while a queue has something (of those a
   poll names, when it does: `{PRI = true, queues = {"actions"}}`, the user's, 2027-01-01). **Polling
   takes nothing:** what a poll found is the file's to give the next call. A queue only the kernel reads
   (a network card's `data`: sockets are its door) isn't offered (`KERNEL_QUEUES`). **`sys.read` and
@@ -1000,8 +1000,7 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   the device's; it's taken only as a reader asks, so a busy sensor wakes nobody. **No queue's name,
   and no kind of device, is known to devfs**, nor who gave an action: every reader sees every result.
   A file open only to write is no reader (a method written to in `/sys` never fills anything), and a
-  program that gives actions and never takes their results waits on itself, unless it's subscribed only to
-  `events`. A file is given what comes **from its open on** (the user's, 2026-11-10: evdev's way, a
+  program that gives actions and never takes their results waits on itself. A file is given what comes **from its open on** (the user's, 2026-11-10: evdev's way, a
   sitting `evtest` shows what happens; never a backlog). Not wanted (the
   user's): results only for the file that asked, one buffer for all readers, a result slot.
 - **`lib/devices.lua` is user space's convenience over `/dev`, `/sys` and inotify** (the user's;
@@ -1009,8 +1008,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   method's doc, as OpenComputers' proxies), the bus listed, `devices.wait` for one to come,
   `devices.sync` until nothing's pending. Its calls wait. **An opened device names no queue** (the user's, 2027-01-01): `wait(sid[,
   seconds])` is how the action with that number went, `event([seconds])` the next item of any queue. Both are loops over the
-  file's `next` that keep nothing: a result read on the way is gone, and threads sharing one opened device share its
-  one copy, with no promise who gets what (each opens its own). Nothing anywhere knows who gave an action. The manual teaches the three layers
+  file's `next` that keep nothing: a result read on the way is gone, and threads sharing one opened device have no promise
+  who gets what. Nothing anywhere knows who gave an action. The manual teaches the three layers
   side by side (the board, `sys`, `devices`: concepts/device-layers, tutorials/device-layers).
 - **Threads are the kernel's tasks** (user design, 2026-10-25; Linux's, not OpenOS's): a process is
   one or more, each its own coroutine and syscall under way (one blocked leaves the others running),
@@ -1442,9 +1441,9 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **A log's reader meets every kind of its entries:** the internet card's log has requests, connections and
   ports, each with fields of its own; a program reading one shape fails at the first of another.
   (`theManualsWebServerAnswersEachVisitorWhileAnotherIsSlow`)
-- **What a program polls for and never takes makes every poll ready:** a file's `PRI` is every queue it's
-  subscribed to, so a program that sets a card and only takes its changes subscribes to `events` alone, or its own
-  sets' results wake it for ever. (`theDoorOpensOnAPressAndClosesWhenNothingChanges`)
+- **What a program polls for and never takes makes every poll ready:** a file's `PRI` is every queue of
+  it, so a program that polls a card takes its own sets' results too, or names the queues it takes (`queues = {"events"}`), or
+  they wake it for ever. (`theDoorOpensOnAPressAndClosesWhenNothingChanges`)
 - **One word for two limits is a trap:** a frame too long and a full card are two limits, and only the
   second is worth another try, so each has its own `of` (`frame`, `data`).
   (`aFrameTooLongIsRefusedAndFramesWaitInOrderWhileAProgramRuns`)

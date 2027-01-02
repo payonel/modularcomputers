@@ -104,14 +104,11 @@ A result that `event` has given is taken: a `wait` for it doesn't see it. So for
 other.
 
 A program that gives actions **takes their results**, with `wait` or `event`: a result can't be
-dropped, so those nobody takes hold the device up in the end, for every program
+dropped, so those nobody takes hold the device up in the end
 ([Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up)).
 
-### One opened device, one thread
-
-Each `devices.open` is its own file, and the kernel gives each its own copy of everything. So two threads, or two
-programs, that each open the robot each see all of it. Threads that share one opened device share its one copy:
-whichever reads first has the item, and the other's `wait` may never see its result. Open it once in each thread.
+Items are read once: of two threads using one opened device, whichever reads first has the item, and nothing says
+which will. Nothing remembers who gave an action.
 
 ### devices.sync(device) → true
 

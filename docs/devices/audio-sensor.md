@@ -45,7 +45,7 @@ open on the sensor is given everything from its opening on: two programs each se
 
 From the shell, [`evtest hearing0`](#with-evtest) prints them as they come. Its state is nothing but what it is, so it has only what
 every device has in [`/sys`](/mcos/dev/#sys-the-devices-as-text); `/dev/hearing0` has no bytes, and its
-[ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are `next`, `subscribe` and the methods every device has.
+[ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are `next` and the methods every device has.
 
 ## With evtest
 

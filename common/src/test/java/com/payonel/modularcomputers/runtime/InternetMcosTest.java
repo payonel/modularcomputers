@@ -120,13 +120,13 @@ class InternetMcosTest extends McosHarness {
 			local page = assert(sys.ioctl(card, "request", URL .. "/x"))
 			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
 			out(sys.read(page, 5), errno(sys.write(page, "x")), errno(sys.ioctl(page, "next")), errno(sys.ioctl(page, "next", "nosuch")),
-			  errno(sys.ioctl(page, "subscribe", "nosuch")), errno(sys.ioctl(page, "next", "data", 0)), errno(sys.ioctl(page, "nosuch")),
+			  errno(sys.ioctl(page, "next", "data", 0)), errno(sys.ioctl(page, "nosuch")),
 			  errno(sys.close(page)), errno(sys.ioctl(page, "next", "data")))
 			""");
-		says("hello EINVAL EINVAL EINVAL EINVAL EINVAL EINVAL ok EBADF");
+		says("hello EINVAL EINVAL EINVAL EINVAL EINVAL ok EBADF");
 	}
 
-	/** PRI for the queues it listens to: both, or only those named; a poll takes nothing. */
+	/** PRI for its queues: both, or only those named; a poll takes nothing. */
 	@Test
 	void pollSaysWhichRequestHasSomethingToRead() {
 		boot();
@@ -136,14 +136,12 @@ class InternetMcosTest extends McosHarness {
 			local ready = sys.poll(watch, 30)
 			local first = tostring(ready[slow] ~= nil) .. " " .. tostring(ready[late] ~= nil)
 			assert(sys.ioctl(slow, "next", "actions"))
-			assert(sys.ioctl(slow, "subscribe", "data"))
-			sys.poll({[slow] = {PRI = true}}, 30)
+			sys.poll({[slow] = {PRI = true, queues = {"data"}}}, 30)
 			local piece = sys.ioctl(slow, "next", "data", 5) .. sys.ioctl(slow, "next", "data")
 			local quiet = next(sys.poll(watch, 0.2)) == nil
 			io.open("/go", "w"):close()
 			local rest = all(slow)
-			assert(sys.ioctl(late, "subscribe", "actions"))
-			sys.poll({[late] = {PRI = true}})
+			sys.poll({[late] = {PRI = true, queues = {"actions"}}})
 			out(first, piece .. "|", tostring(quiet), rest, sys.ioctl(late, "next", "actions").result.status, all(late))
 			""");
 		settle(() -> Files.isRegularFile(root().resolve("go")) || Files.isRegularFile(root().resolve("err")) && !read(root().resolve("err")).isEmpty());
@@ -206,10 +204,7 @@ class InternetMcosTest extends McosHarness {
 			run("""
 				local c, n = assert(sys.ioctl(card, "connect", "127.0.0.1", %d))
 				local connected = assert(sys.ioctl(c, "next", "actions"))
-				assert(sys.ioctl(c, "subscribe", "data"))
-				local quiet = next(sys.poll({[c] = {PRI = true}}, 0.2)) == nil
-				local other = select(3, sys.poll({[c] = {PRI = true, queues = {"actions"}}}, 0)) -- (it isn't given them, as its next wouldn't)
-				assert(sys.ioctl(c, "subscribe"))
+				local quiet = next(sys.poll({[c] = {PRI = true, queues = {"data"}}}, 0.2)) == nil
 				local took = assert(sys.write(c, "hello"))
 				local ready = assert(sys.poll({[c] = {PRI = true, IN = true, queues = {"data"}}}, 30)[c]) -- (not its events: what it sent having gone is one)
 				local came = assert(sys.ioctl(c, "next", "data", 2))
@@ -219,10 +214,10 @@ class InternetMcosTest extends McosHarness {
 				local closed = assert(sys.ioctl(c, "next", "actions")) -- (waits till all of it has gone)
 				assert(sys.close(c))
 				local entry = assert(sys.ioctl(card, "next"))
-				out(connected.event, tostring(connected.ok), other, tostring(ready.PRI), tostring(ready.IN), tostring(quiet), took, came, closed.event, tostring(closed.ok), entry.event, entry.host,
+				out(connected.event, tostring(connected.ok), tostring(ready.PRI), tostring(ready.IN), tostring(quiet), took, came, closed.event, tostring(closed.ok), entry.event, entry.host,
 				  tostring(connected.action == n and closed.action == m and entry.action == n))
 				""".formatted(server.getLocalPort()));
-			says("connect true EINVAL true true true 5 hello close true connect 127.0.0.1 true");
+			says("connect true true true true 5 hello close true connect 127.0.0.1 true");
 			settle(() -> !heard.isEmpty());
 			assertThat(heard).containsExactly("hello bye");
 		}

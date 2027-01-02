@@ -221,22 +221,19 @@ local fd = sys.open("/dev/robotics0")
 local action = sys.ioctl(fd, "walk", 3)           -- its number
 local done = sys.ioctl(fd, "next", "actions")     -- waits for the next result, shoves or not, and takes it
 local item = sys.ioctl(fd, "next")                -- the next item of any queue, in seq order
-sys.ioctl(fd, "subscribe", "events")              -- only events
 ```
 
 - **`next([queue[, n]])`** gives the next item, waiting for one (`EAGAIN` on a file set `O_NONBLOCK`). A byte queue must be
-  named and takes a size. _(mine)_ The names are V4L2's: `VIDIOC_DQEVENT`, `VIDIOC_SUBSCRIBE_EVENT`.
-- **`subscribe([queue, ...])`** says which queues the file has pipes for (evdev's `EVIOCSMASK`); every
-  one by default. _(mine)_ With no names, every one again; what a dropped queue's pipe held goes.
+  named and takes a size. _(mine)_ The name is V4L2's: `VIDIOC_DQEVENT`.
+- A file has a pipe for every queue, and none to choose among them (the user's): an item says what it is.
 - A program that gives actions on a file it could read, and never reads their results, ends up
-  waiting on itself, unless its file is subscribed only to `events` or is open only to write.
-- _(mine)_ **They're the kernel's, beside the device's methods,** and no device has a method of either name.
-- _(mine)_ `next` or `subscribe` on a file open only to write is `EBADF`, as `read(2)`. A queue the
+  waiting on itself, unless its file is open only to write.
+- _(mine)_ **It's the kernel's, beside the device's methods,** and no device has a method of that name.
+- _(mine)_ `next` on a file open only to write is `EBADF`, as `read(2)`. A queue the
   device hasn't got is `EINVAL`, a byte queue not named too.
-- _(mine)_ **`sys.poll`: `PRI` while a queue the file is subscribed to has something.** A program
-  picks them with `subscribe`, so it can wait for a result with a time limit too. `IN` is for bytes.
+- _(mine)_ **`sys.poll`: `PRI` while a queue has something,** so a program can wait for one with a time limit. `IN` is for bytes.
 - **`{PRI = true, queues = {"actions"}}`** (the user's, 2027-01-01) is for those queues alone: a wait for one
-  queue while another it's subscribed to has items would otherwise never sleep. One it isn't subscribed to is
+  queue while another has items would otherwise never sleep. One the device hasn't got is
   `EINVAL`. _(mine)_ So is a `queues` that's no list of names, or an empty one.
 - _(mine)_ Order across queues is by `seq` among what has come: a queue held back by another reader's
   full pipe isn't waited for.
@@ -246,7 +243,7 @@ sys.ioctl(fd, "subscribe", "events")              -- only events
 - **An answer that's a handle belongs to the program that called, and becomes a new fd of it** (as
   KVM's `KVM_CREATE_VM`), with no code for the internet card.
 - `sys.close(page)`, or the program's end, closes it. Its queues are its file's alone. _(mine)_ It
-  has `next`, `subscribe`, its own methods as ioctls, and `sys.poll`; `sys.read` and `sys.write` are its bytes, where it has any
+  has `next`, its own methods as ioctls, and `sys.poll`; `sys.read` and `sys.write` are its bytes, where it has any
   (a request's body, a connection's both ways), `EINVAL` elsewhere. Its queues are read straight from the handle, with no pipe between, as it
   has one reader.
 

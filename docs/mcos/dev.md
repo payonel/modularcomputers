@@ -80,27 +80,23 @@ it went is a [result](/concepts/queues/#which-result-is-mine), by `next`. A `sto
 command waiting, whichever program's, goes. A device gone ends the wait (`ENODEV`). `sync` waits until the device has no action of its own under way.
 
 A method whose answer is a handle (an internet card's `request` or `connect`) gives a new file descriptor, the
-program's own, and the action's number. It's a file as any, with `next`, `subscribe` and its own methods, and `sys.close` ends it,
+program's own, and the action's number. It's a file as any, with `next` and its own methods, and `sys.close` ends it,
 as does the program's end.
 
 A method only the kernel can use (a disk's `open`, whose handle stays in the kernel) isn't an ioctl: asked for, it's a
 method the device doesn't have.
 
-### The kernel's two: next and subscribe
+### The kernel's own: next
 
-On the file of every device with [queues](/concepts/queues/), two ioctls are the kernel's own (Linux's video devices
-have the same two, `VIDIOC_DQEVENT` and `VIDIOC_SUBSCRIBE_EVENT`):
+On the file of every device with [queues](/concepts/queues/), one ioctl is the kernel's own (Linux's video devices
+have the same one, `VIDIOC_DQEVENT`). **`next([queue[, n]])`** gives the next thing the device has to tell: how an action went, or what happened
+on it, in the order they came (`seq`). It waits for one. With a queue named, it's that queue's next item. A queue of bytes must be named, and gives at most `n`.
 
-- **`next([queue[, n]])`** gives the next thing the device has to tell: how an action went, or what happened
-  on it, in the order they came (`seq`). It waits for one. With a queue named, it's that queue's next item. A queue of bytes must be named, and gives at most `n`.
-- **`subscribe([queue, ...])`** says which queues the file is given, and polled for, from now on; with none
-  named, all of them. A file starts with all.
-
-Each file open to read is given everything that comes after its open, so a program and an `evtest` each see it all. At most 32
+Each file open to read is given everything that comes after its open. At most 32
 items of each queue wait in a file. With that full, a lossless queue is held up till the file is read or
-closed, everyone's next action with it, and of a lossy one the file's oldest goes, counted in `lost`:
+closed, and the device's next action with it, and of a lossy one the file's oldest goes, counted in `lost`:
 [Queues](/concepts/queues/#in-mcos) explains it, with examples. A file open only to write is given
-nothing and holds nobody up; `next` and `subscribe` on it are `EBADF`.
+nothing and holds nobody up; `next` on it is `EBADF`.
 
 ### An ioctl's errnos
 
@@ -115,7 +111,7 @@ none: there, a refused call answers `false` and the failure's table, whose `why`
 | `"EBUSY"` | on a file set `O_NONBLOCK`: the device can't take the command yet | `why` is `"busy"` or `"held"`, with the `id` and `queue` to wait for; or `"limit"`, its `of` `"actions"`: read a result |
 | `"EAGAIN"` | on a file set `O_NONBLOCK`: `next` has no item, `sync` has an action under way | none: `true, nil`, and `true, false` |
 | `"EPERM"` | `setLabel` on a device with nothing to keep a label on | `why` is `"denied"`, its `reason` `"not_labelable"` |
-| `"EBADF"` | the descriptor isn't open; or `next` or `subscribe` on a file open only to write | none: descriptors are mcos's |
+| `"EBADF"` | the descriptor isn't open; or `next` on a file open only to write | none: descriptors are mcos's |
 | `"EMFILE"` | the answer is a handle, and the program has as many files open as it may | none |
 | `"ENOTTY"` | the file takes no ioctls, or the ioctl's name isn't a string | none |
 
@@ -144,7 +140,7 @@ again:
 
 | `sys.poll` asks | It's ready when |
 |---|---|
-| `PRI` | the device has something for the file: an item of any queue it's subscribed to, or of those named (`{PRI = true, queues = {"actions"}}`) |
+| `PRI` | the device has something for the file: an item of any queue, or of those named (`{PRI = true, queues = {"actions"}}`) |
 | `OUT` | the device can take a command; or a write has room (a sound card, a connection) |
 | `IN` | there are bytes to read |
 | (always) `HUP` | the device is gone |

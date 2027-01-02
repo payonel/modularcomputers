@@ -7,10 +7,9 @@
 -- a device with none. A device's state as text is in /sys.
 --
 -- What a device does is its file's ioctls: its methods, by name (its own API, as a Linux device's
--- ioctls are), tables in and out; an action given while it can't be taken waits its turn. And two of
--- the kernel's own, for a device with queues: next([queue[, n]]), its next item, waiting for one, and
--- subscribe([queue, ...]), which queues the file is given (see "queues"). On a file set O_NONBLOCK none of them
--- waits. It's ready for poll (PRI) while a queue it's subscribed to has something.
+-- ioctls are), tables in and out; an action given while it can't be taken waits its turn. And one of
+-- the kernel's own, for a device with queues: next([queue[, n]]), its next item, waiting for one. On a file set
+-- O_NONBLOCK none of them waits. It's ready for poll (PRI) while a queue has something.
 --
 -- An open file holds the device's id: it reaches that device or fails (ENODEV, and the kernel reads the
 -- bus again), whatever happens to the names meanwhile. The names come from the kernel's view of the bus
@@ -294,7 +293,7 @@ local function ask(reader, name)
   return true
 end
 
--- A reader's next item, of queue 'name' (bytes: at most n) or of any it listens to, in seq order: true
+-- A reader's next item, of queue 'name' (bytes: at most n) or of any, in seq order: true
 -- and it; false when there's none yet; nil, why and the failure when its device fails (once what it
 -- took is given), or nil and "unnamed" when it's bytes, which have no seq and must be asked for by name.
 -- For the order, the empty ones are looked at again as long as anything comes: one's item can have come
@@ -348,9 +347,9 @@ local function ready(reader, names)
 end
 
 -- A reader's pipes begin now: empty, and what waits in the device's queues isn't theirs.
-local function begin(reader, pipes)
+local function begin(reader)
   local now = board.queues(reader.id)
-  for name, pipe in pairs(pipes) do
+  for name, pipe in pairs(reader.pipes) do
     local queue = now and now[name]
     local waiting = queue and queue.used + queue.prefetched or 0
     if queue and not queue.lossless then
@@ -376,27 +375,8 @@ local function begin(reader, pipes)
   end
 end
 
--- The queues a reader listens to from now on ('names'; all its device has, when none are named): those
--- it did already go on, the others begin, and what it no longer listens to has no pipe.
-local function listen(reader, queues, names)
-  local pipes, new = {}, {}
-  for name, lossless in pairs(queues) do
-    if not names[1] or names[name] then
-      pipes[name] = reader.pipes[name]
-      if not pipes[name] then
-        pipes[name] = {lossless = lossless, skip = 0, lost = 0, old = 0}
-        new[name] = pipes[name]
-      end
-    end
-  end
-  reader.pipes = pipes
-  if next(new) then
-    begin(reader, new)
-  end
-end
-
--- A new reader of a device (an entry of k.devices), of all its queues or those named, from now on; and
--- its end.
+-- A new reader of a device (an entry of k.devices), of all its queues or those named (the kernel's own readers,
+-- who want one), from now on; and its end.
 local function join(device, ...)
   local reader = {id = device.id, pipes = {}}
   readers[device.id] = readers[device.id] or {}
@@ -405,7 +385,12 @@ local function join(device, ...)
   for _, name in ipairs(names) do
     names[name] = true
   end
-  listen(reader, device.queues, names)
+  for name, lossless in pairs(device.queues) do
+    if not names[1] or names[name] then
+      reader.pipes[name] = {lossless = lossless, skip = 0, lost = 0, old = 0}
+    end
+  end
+  begin(reader)
   return reader
 end
 k.join = join
@@ -634,13 +619,9 @@ local function terminalfile(device, reader)
   return {
     type = "device",
     events = function(self, wanted)
-      local heard = reader and reader.pipes[BYTES]
-      return {IN = wanted.IN and heard ~= nil and ready(reader, {[BYTES] = true}), OUT = true}
+      return {IN = wanted.IN and reader ~= nil and ready(reader, {[BYTES] = true}), OUT = true}
     end,
     read = function(self, n)
-      if not reader.pipes[BYTES] then
-        return fail("EINVAL") -- (it isn't subscribed to them)
-      end
       local got, item, failure = nextitem(reader, BYTES, n)
       if got == nil then
         return failed(item, nil, failure)
@@ -894,16 +875,16 @@ local function dspfile(device, plays)
   }
 end
 
--- A queue's name a program gave that its device hasn't got (or its file isn't subscribed to).
+-- A queue's name a program gave that its device hasn't got.
 local function noqueue(name)
   return nil, NOT_FOUND, "EINVAL", {why = NOT_FOUND, kind = "queue", value = type(name) == "string" and name or tostring(name)}
 end
 
--- The queues a poll's PRI is for, as keys: those its 'queues' names (a list: {"actions"}), of those its file
--- has, or all it hears. EINVAL: a name that isn't one it has, or no list of names.
-local function polled(wanted, heard, has)
+-- The queues a poll's PRI is for, as keys: those its 'queues' names (a list: {"actions"}), or all its file has.
+-- EINVAL: a name that isn't one it has, or no list of names.
+local function polled(wanted, has)
   if wanted.queues == nil then
-    return heard
+    return has
   end
   local names = {}
   for _, name in ipairs(type(wanted.queues) == "table" and wanted.queues or {}) do
@@ -933,14 +914,12 @@ end
 -- Every device file, over what it reads and writes: its device's methods as its ioctls, by name,
 -- with their arguments as given (a device's own operations, as Linux's ioctls are; its own ioctls
 -- come first: OSS's on a sound card's), setLabel (the kernel's: the label on its item), and, for a
--- device with queues, the kernel's two (V4L2's VIDIOC_DQEVENT and VIDIOC_SUBSCRIBE_EVENT):
---   next([queue[, n]]): the next item of a queue, or of any it's subscribed to, in seq order, waiting for
+-- device with queues, one of the kernel's (V4L2's VIDIOC_DQEVENT):
+--   next([queue[, n]]): the next item of a queue, or of any, in seq order, waiting for
 --     one. A queue of bytes must be named, and gives at most n.
---   subscribe([queue, ...]): the queues it's given and polled for, from now on; all of them, when none are
---     named.
--- Both are EBADF on a file open only to write, which has no pipes and holds no one up. They wait as any
+-- It's EBADF on a file open only to write, which has no pipes and holds no one up. It waits as any
 -- call does, unless the file is set O_NONBLOCK: an item that isn't there is EAGAIN then, a command that can't be
--- taken EBUSY, a sync that isn't done EAGAIN. PRI: a queue it's subscribed to has something (of those a poll's
+-- taken EBUSY, a sync that isn't done EAGAIN. PRI: a queue has something (of those a poll's
 -- 'queues' names, when it has one). OUT: a device that does one thing at a time can take a command. ENODEV: the
 -- device is gone (HUP to a poll).
 local function withmethods(d, device, reader)
@@ -969,23 +948,6 @@ local function withmethods(d, device, reader)
       return failed(item, item == "unnamed" and "EINVAL" or nil, failure)
     end
     return got and item or k.BLOCK
-  end
-  function calls.subscribe(...)
-    if not reader then
-      return fail("EBADF")
-    end
-    local names = {...}
-    for i = 1, select("#", ...) do
-      local name = names[i]
-      if type(name) ~= "string" or device.queues[name] == nil then
-        return noqueue(name)
-      end
-    end
-    for _, name in ipairs({...}) do
-      names[name] = true
-    end
-    listen(reader, device.queues, names)
-    return true
   end
   local queued = next(device.queues) ~= nil
   d.ioctl = function(self, op, ...)
@@ -1022,7 +984,7 @@ local function withmethods(d, device, reader)
       state.OUT = takes(device)
     end
     if reader then
-      local names, why, errno = polled(wanted, reader.pipes, reader.pipes)
+      local names, why, errno = polled(wanted, reader.pipes)
       if not names then
         return nil, why, errno
       end

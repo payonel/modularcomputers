@@ -102,8 +102,8 @@ sys.close(page)
 | `listen` | none | `actions`, `events` | `accept` (waits for a connection), `close` |
 | `openUdp` | none (datagrams aren't a stream) | `actions`, `data` | `send`, `close` |
 
-They wait as any file's do, and not at all with [`O_NONBLOCK`](/mcos/dev/#a-file-that-doesnt-wait). `sys.poll` gives `PRI` while a
-queue the file is subscribed to has something, and `IN` and `OUT` for its bytes, so one poll waits for many downloads.
+They wait as any file's do, and not at all with [`O_NONBLOCK`](/mcos/dev/#a-file-that-doesnt-wait). `sys.poll` gives `PRI` while one
+of its queues has something, and `IN` and `OUT` for its bytes, so one poll waits for many downloads.
 
 The card's own file has no bytes: its [access log](#the-access-log) is its `events`, by `next` or with `evtest`.
 

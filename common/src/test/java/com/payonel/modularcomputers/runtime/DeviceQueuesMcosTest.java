@@ -184,15 +184,12 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local any = has(nil, 60)
 			local actions, events, nosuch = has({"actions"}, 0.2), has({"actions", "events"}, 0), has({"events", "nosuch"}, 0)
 			local name, none, set = has("events", 0), has({}, 0), has({events = true}, 0)
-			assert(sys.ioctl(fd, "subscribe", "events"))
-			local unheard = has({"actions"}, 0)
-			assert(sys.ioctl(fd, "subscribe"))
 			assert(sys.ioctl(fd, "work", 5))
-			out(any, actions, events, nosuch, name, none, set, unheard, has({"actions"}, 60), sys.ioctl(fd, "next", "actions").event)
+			out(any, actions, events, nosuch, name, none, set, has({"actions"}, 60), sys.ioctl(fd, "next", "actions").event)
 			""");
 		marked("open");
 		at(() -> slow.newsBurst(3));
-		says("true false true EINVAL EINVAL EINVAL EINVAL EINVAL true work");
+		says("true false true EINVAL EINVAL EINVAL EINVAL true work");
 	}
 
 	// Actions and their results.
@@ -293,20 +290,6 @@ class DeviceQueuesMcosTest extends McosHarness {
 		marked("open");
 		at(() -> slow.resultsUnread(DEVICE));
 		says("goes on");
-	}
-
-	/** With subscribe("events") a file isn't given results, so it needn't read them. */
-	@Test
-	void aFileSubscribedOnlyToEventsHoldsNoActionUp() {
-		boot();
-		run("events", """
-			local fd = assert(sys.open(DEV))
-			assert(sys.ioctl(fd, "subscribe", "events"))
-			for i = 1, %d do assert(sys.ioctl(fd, "work", 1)) end
-			assert(sys.ioctl(fd, "sync"))
-			out(sys.ioctl(fd, "peek"), tostring(more(fd)))
-			""".formatted(DEVICE + PIPE + 10));
-		says((DEVICE + PIPE + 10) + " false");
 	}
 
 	@Test
@@ -480,34 +463,7 @@ class DeviceQueuesMcosTest extends McosHarness {
 	}
 
 	@Test
-	void subscribePicksWhatAFileIsGivenAndPollsFromNowOn() {
-		boot();
-		run("listen", """
-			local fd = assert(sys.open(DEV))
-			assert(sys.ioctl(fd, "subscribe", "actions"))
-			mark("actions")
-			while not sys.stat("/news") do sys.sleep(0.1) end
-			local quiet = more(fd) -- (news came, which it doesn't listen to)
-			local none, why, errno, failure = sys.ioctl(fd, "next", "events")
-			assert(sys.ioctl(fd, "work", 1))
-			local done = sys.ioctl(fd, "next") -- (named or not, it's all it listens to)
-			assert(sys.ioctl(fd, "subscribe")) -- all of them again, from now on
-			mark("all")
-			local item = sys.ioctl(fd, "next")
-			out(tostring(quiet), tostring(none), why, errno, failure.kind, failure.value, done.event, item.event, tostring(item.lost), tostring(more(fd)))
-			""");
-		marked("actions");
-		at(() -> {
-			slow.newsBurst(3);
-			file("news", "");
-		});
-		marked("all");
-		at(() -> slow.newsBurst(1));
-		says("false nil not_found EINVAL queue events work news nil false");
-	}
-
-	@Test
-	void whatAFileCantTakeOrSubscribeToSaysWhy() {
+	void whatAFileCantTakeSaysWhy() {
 		RoboticPiston piston = new RoboticPiston();
 		devices.put("id:piston", piston);
 		boot();
@@ -515,14 +471,14 @@ class DeviceQueuesMcosTest extends McosHarness {
 			local function errno(...) local a, _, e = ... return a == nil and tostring(e) or "ok" end
 			local w, r = assert(sys.open(DEV, "w")), assert(sys.open(DEV))
 			local arm = assert(sys.open("/dev/actuator0", "w")) -- (takes no text, but its actions are ioctls)
-			out(errno(sys.ioctl(w, "next")), errno(sys.ioctl(w, "next", "actions")), errno(sys.ioctl(w, "subscribe", "events")),
-			  errno(sys.ioctl(r, "next", "nosuch")), errno(sys.ioctl(r, "next", 5)), errno(sys.ioctl(r, "subscribe", "nosuch")),
-			  errno(sys.ioctl(r, "subscribe", "events", "nosuch")), errno(sys.ioctl(r, "next", "actions", 0)), errno(sys.write(arm, "push\\n")),
+			out(errno(sys.ioctl(w, "next")), errno(sys.ioctl(w, "next", "actions")),
+			  errno(sys.ioctl(r, "next", "nosuch")), errno(sys.ioctl(r, "next", 5)),
+			  errno(sys.ioctl(r, "next", "actions", 0)), errno(sys.write(arm, "push\\n")),
 			  errno(sys.open("/dev/fabricator0/x")))
 			""");
 		settle(() -> Files.isRegularFile(root().resolve("out")) && read(root().resolve("out")).endsWith("\n") || errors().length() > 0);
 		assertThat(errors()).isEmpty();
-		assertThat(read(root().resolve("out"))).isEqualTo("EBADF EBADF EBADF EINVAL EINVAL EINVAL EINVAL EINVAL EINVAL ENOENT\n");
+		assertThat(read(root().resolve("out"))).isEqualTo("EBADF EBADF EINVAL EINVAL EINVAL EINVAL ENOENT\n");
 	}
 
 	@Test
@@ -530,7 +486,6 @@ class DeviceQueuesMcosTest extends McosHarness {
 		boot();
 		run("poll", """
 			local fd = assert(sys.open(DEV))
-			assert(sys.ioctl(fd, "subscribe", "actions"))
 			assert(sys.ioctl(fd, "work", 30))
 			local early = next(sys.poll({[fd] = {PRI = true}}, 0.1)) ~= nil
 			local late = next(sys.poll({[fd] = {PRI = true}}, 60)) ~= nil
@@ -727,12 +682,10 @@ class DeviceQueuesMcosTest extends McosHarness {
 		boot();
 		run("two", """
 			local slowpoke, reader = assert(sys.open(DEV)), assert(sys.open(DEV))
-			assert(sys.ioctl(slowpoke, "subscribe", "actions"))
-			assert(sys.ioctl(reader, "subscribe", "actions"))
 			mark("open")
-			for i = 1, %d do assert(sys.ioctl(reader, "next")) end
+			for i = 1, %d do assert(sys.ioctl(reader, "next", "actions")) end
 			mark("waiting")
-			local none, _, errno = sys.ioctl(reader, "next")
+			local none, _, errno = sys.ioctl(reader, "next", "actions")
 			out(tostring(none), errno, tostring(sys.ioctl(slowpoke, "next").event)) -- (what its pipe holds is still its)
 			""".formatted(PIPE));
 		marked("open");
@@ -966,28 +919,6 @@ class DeviceQueuesMcosTest extends McosHarness {
 		marked("reading");
 		at(() -> slow.resultsUnread(200));
 		says("200 0");
-	}
-
-	/** listen while another thread waits in a read of the same file: the read goes on with what the file listens to now. */
-	@Test
-	void aReadUnderWayFollowsWhatItsFileListensTo() {
-		boot();
-		run("follow", """
-			local fd = assert(sys.open(DEV))
-			local got = {}
-			local any = sys.thread(function() got.any = sys.ioctl(fd, "next").event end)
-			local named = sys.thread(function() got.named = select(3, sys.ioctl(fd, "next", "events")) end)
-			local function waiting(thread)
-			  for _, each in ipairs(sys.threads()) do if each.tid == thread then return each.state == "suspended" end end
-			end
-			while not (waiting(any) and waiting(named)) do sys.sleep(0.05) end
-			assert(sys.ioctl(fd, "subscribe", "actions"))
-			assert(sys.join(named, 10))
-			assert(sys.ioctl(fd, "work", 1))
-			assert(sys.join(any, 10))
-			out(got.any, got.named)
-			""");
-		says("work EINVAL");
 	}
 
 	// What a call's failure is to a program: its errno.

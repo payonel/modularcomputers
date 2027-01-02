@@ -9,15 +9,14 @@ local STDIN = 0
 
 local seconds = tonumber(arg[1]) or 10
 local card = assert(sys.open("/dev/redstone0"))
-sys.ioctl(card, "subscribe", "events") -- only what the world does
 
 local deadline = sys.uptime() + seconds
 while true do
   local left = math.max(0, deadline - sys.uptime())
   local ready = sys.poll({[card] = {PRI = true}, [STDIN] = {IN = true}}, left)
   if ready[card] then
-    local change = assert(sys.ioctl(card, "next")) -- (it's there: this doesn't wait)
-    if change.face == LEVER then
+    local item = assert(sys.ioctl(card, "next")) -- (it's there: this doesn't wait)
+    if item.event == "change" and item.face == LEVER then
       print("the lever")
       break
     end

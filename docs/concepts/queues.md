@@ -171,8 +171,8 @@ local item = robot.event()                -- the next item of any queue, in the 
 local soon = robot.event(5)               -- the same, for at most 5 seconds
 ```
 
-Under it are two ioctls that every such file has, beside the device's own methods: `next([queue[, n]])`, the next
-item, waited for, and `subscribe([queue, ...])`, the queues the file is given. A queue of bytes has to be named.
+Under it is one ioctl that every such file has, beside the device's own methods: `next([queue[, n]])`, the next
+item, of the queue named or of any, waited for. A queue of bytes has to be named.
 
 ```lua
 local fd = assert(sys.open("/dev/robotics0"))
@@ -181,14 +181,14 @@ local done = assert(sys.ioctl(fd, "next", "actions"))
 ```
 
 To wait for a device beside other files, or for a limited time, [`sys.poll`](/mcos/sys-api/#syspollfds-seconds--ready) it: a device's file has `PRI` while
-there's something for it, of any queue it's subscribed to, or, with a list of queues named
+there's something for it, of any queue, or, with a list of queues named
 (`{PRI = true, queues = {"actions"}}`), of those.
 
 ### Take what your file is given, or hold others up
 
 Nothing in a lossless queue may be dropped, so **one file that never reads its results holds up
-everyone's**: its buffer fills, then the device's queue, and then the device takes no more actions,
-whoever gives them, until that file reads or closes. It's what `tee` does when one of its outputs
+the device**: its buffer fills, then the device's queue, and then the device takes no more actions
+until that file reads or closes. It's what `tee` does when one of its outputs
 stops reading. This program stops by itself in the end:
 
 ```lua
@@ -220,17 +220,9 @@ while true do
 end
 ```
 
-A program that keeps a device open and seldom reads it (it sets a card when the weather changes, say) is given the
-results of other programs' actions meanwhile, and holds them up once its buffer's full. It can close the device between uses,
-or tell the kernel which queues its file is given:
-
-```lua
-sys.ioctl(devices.info(card).fd, "subscribe", "events")   -- from now on, only the lossy queue
-```
-
-With no queue named, `subscribe` gives it all of them again. A program that polls a device's file and then asks only for its
-state (`card.get()`) needs it too: a result it never takes keeps the file ready, so its poll would return at once,
-for ever.
+A file that's open and seldom read fills too, whoever gives the actions: close the device between uses. And a program that
+polls a device's file takes what the poll says is there, or names the queues it does take: a result left there keeps the
+file ready, so the next poll returns at once, for ever.
 
 ### What `lost` counts
 

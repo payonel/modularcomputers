@@ -9,7 +9,7 @@
 -- "actions" says how what was asked of it went, "events" when there's room to write or somebody to accept.
 -- 'started': it's open already (one a listener accepted), no connect to wait for.
 -- file(id): it as a file: sys.read and sys.write, its bytes (EINVAL: it has none); its ioctls, its own methods by
--- name, and next and subscribe, as any device's file.
+-- name, and next, as any device's file.
 local k, dev = ...
 
 local DATA, EVENTS, ACTIONS = "data", "events", "actions"
@@ -237,16 +237,15 @@ end
 function handle.file(id, started)
   local stream = handle.open(id, started)
   local queues = stream.queues
-  local heard = queues -- the queues it's subscribed to
   local calls = {}
   function calls.next(name, n)
-    if name ~= nil and heard[name] == nil then
+    if name ~= nil and queues[name] == nil then
       return dev.noqueue(name)
-    elseif n ~= nil and (math.type(n) ~= "integer" or n < 1) or name == nil and stream.bytes and heard[DATA] ~= nil then
+    elseif n ~= nil and (math.type(n) ~= "integer" or n < 1) or name == nil and stream.bytes then
       return fail("EINVAL") -- (bytes have no seq: their queue must be named)
     elseif name == nil then -- (the first of any: each is seen, the earliest given)
       local first
-      for queue in pairs(heard) do
+      for queue in pairs(queues) do
         local ok, item = stream.next(queue)
         if ok == nil then
           return failed(item)
@@ -266,21 +265,8 @@ function handle.file(id, started)
     end
     return ok == k.BLOCK and k.BLOCK or item
   end
-  function calls.subscribe(...)
-    local names = {}
-    for i = 1, select("#", ...) do
-      local name = select(i, ...)
-      if type(name) ~= "string" or queues[name] == nil then
-        return dev.noqueue(name)
-      end
-      names[name] = queues[name]
-    end
-    heard = next(names) and names or queues
-    return true
-  end
 
-  -- Its method, by name. An action refused as its results are full waits till they're read, or with this file
-  -- not subscribed to them they're dropped; accept, which the card answers at once, waits for a connection.
+  -- Its method, by name. An action refused as its results are full waits till they're read; accept, which the card answers at once, waits for a connection.
   local function call(self, op, ...)
     if op == "accept" and not stream.ready() then
       return k.BLOCK
@@ -301,15 +287,10 @@ function handle.file(id, started)
           return dev.answered(answer)
         end
       elseif answer[2] == "limit" and queues[failure.of] == true then
-        if heard[failure.of] ~= nil then
-          if self.nonblock then
-            return fail("EBUSY", failure)
-          end
-          return k.BLOCK -- (this program's next on it is what ends this)
+        if self.nonblock then
+          return fail("EBUSY", failure)
         end
-        repeat
-          local ok, item = k.read(id, failure.of)
-        until not ok or item == nil
+        return k.BLOCK -- (this program's next on it is what ends this)
       else
         return dev.answered({nil, answer[2], nil, failure, n = 4})
       end
@@ -346,7 +327,7 @@ function handle.file(id, started)
       return call(self, op, ...)
     end,
     events = function(self, wanted)
-      local names, why, errno = dev.polled(wanted, heard, heard)
+      local names, why, errno = dev.polled(wanted, queues)
       if not names then
         return nil, why, errno
       end

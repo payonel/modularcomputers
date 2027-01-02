@@ -77,14 +77,11 @@ Under mcos the kernel owns the card; the program asks for it by its file.
 
 1. **Open its file.** `sys.open("/dev/redstone0")` gives a file descriptor. The kernel named the card
    `redstone0`: the first redstone card on the bus.
-2. **Say what it wants.** `sys.ioctl(fd, "subscribe", "events")`: the file is given what the world changes,
-   and not the results of the program's own sets, which it never takes. (A file open to read that's
-   given results and never takes them would, in the end, hold the card up: see
-   [Queues](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up).)
-3. **Take its next change.** `sys.ioctl(fd, "next")` waits until the card has one, and gives it. The kernel does layer 1's
+2. **Take what happens.** `sys.ioctl(fd, "next")` waits for the next thing that happens on the card, and gives it: its
+   `event` is `"change"` for a face the world changed, or `"set"` for how a set went. The kernel does layer 1's
    wait and read for the program, which is blocked meanwhile while other programs run.
-4. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
-   the arguments given; `next` and `subscribe` are the kernel's two. While the card is still doing the last `set`, this one
+3. **Act.** `sys.ioctl(fd, "set", {east = {powered = 15}})`. A file's ioctls are its device's methods, by name, with
+   the arguments given; `next` is the kernel's. While the card is still doing the last `set`, this one
    waits its turn: layer 1's `busy` is the kernel's to deal with.
 
 A program that has more than one thing to wait for asks [`sys.poll`](/mcos/sys-guide/) about all of them at once.

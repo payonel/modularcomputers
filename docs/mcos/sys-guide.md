@@ -79,7 +79,7 @@ end
 - **A command waits its turn, not its end.** `walk` answers as soon as the robot has begun. Until then, the robot may have been
   finishing something else, and the call waited. How the walk went is an *item*, later, in the robot's `actions` queue.
 - **`next` takes the next item** of a [queue](/concepts/queues/), and waits for one. It's the kernel's own ioctl, beside the
-  device's. So is `subscribe`, which says which queues you want.
+  device's. Each item's `event` says what it is.
 - **A failure has a fourth answer**, the device's own table: `nil, "fault", "EIO", {why = "fault", condition =
   "missing", part = "legs", message = "legs required"}`.
 
@@ -130,8 +130,8 @@ ready, or an empty table when the time ran out.
 | `HUP`, `ERR` | the other end, or the device, is gone; it's broken. These come unasked |
 
 - **Polling takes nothing.** What it found is there for the call that follows.
-- **Take what it tells you about.** Something left there makes the next poll return at once, and the program spins. That's what
-  `subscribe` is for above: a file given only `events` can't be woken by results nobody takes.
+- **Take what it tells you about.** Something left there makes the next poll return at once, and the program spins. If you take
+  only results, poll only for them: `queues = {"actions"}`.
 - With no time it waits as long as it takes; with `0` it only looks.
 
 Two threads, each waiting for one thing, are often simpler. Poll when one place must decide.
@@ -224,7 +224,7 @@ program that asks a question waits a while, and asks again:
 | `Bad file descriptor` (`EBADF`) | the file was opened only to read and is being written, or the other way round; or it's closed |
 | `Invalid argument` (`EINVAL`) from `sys.read` on a device | it has no bytes: use its [ioctls](/mcos/dev/#three-things-to-do-with-a-devices-file) |
 | `Too many open files` (`EMFILE`) | 64 are open: one is opened in a loop and never closed |
-| a device stops taking commands, for everybody | a file is open on it, subscribed to its `actions`, and [nobody takes them](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up) |
+| a device stops taking commands, for everybody | a file is open on it to read, and [nobody takes its results](/concepts/queues/#take-what-your-file-is-given-or-hold-others-up) |
 | a read on a pipe never ends | this program still has its writing end open |
 | what was written isn't in the file | it isn't closed yet |
 | `sys.poll` returns at once, every time | something it reported was left there |

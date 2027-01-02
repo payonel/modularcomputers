@@ -201,51 +201,46 @@ local function keys(fd, plain)
   end
 end
 
--- A device's queues, each through a file of its own, so what's read is known by its queue; what they
--- have is given in the order it came (seq).
-local function watch(path, device, queues)
-  local names, heads = {}, {} -- by descriptor: its queue; its oldest item, not said yet
-  for _, queue in ipairs(queues) do
-    local fd, why = sys.open(path, "r")
-    if not fd then
-      die(path, ": ", why)
-    end
-    local ok, err = sys.ioctl(fd, "subscribe", queue.name)
-    if not ok then
-      die(path, ": ", err)
-    end
-    names[fd] = queue.name
-  end
+-- A device's queues, each asked for by name, so what's read is known by its queue; what they have is given in
+-- the order it came (seq).
+local function watch(path, fd, queues)
+  local heads = {} -- by queue: its oldest item, not said yet
   testing()
   while true do
     local wanted = {[STDOUT] = {}} -- (nobody reading it any more ends this, as tail -f: "evtest motion0 | head -n 4")
-    for fd in pairs(names) do
-      if not heads[fd] then
-        wanted[fd] = {PRI = true}
+    local empty = {} -- the queues to ask: those with no item here
+    for _, queue in ipairs(queues) do
+      if heads[queue.name] == nil then
+        empty[#empty + 1] = queue.name
       end
+    end
+    if #empty > 0 then
+      wanted[fd] = {PRI = true, queues = empty}
     end
     local ready = sys.poll(wanted, next(heads) and 0 or nil)
     if ready[STDOUT] then
       os.exit(0)
     end
-    for fd in pairs(ready) do
-      local item, why = sys.ioctl(fd, "next", names[fd])
-      if item == nil then
-        die(path, ": ", why)
+    for _, name in ipairs(ready[fd] and empty or {}) do
+      if next(sys.poll({[fd] = {PRI = true, queues = {name}}}, 0)) then
+        local item, why = sys.ioctl(fd, "next", name)
+        if item == nil and not next(heads) then
+          die(path, ": ", why)
+        end
+        heads[name] = item
       end
-      heads[fd] = item
     end
     local first
-    for fd, item in pairs(heads) do
+    for name, item in pairs(heads) do
       if type(item) == "string" or not first or type(heads[first]) == "table" and item.seq < heads[first].seq then
-        first = fd
+        first = name
       end
     end
     if first then
       local item = heads[first]
       heads[first] = nil
-      say(type(item) == "string" and names[first] .. " " .. quote(item)
-        or item.seq .. " " .. names[first] .. " " .. table.concat(fields(item, "", {}), " "))
+      say(type(item) == "string" and first .. " " .. quote(item)
+        or item.seq .. " " .. first .. " " .. table.concat(fields(item, "", {}), " "))
     end
   end
 end
@@ -293,7 +288,6 @@ elseif sys.isatty(fd) then
 elseif plain then
   die(path, ": not a terminal line")
 end
-sys.close(fd)
 local device
 for _, each in ipairs(sys.devices()) do
   device = "/dev/" .. each.name == path and each or device
@@ -313,4 +307,4 @@ for i, queue in ipairs(queues) do
 end
 say("Device: ", device.name, ", type ", device.type, ", ", device.id)
 say("Queues: ", table.concat(list, ", "))
-watch(path, device, queues)
+watch(path, fd, queues)

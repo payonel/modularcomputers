@@ -235,10 +235,10 @@ if ready[sock] then print(sys.recvfrom(sock)) end
 
 A tty is ready to read when a line is; a pipe when it has data; a listening socket when somebody waits to be accepted; a disk's
 file always. A device's file has `PRI`
-while a [queue](/concepts/queues/) it's subscribed to has something for it, so a program can wait for a device,
+while a [queue](/concepts/queues/) of the device's has something for it, so a program can wait for a device,
 for a limited time or beside other files, then take it (`sys.ioctl(fd, "next")`). `queues`,
 a list of names beside it, is which queues it's for: `{PRI = true, queues = {"actions"}}` waits for a result,
-whatever else has come (`EINVAL`: the file isn't subscribed to one of that name).
+whatever else has come (`EINVAL`: the device has none of that name).
 A file open only to write has no `PRI`. A device that does
 [one action at a time](/concepts/interrupts/#one-action-at-a-time) has `OUT` when it can take an action, and a
 sound card's file while it has room, after a write that filled it once it has played down to half.
@@ -268,8 +268,8 @@ hangs the line up (SIGHUP, then end of file and `EIO`).
 
 ### sys.ioctl(fd, op, ...)
 What a file's driver does besides reading and writing. **A device's** file takes its device's [methods](/devices/), by name, with their
-arguments: `sys.ioctl(fd, "walk", 3)`. A command waits until the device can take it, not until it has ended. On the file of any device with [queues](/concepts/queues/) there are two of the
-kernel's own: `next([queue[, n]])`, the next item, waited for, and `subscribe([queue, ...])`, which queues the file is given.
+arguments: `sys.ioctl(fd, "walk", 3)`. A command waits until the device can take it, not until it has ended. On the file of any device with [queues](/concepts/queues/) there is one of the
+kernel's own: `next([queue[, n]])`, the next item, waited for.
 [/dev and /sys](/mcos/dev/#a-devices-methods-are-its-ioctls) has them all, and their errnos.
 
 **A terminal's**, by Linux's names:
