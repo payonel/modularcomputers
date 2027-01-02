@@ -116,6 +116,8 @@ if not dsp then
   return 1
 end
 local status = 0
+local queued = false -- whether any file's been given to the card
+local playing -- the format of the file that's playing, when it ended on a whole block: another of it goes on with no gap
 for _, path in ipairs(files) do
   local file, err = io.stdin, nil
   if path ~= "-" then
@@ -128,12 +130,23 @@ for _, path in ipairs(files) do
       err = size
     end
   end
-  local ok, problem = format and setup(dsp, format)
+  local same = format and playing
+  for field, value in pairs(format or {}) do
+    same = same and playing[field] == value
+  end
+  local ok, problem = same, nil
+  if format and not same then
+    if queued then
+      sys.ioctl(dsp, "SNDCTL_DSP_SYNC") -- the files before play out before the format changes
+    end
+    ok, problem = setup(dsp, format)
+  end
   if not file or not format or not ok then
     io.stderr:write("aplay: ", path, ": ", tostring(err or problem), "\n")
     status = 1
   else
     local left = size
+    queued = true
     while left > 0 do
       local data, failed = sys.read(file.fd, math.min(READ_SIZE, left))
       if not data then
@@ -151,11 +164,12 @@ for _, path in ipairs(files) do
       end
       left = left - #data
     end
-    sys.ioctl(dsp, "SNDCTL_DSP_SYNC") -- what it queued plays out before the next file's format
+    playing = (size - left) % math.max(1, format.block) == 0 and format or nil
   end
   if file and file ~= io.stdin then
     file:close()
   end
 end
+sys.ioctl(dsp, "SNDCTL_DSP_SYNC") -- (it ends once all of it has played)
 sys.close(dsp)
 return status

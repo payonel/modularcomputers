@@ -177,7 +177,7 @@ function inet.shutdown(socket)
     return fail("ENOTCONN")
   elseif not socket.shut then
     socket.shut = true
-    local ok, _, failure = k.invoke(socket.stream.id, "shutdown") -- (its result says when all has gone: nobody waits)
+    local ok, _, failure = socket.stream.invoke("shutdown") -- (its result says when all has gone: nobody waits)
     if not ok then
       return failed(failure)
     end
@@ -207,15 +207,16 @@ function inet.listen(socket, request)
     if socket.next then
       return true
     end
-    repeat
-      local ok, id, address, port = k.invoke(socket.stream.id, "accept")
+    while socket.stream.ready() do
+      local ok, id, address, port = socket.stream.invoke("accept")
       if not ok then
         return failed(address)
       elseif id then
         socket.next = {handle.open(id, true), address, port}
         return true
       end
-    until not socket.stream.news()
+      socket.stream.room = false
+    end
     return false
   end
   local ok, why, errno, failure = settle(socket)
@@ -349,7 +350,7 @@ function inet.sendto(socket, request, data, host, port)
     if failure then
       return failed(failure)
     end
-    local ok, number, refused = k.invoke(socket.stream.id, "send", host, port, data)
+    local ok, number, refused = socket.stream.invoke("send", host, port, data)
     if not ok and refused.why == "limit" and refused.of == ACTIONS then
       if sent(socket) > 0 then
         k.soon() -- (as many as it holds were on their way, and now fewer)

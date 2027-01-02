@@ -15,30 +15,35 @@ and the target on the other: a remote name is
 .RI ( host
 as
 .BR rsh (1)
-takes it, found once for the whole copy); a name with no colon, or with a
+takes it); a name with no colon, or with a
 .B /
 before its colon, is local.
 .PP
-A target that's a directory (on the other computer, any that ends with
-.BR / )
-gets each source by its name in it; otherwise the source becomes the
-target. With more than one source, the target must be a directory.
+A target that's a directory gets each source by its name in it; otherwise the
+source becomes the target. With more than one source, or when it ends with
+.BR / ,
+the target must be a directory.
 .PP
 It's
 .B rsh
-underneath, as BSD's rcp was: on the other computer,
-.B cat
-reads or writes each file,
-.B mkdir \-p
-makes the directories, and
-.B find
-lists a remote directory's tree.
+underneath, as BSD's rcp was: one
+.B rsh
+runs
+.B rcp
+on the other computer, and every file goes over that one connection, in BSD's
+protocol.
 .SH OPTIONS
 .TP
 .B \-r
 Copies directories, and everything in them. Without it, a directory
 source is refused. A link is copied as what it leads to (a file's
 contents); it's never followed into a directory.
+.TP
+.BR \-t ", " \-f ", " \-d
+Given to the
+.B rcp
+on the other computer by this one: it takes files into its path, sends the
+ones at its paths, or takes them only into a directory.
 .SH EXIT STATUS
 0 when everything was copied; 1 when something couldn't be read or
 written (the rest is still copied), or the other computer can't be

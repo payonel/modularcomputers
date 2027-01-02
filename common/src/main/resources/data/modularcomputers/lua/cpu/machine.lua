@@ -477,7 +477,11 @@ local serve = {
     if n ~= nil and (math_type(n) ~= "integer" or n < 1) then
       bad(3, "read", "a positive integer expected")
     end
-    return call("call", "read", id, queue, n)
+    local ok, item = call("call", "read", id, queue, n)
+    if ok and item == nil and type(id) == "string" and not of(rings, id, queue) and not of(inbox, id, queue) then
+      put(inbox, id, queue, {}) -- (nothing yet: the next reads are answered here, free, till its interrupt says there's something)
+    end
+    return ok, item
   end,
   -- waits until one of the sources (an id, for any of its queues, or {id, queue...}) has something
   -- to read or isn't there, or 'seconds' pass (nil: for ever); returns those, by id: an array of the

@@ -1,17 +1,330 @@
 -- rcp [-r] source... target: copies files between computers (Berkeley's name: no passwords, no
 -- encryption). The sources are all on one side and the target on the other: a remote name is
--- host:path (host as rsh takes it: a name, or a card's id, whole or its start, found once); a name without a
+-- host:path (host as rsh takes it: a name, or a card's id, whole or its start); a name without a
 -- colon, or with a / before it, is local. With more than one source the target must be a directory.
--- A target that's a directory (or ends with /) gets each source's name in it; otherwise the source
+-- A target that's a directory gets each source's name in it; otherwise the source
 -- becomes the target. -r copies directories, all that's in them (a link is copied as what it
 -- leads to, a file's contents; it's never followed into a directory); without it a directory is
--- refused. It's rsh underneath, as BSD's was: on the other computer cat
--- reads or writes each file, mkdir -p makes the directories, and find lists a remote tree.
+-- refused.
+--
+-- It's rsh underneath, as BSD's: one rsh runs rcp on the other computer, -t (to: it writes what it's
+-- sent) or -f (from: it sends its files), and every file goes over that one connection, in BSD's
+-- protocol. The source says a line, the sink answers it: "C0644 size name", then the file's bytes and a \0;
+-- "D0755 0 name", a directory, whose files and directories follow, then "E". An answer, and what ends a
+-- file's bytes, is \0 (well), \1 and a line (why not: the copy goes on), or \2 and a line (it ends).
+-- -d: the target must be a directory.
 local sys = require("sys")
 local fs = require("fs")
-local rsh = require("rsh")
 
 local USAGE = "usage: rcp [-r] source... target (the sources or the target host:path)\n"
+local CHUNK = 4096 -- bytes moved at a time; a file up to this is read whole first, so its size is what it has
+local OK, WARNING, FATAL = "\0", "\1", "\2"
+local LINE_MAX = 8192 -- the longest line taken of the other end (a name, a message)
+
+local recursive, directory, mode = false, false, nil
+local names = {}
+local options = true
+for _, word in ipairs(arg) do
+  if options and word == "--" then
+    options = false
+  elseif options and #word > 1 and word:sub(1, 1) == "-" then
+    for letter in word:sub(2):gmatch(".") do
+      if letter == "r" then
+        recursive = true
+      elseif letter == "d" then
+        directory = true
+      elseif letter == "t" or letter == "f" then
+        mode = letter
+      else
+        io.stderr:write("rcp: invalid option -- '", letter, "'\n", USAGE)
+        return 1
+      end
+    end
+  else
+    names[#names + 1] = word
+  end
+end
+
+local status = 0
+-- The other end: what it says comes from 'input', what it's told goes to 'output'.
+local input, output = 0, 1
+
+-- Says what went wrong: to whoever runs rcp, and ('tell') to the other end, whose rcp says it there.
+local function problem(text, tell, kind)
+  status = 1
+  if not mode then
+    io.stderr:write("rcp: ", text, "\n")
+  end
+  if tell then
+    sys.write(output, (kind or WARNING) .. "rcp: " .. text:gsub("\n", "?") .. "\n")
+  end
+end
+
+-- ---- the line between them -----------------------------------------------------------------------
+
+local held = "" -- what came and isn't taken yet
+
+local function fill()
+  local data = sys.read(input, CHUNK)
+  if not data or data == "" then
+    return false
+  end
+  held = held .. data
+  return true
+end
+
+-- The next byte, or nil: the other end's gone.
+local function byte()
+  if held == "" and not fill() then
+    return nil
+  end
+  local c = held:sub(1, 1)
+  held = held:sub(2)
+  return c
+end
+
+-- The rest of a line, or nil.
+local function line()
+  while not held:find("\n", 1, true) do
+    if #held > LINE_MAX or not fill() then
+      return nil
+    end
+  end
+  local text
+  text, held = held:match("^(.-)\n(.*)$")
+  return text
+end
+
+local LOST = {} -- raised as the copy can't go on: its why said already, or the other end gone
+
+local function lost()
+  problem("lost connection")
+  error(LOST, 0)
+end
+
+-- What the other end said went wrong (its rcp put its name to it).
+local function told(kind)
+  local text = line()
+  if not text then
+    lost()
+  end
+  status = 1
+  if not mode then
+    io.stderr:write(text, "\n")
+  end
+  if kind == FATAL then
+    error(LOST, 0)
+  end
+end
+
+local function send(data)
+  if not sys.write(output, data) then
+    lost()
+  end
+end
+
+-- Whether the other end took what was said.
+local function answer()
+  local c = byte()
+  if c == OK then
+    return true
+  elseif c == WARNING or c == FATAL then
+    told(c)
+    return false
+  end
+  lost()
+end
+
+-- ---- the source ----------------------------------------------------------------------------------
+
+-- Sends the file or directory at 'path', called 'name' ('inside': found in a directory being sent).
+local function source(path, name, inside)
+  local st, why = sys.stat(path)
+  if not st then
+    return problem(path .. ": " .. why, true)
+  elseif name:find("\n", 1, true) then
+    return problem(path .. ": a name with a new line can't be sent", true)
+  elseif st.type == "directory" then
+    if not recursive then
+      return problem(path .. ": is a directory (use -r)", true)
+    elseif inside and sys.lstat(path).type == "link" then
+      return problem(path .. ": leads to a directory: not followed", true)
+    end
+    local entries
+    entries, why = fs.list(path)
+    if not entries then
+      return problem(why, true)
+    end
+    send("D0755 0 " .. name .. "\n")
+    if answer() then
+      for _, entry in ipairs(entries) do
+        source(fs.join(path, entry.name), entry.name, true)
+      end
+      send("E\n")
+      answer()
+    end
+    return
+  end
+  local file
+  file, why = sys.open(path, "r")
+  if not file then
+    return problem(path .. ": " .. why, true)
+  end
+  local size = st.size or 0
+  local data = ""
+  if size <= CHUNK then
+    repeat
+      local piece, failed = sys.read(file, CHUNK)
+      if not piece then
+        sys.close(file)
+        return problem(path .. ": " .. failed, true)
+      end
+      data = data .. piece
+    until piece == "" or #data > CHUNK
+    size = #data
+  end
+  send("C0644 " .. size .. " " .. name .. "\n")
+  if answer() then
+    local left, failed = size, nil
+    while left > 0 do
+      if data == "" and not failed then
+        data, failed = sys.read(file, CHUNK)
+        if data == "" then
+          failed = "changed as it was read"
+        end
+      end
+      local piece = failed and ("\0"):rep(math.min(left, CHUNK)) or data:sub(1, left) -- (what was said is sent, whatever it is)
+      send(piece)
+      left, data = left - #piece, ""
+    end
+    if failed then
+      problem(path .. ": " .. failed, true)
+    else
+      send(OK)
+    end
+    answer()
+  end
+  sys.close(file)
+end
+
+-- Sends each of 'paths', once the sink's ready.
+local function sendall(paths)
+  if answer() then
+    for _, path in ipairs(paths) do
+      local name = fs.name(path)
+      if name == ".." then
+        name = fs.name(sys.realpath(path) or "")
+      end
+      source(path, name == "" and "." or name)
+    end
+  end
+end
+
+-- ---- the sink ------------------------------------------------------------------------------------
+
+-- Takes a file's 'size' bytes into 'to'; true, or nil and why. All of them are taken, whatever becomes of them.
+local function take(to, size)
+  local file, why = sys.open(to, "w")
+  if not file then
+    return problem(to .. ": " .. why, true)
+  end
+  send(OK)
+  while size > 0 do
+    if held == "" and not fill() then
+      sys.close(file)
+      lost()
+    end
+    local piece = held:sub(1, size)
+    held = held:sub(#piece + 1)
+    size = size - #piece
+    if not why then
+      local wrote, failed = sys.write(file, piece)
+      why = not wrote and failed or nil
+    end
+  end
+  local closed, failed = sys.close(file)
+  why = why or not closed and failed
+  answer() -- (how its reading went there)
+  if why then
+    problem(to .. ": " .. why, true)
+  else
+    send(OK)
+  end
+end
+
+-- Takes what the source sends into 'target', till it ends, or its directory does ('inside').
+local function sink(target, inside)
+  local into = fs.isdir(target)
+  send(OK)
+  while true do
+    local c = byte()
+    if not c then
+      return inside and lost()
+    elseif c == WARNING or c == FATAL then
+      told(c)
+    else
+      local text = line()
+      local size, name = (text or ""):match("^%d+ (%d+) (.+)$")
+      if not text then
+        lost()
+      elseif c == "E" and inside then
+        return send(OK)
+      elseif c ~= "C" and c ~= "D" or not size or name:find("/", 1, true) or name == ".." or c == "C" and name == "."
+        or c == "D" and not recursive then -- (a name is one of the directory's, never a way out of it)
+        problem("protocol error: " .. c .. text, true, FATAL)
+        error(LOST, 0)
+      end
+      local to = into and (name == "." and target or fs.join(target, name)) or target
+      if c == "C" then
+        take(to, math.tointeger(tonumber(size)))
+      else
+        local made, why = fs.isdir(to), nil
+        if not made then
+          made, why = fs.mkdir(to, true)
+        end
+        if made then
+          sink(to, true)
+        else
+          problem(why, true)
+        end
+      end
+    end
+  end
+end
+
+-- Takes all of a copy into 'target'.
+local function takeall(target)
+  if directory and not fs.isdir(target) then
+    problem(target .. ": Not a directory", true, FATAL)
+  else
+    sink(target)
+  end
+end
+
+-- What ends a copy early was said as it did; anything else is a bug's, as any program's.
+local function copying(f, what)
+  local ok, err = pcall(f, what)
+  if not ok and err ~= LOST then
+    error(err, 0)
+  end
+end
+
+-- ---- the other computer's end ---------------------------------------------------------------------
+
+if mode then
+  sys.signal("SIGPIPE", "ignore") -- (a write that fails says so)
+  if mode == "t" and #names == 1 then
+    copying(takeall, names[1])
+  elseif mode == "f" and #names > 0 then
+    copying(sendall, names)
+  else
+    io.stderr:write(USAGE)
+    return 1
+  end
+  return status
+end
+
+-- ---- this one's -----------------------------------------------------------------------------------
 
 -- host, path for a remote name; nil for a local one.
 local function remote(name)
@@ -26,206 +339,48 @@ local function quote(path)
   return "'" .. path:gsub("'", "'\\''") .. "'"
 end
 
-local status = 0
-local function fail(...)
-  io.stderr:write("rcp: ", ...)
-  io.stderr:write("\n")
-  status = 1
-end
-
-local recursive = false
-local names = {}
-for _, word in ipairs(arg) do
-  if word == "-r" then
-    recursive = true
-  elseif word:sub(1, 1) == "-" and #word > 1 then
-    io.stderr:write("rcp: invalid option -- '", word:sub(2, 2), "'\n", USAGE)
-    return 1
-  else
-    names[#names + 1] = word
-  end
-end
 if #names < 2 then
   io.stderr:write(USAGE)
   return 1
 end
 local target = table.remove(names)
-local tohost, topath = remote(target)
-local fromhost
+local host, topath = remote(target)
+local sending = host ~= nil
+local there = {} -- the paths on the other computer, quoted
 for _, name in ipairs(names) do
-  local host = remote(name)
-  if (host ~= nil) == (tohost ~= nil) or (fromhost and host ~= fromhost) then
+  local from, path = remote(name)
+  if (from ~= nil) == sending or there[1] and from ~= host then
     io.stderr:write(USAGE) -- (both ends remote, or neither, or sources on two computers)
     return 1
   end
-  fromhost = host
+  if from then
+    host, there[#there + 1] = from, quote(path)
+  end
 end
+if sending then
+  there[1] = quote(topath)
+end
+directory = #names > 1 or (sending and topath or target):sub(-1) == "/"
 
--- The other computer, by its card's whole id (found once: each copy is an rsh of its own).
-local host = tohost or fromhost
-local address, why = rsh.resolve(sys, host)
-if not address then
-  fail(host, ": ", why)
+sys.signal("SIGPIPE", "ignore") -- (rsh gone: the write fails, and the copy's lost)
+local inr, inw = sys.pipe()
+local outr, outw = sys.pipe()
+local command = "rcp " .. (recursive and "-r " or "") .. (sending and directory and "-d " or "") .. (sending and "-t" or "-f")
+  .. " -- " .. table.concat(there, " ")
+local pid, why = sys.spawn("/bin/rsh", {host, command}, {default = {"SIGPIPE"}, fds = {[0] = inr, [1] = outw, [2] = 2}})
+sys.close(inr)
+sys.close(outw)
+if not pid then
+  problem("rsh: " .. why)
   return status
 end
-
--- Runs a command there, with these fds; whether it ended well.
-local function run(command, fds)
-  local null = not (fds and fds[0]) and sys.open("/dev/null", "r")
-  local all = {[0] = null or fds[0], [1] = fds and fds[1] or 1, [2] = 2}
-  local pid = sys.spawn("/bin/rsh", {address, command}, {fds = all})
-  if null then
-    sys.close(null)
-  end
-  if not pid then
-    return false
-  end
-  local _, how, value = sys.waitpid(pid)
-  return how == "exited" and value == 0
+input, output = outr, inw
+if sending then
+  copying(sendall, names)
+else
+  copying(takeall, target)
 end
-
--- A command's output there, its lines (nil when it failed).
-local function lines(command)
-  local r, w = sys.pipe()
-  local null = sys.open("/dev/null", "r")
-  local pid = sys.spawn("/bin/rsh", {address, command}, {fds = {[0] = null, [1] = w, [2] = 2}})
-  sys.close(w)
-  sys.close(null)
-  local out = {}
-  while true do
-    local data = sys.read(r, rsh.CHUNK)
-    if not data or data == "" then
-      break
-    end
-    out[#out + 1] = data
-  end
-  sys.close(r)
-  if not pid then
-    return nil
-  end
-  local _, how, value = sys.waitpid(pid)
-  if how ~= "exited" or value ~= 0 then
-    return nil
-  end
-  local found = {}
-  for line in table.concat(out):gmatch("[^\n]+") do
-    found[#found + 1] = line
-  end
-  return found
-end
-
--- Where a source goes: in the target, by its name, when the target is a directory.
-local function placed(into, name)
-  if into then
-    return into == "." and fs.name(name) or fs.join(into, fs.name(name))
-  end
-end
-
-if tohost then
-  -- local to remote: cat > path there, each file as its input
-  local intodir = topath:sub(-1) == "/" or topath == "." or run("cd " .. quote(topath))
-  if #names > 1 and not intodir then
-    fail(target, ": Not a directory")
-    return status
-  end
-  local function send(path, to)
-    local file, why = sys.open(path, "r")
-    if not file then
-      return fail(path, ": ", why)
-    end
-    local ok = run("cat > " .. quote(to), {[0] = file})
-    sys.close(file)
-    if not ok then
-      fail(host, ":", to, ": not copied")
-    end
-  end
-  for _, name in ipairs(names) do
-    local to = intodir and placed(topath, name) or topath
-    local st = sys.stat(name)
-    if not st then
-      fail(name, ": No such file or directory")
-    elseif st.type ~= "directory" then
-      send(name, to)
-    elseif not recursive then
-      fail(name, ": is a directory (use -r)")
-    else
-      -- the directories, made in one go, then each file
-      local dirs, files = {quote(to)}, {}
-      local function walk(at, there)
-        local entries, why = fs.list(at)
-        if not entries then
-          return fail(why)
-        end
-        for _, entry in ipairs(entries) do
-          local path, dest = fs.join(at, entry.name), there .. "/" .. entry.name
-          if entry.type == "directory" then -- (never into a link: one to its parent would never end)
-            dirs[#dirs + 1] = quote(dest)
-            walk(path, dest)
-          else
-            files[#files + 1] = {path, dest}
-          end
-        end
-      end
-      walk(name, to)
-      if not run("mkdir -p " .. table.concat(dirs, " ")) then
-        fail(host, ":", to, ": not made")
-      else
-        for _, file in ipairs(files) do
-          send(file[1], file[2])
-        end
-      end
-    end
-  end
-  return status
-end
-
--- remote to local: cat path there, its output into the file
-local intodir = fs.isdir(target)
-if #names > 1 and not intodir then
-  fail(target, ": Not a directory")
-  return status
-end
-local function receive(path, to)
-  local file, why = sys.open(to, "w")
-  if not file then
-    return fail(to, ": ", why)
-  end
-  local ok = run("cat " .. quote(path), {[1] = file})
-  sys.close(file)
-  if not ok then
-    fail(host, ":", path, ": not copied")
-  end
-end
-for _, name in ipairs(names) do
-  local _, path = remote(name)
-  local to = intodir and placed(target, path) or target
-  local dirs = lines("find " .. quote(path) .. " -type d")
-  if not dirs then
-    fail(host, ":", path, ": No such file or directory")
-  elseif #dirs == 0 then
-    receive(path, to)
-  elseif not recursive then
-    fail(host, ":", path, ": is a directory (use -r)")
-  else
-    -- each directory made here, then each file (find's paths start with the path asked)
-    local files = lines("find " .. quote(path) .. " -not -type d") or {}
-    local function here(found)
-      return to .. found:sub(#path + 1)
-    end
-    local made = true
-    for _, dir in ipairs(dirs) do
-      local ok, why = fs.mkdir(here(dir), true)
-      if not ok then
-        fail(why)
-        made = false
-        break
-      end
-    end
-    if made then
-      for _, file in ipairs(files) do
-        receive(file, here(file))
-      end
-    end
-  end
-end
-return status
+sys.close(inw)
+sys.close(outr)
+local _, how, value = sys.waitpid(pid)
+return how == "exited" and value == 0 and status or 1

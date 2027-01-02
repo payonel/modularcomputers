@@ -873,22 +873,26 @@ local function dspfile(device, plays)
     end
     return came
   end
+  -- Whether a write would find no room: one filled the card, and no event has said there's room since.
+  local function isfull()
+    if filled[id] and (heed() > 0 or filled[id] ~= (taken[id] or 0)) then
+      filled[id] = nil
+    end
+    return filled[id] ~= nil
+  end
   return {
     type = "device",
-    -- OUT while a write wouldn't wait: not from one that filled the card till its event says there's room.
+    -- OUT while a write wouldn't wait.
     events = function(self, wanted)
-      if wanted and wanted.OUT and filled[id] then
-        if heed() == 0 and filled[id] == (taken[id] or 0) then
-          return {OUT = false}
-        end
-        filled[id] = nil
-      end
-      return {OUT = true}
+      return {OUT = not (wanted and wanted.OUT and isfull())}
     end,
     wrote = function(size, count)
       filled[id] = count < size and (taken[id] or 0) or nil
     end,
     write = function(self, data)
+      if isfull() then
+        return k.BLOCK
+      end
       local tries = 0
       while true do
         local done, count, failure = k.invoke(id, "write", data)

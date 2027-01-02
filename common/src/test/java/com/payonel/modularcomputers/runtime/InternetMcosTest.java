@@ -211,7 +211,7 @@ class InternetMcosTest extends McosHarness {
 				local other = select(3, sys.poll({[c] = {PRI = true, queues = {"actions"}}}, 0)) -- (it isn't given them, as its next wouldn't)
 				assert(sys.ioctl(c, "subscribe"))
 				local took = assert(sys.write(c, "hello"))
-				local ready = assert(sys.poll({[c] = {PRI = true, IN = true}}, 30)[c])
+				local ready = assert(sys.poll({[c] = {PRI = true, IN = true, queues = {"data"}}}, 30)[c]) -- (not its events: what it sent having gone is one)
 				local came = assert(sys.ioctl(c, "next", "data", 2))
 				while #came < 5 do came = came .. assert(sys.read(c, 2)) end
 				assert(sys.ioctl(c, "write", " bye") == 4)

@@ -15,16 +15,19 @@ hidden: true
 
 ## Description
 
-<strong>rcp</strong> copies files to or from another computer. The sources are all on one side and the target on the other: a remote name is <em>host</em><strong>:</strong><em>path</em> (<em>host</em> as <strong>rsh</strong>(1) takes it, found once for the whole copy); a name with no colon, or with a <strong>/</strong> before its colon, is local.
+<strong>rcp</strong> copies files to or from another computer. The sources are all on one side and the target on the other: a remote name is <em>host</em><strong>:</strong><em>path</em> (<em>host</em> as <strong>rsh</strong>(1) takes it); a name with no colon, or with a <strong>/</strong> before its colon, is local.
 
-A target that's a directory (on the other computer, any that ends with <strong>/</strong>) gets each source by its name in it; otherwise the source becomes the target. With more than one source, the target must be a directory.
+A target that's a directory gets each source by its name in it; otherwise the source becomes the target. With more than one source, or when it ends with <strong>/</strong>, the target must be a directory.
 
-It's <strong>rsh</strong> underneath, as BSD's rcp was: on the other computer, <strong>cat</strong> reads or writes each file, <strong>mkdir -p</strong> makes the directories, and <strong>find</strong> lists a remote directory's tree.
+It's <strong>rsh</strong> underneath, as BSD's rcp was: one <strong>rsh</strong> runs <strong>rcp</strong> on the other computer, and every file goes over that one connection, in BSD's protocol.
 
 ## Options
 
 <strong>-r</strong>
 : Copies directories, and everything in them. Without it, a directory source is refused. A link is copied as what it leads to (a file's contents); it's never followed into a directory.
+
+<strong>-t</strong>, <strong>-f</strong>, <strong>-d</strong>
+: Given to the <strong>rcp</strong> on the other computer by this one: it takes files into its path, sends the ones at its paths, or takes them only into a directory.
 
 ## Exit status
 

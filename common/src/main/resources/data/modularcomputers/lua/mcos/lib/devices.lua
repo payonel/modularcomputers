@@ -72,6 +72,7 @@ function Method.__call(self, ...)
 end
 
 function Method.__tostring(self)
+  self.doc = self.doc or (slurp(self.path) or self.name .. "()"):gsub("\n$", "") -- (read the first time it's asked for)
   return self.doc
 end
 
@@ -97,10 +98,10 @@ function devices.open(name)
   local base = CLASS .. "/" .. kind .. "/" .. name
   local device = {}
   local function add(method, doc)
-    device[method] = setmetatable({fd = fd, name = method, doc = doc}, Method)
+    device[method] = setmetatable({fd = fd, name = method, doc = doc, path = base .. "/methods/" .. method}, Method)
   end
   for _, method in ipairs(fs.list(base .. "/methods") or {}) do
-    add(method.name, ((slurp(base .. "/methods/" .. method.name) or method.name .. "()"):gsub("\n$", "")))
+    add(method.name)
   end
   if fs.list(base .. "/queues") then -- (the kernel's own ioctls on its file, for one with queues; see sys-api)
     for method, doc in pairs(QUEUE_CALLS) do

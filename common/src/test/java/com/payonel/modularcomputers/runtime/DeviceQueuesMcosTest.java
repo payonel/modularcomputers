@@ -1054,6 +1054,23 @@ class DeviceQueuesMcosTest extends McosHarness {
 		says("8000 0");
 	}
 
+	/** A write waiting for room asks the card again only on its news, so what computes beside it isn't held up by calls. */
+	@Test
+	void aWriteWaitingForRoomCostsAProgramBesideItNoCalls() {
+		sound(new boolean[] {false});
+		file("compute.lua", "local x = 0\nfor i = 1, 20000000 do x = x + i end\nlocal f = io.open('/computed', 'w')\nf:write('x\\n')\nf:close()\n");
+		file("fill.lua", "local sys = require('sys')\nlocal dsp = assert(sys.open('/dev/dsp', 'w'))\nio.open('/filling', 'w'):close()\nassert(sys.write(dsp, ('x'):rep(50000)))\n");
+		boot();
+		type("lua /fill.lua &\r");
+		settle(() -> Files.isRegularFile(root().resolve("filling")));
+		watchedAndIdle();
+		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
+		long before = runner.answered();
+		type("lua /compute.lua\r");
+		untilFile(root().resolve("computed"), "x\n");
+		assertThat(runner.answered() - before).as("calls while it computed for hundreds of slices (starting it takes some 30)").isLessThan(100);
+	}
+
 	/** Open only to read, a sound card's file gives its events and leaves what it plays alone: its format, and what's queued in it. */
 	@Test
 	void aSoundCardsFileOpenOnlyToReadGivesItsEventsAndLeavesItsSoundAlone() {

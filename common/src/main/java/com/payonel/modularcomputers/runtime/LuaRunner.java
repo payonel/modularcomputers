@@ -294,6 +294,8 @@ public final class LuaRunner implements Runner {
 		 * which is the server's to say. It lives here, with what else of the VM's the host keeps, as the C function finds it from its state.
 		 */
 		volatile Map<String, List<String>> raised = Map.of();
+		/** Whether the RAM gives the program an inbox: with none (tier 1's alone), every read is a call. */
+		volatile boolean caches;
 		/** What's ready of what isn't there, in {@link #raised}: no queue's name. */
 		private static final List<String> GONE = List.of("");
 		/** The names the program uses for what's on the bus: those it read, waited on or gave a ring for. Any thread. */
@@ -314,6 +316,7 @@ public final class LuaRunner implements Runner {
 				}
 			}
 			raised = now;
+			caches = board.inboxSize() > 0;
 		}
 
 		/** Handles Lua collected unclosed, for the server thread to let go ({@link Handle#abandon}). */
@@ -695,8 +698,9 @@ public final class LuaRunner implements Runner {
 		int queue = lua_gettop(L);
 		long count = lua_rawlen(L, queue);
 		if (count == 0) {
-			List<String> raised = ((Memory) lua_getallocf(L)).raised.get(string(L, 1));
-			if (raised == null || raised.equals(Memory.GONE) || raised.contains(string(L, 2))) {
+			Memory memory = (Memory) lua_getallocf(L);
+			List<String> raised = memory.raised.get(string(L, 1));
+			if (!memory.caches || raised == null || raised.equals(Memory.GONE) || raised.contains(string(L, 2))) {
 				lua_settop(L, given);
 				return false;
 			}

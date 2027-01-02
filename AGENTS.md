@@ -1044,6 +1044,12 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 - **inotify** (`sys.inotify()`, `sys.watch`) gives Linux's notices as lines (`MODIFY /log`,
   `MOVED_FROM`/`MOVED_TO`, `OVERFLOW`), from the disks' reports turned into paths by their mounts;
   it watches paths, not inodes, and a change on a disk's host isn't seen.
+- **A board call stops the whole computer till the server answers,** every process with it, so the kernel makes
+  none that can't say anything new: what waits for room, a connection or an item asks its device again only on
+  news (or a tick gone by), and what's written to the console is held and sent together, before any other
+  device call and as a task's turn ends (`tty.send`), so the order is as it was asked for.
+  (`aWriteWaitingForRoomCostsAProgramBesideItNoCalls`,
+  `linesPrintedTogetherGoToTheScreenTogetherAndBeforeAnyOtherCall`)
 - **What's blocked on a queue is woken by it:** whatever finds a queue empty and blocks listens for it
   (`k.listen(id, queue)`; `k.take`, for a queue only the kernel reads, does by itself), and the idle
   wait hears exactly the queues found empty: one left with something in it would end the wait at once,
@@ -1114,8 +1120,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
   prefix, found by a UDP broadcast probe on port 514 that rshd answers with its name (asked once:
   the networks don't lose frames, and asking before rshd is up is the asker's mistake, the user's
   call; no retries to hide it). `rcp` is rsh
-  running `cat` there (and `mkdir -p` and `find` for `-r`), the host found once for the copy
-  (`rsh.resolve`).
+  running `rcp` there (`-t`, `-f`), every file over the one connection in BSD's own protocol; a name sent is
+  one of the target directory's, never a way out of it (`rcpTakesNoNameThatLeavesItsDirectory`).
 
 ## Easy to miss: a change that needs another
 
@@ -1416,6 +1422,9 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **A test never waits on its own thread for what its ticks bring:** nothing ticks a computer but the test, so a
   blocking `accept()` before the program has connected waits for ever. Settle on a file it writes first.
   (`anInternetSocketResetEndsTheWriteWaitingOnIt`)
+- **A call said to be free is counted:** a fast path that misses gives the same answers, only slower, so nothing
+  but a count of calls shows it (`LuaRunner.answered`).
+  (`readsOfAQueueThatNeverHadAnythingNeedNoCall`)
 - **`a and f() or b` keeps one of f's answers:** a call in the middle of an expression is cut to its first
   value, so a failure's why, errno and table are lost. Write the branch out when a call answers several.
 - **A log's reader meets every kind of its entries:** the internet card's log has requests, connections and

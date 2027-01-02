@@ -17,7 +17,7 @@ hidden: true
 
 <strong>aplay</strong> plays each WAV <em>file</em> on a sound card, one after another. With no <em>file</em>, or where a <em>file</em> is <strong>-</strong>, it reads standard input.
 
-A file's header says its format, and <strong>aplay</strong> sets the card to it: PCM (unsigned 8-bit or signed 16-bit) or IMA ADPCM, mono or stereo, at 8000, 11025, 22050 or 44100 samples a second. It writes the file's data as it reads it (a write waits while the card's buffer is full), then waits for what it queued to play out before the next file.
+A file's header says its format, and <strong>aplay</strong> sets the card to it: PCM (unsigned 8-bit or signed 16-bit) or IMA ADPCM, mono or stereo, at 8000, 11025, 22050 or 44100 samples a second. It writes the file's data as it reads it (a write waits while the card's buffer is full). A file in the format of the one before it goes on from it with no gap; before one in another format, and before it ends, <strong>aplay</strong> waits for what it queued to play out.
 
 A stereo sound comes from two speakers either side of the block, its left channel on your left as you face its front; a mono one from the block. Any other music can be converted on another computer, for example with <strong>ffmpeg</strong>:
 

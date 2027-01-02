@@ -362,6 +362,58 @@ class McosTest extends McosHarness {
 			com.payonel.modularcomputers.device.SoundFormat.DEFAULT);
 	}
 
+	/** Files of one format play on with no gap between them, the card never running out. */
+	@Test
+	void aplayPlaysFilesOfOneFormatWithNoGap() throws IOException {
+		com.payonel.modularcomputers.device.SoundCard card = new com.payonel.modularcomputers.device.SoundCard();
+		devices.put(Motherboard.exp(0), card);
+		java.io.ByteArrayOutputStream played = new java.io.ByteArrayOutputStream();
+		int[] gaps = {0};
+		int total = 3 * 6000;
+		long[] time = {0};
+		ticks.add(() -> {
+			if (time[0] == 0 && (Long) card.getDelay(new Arguments(java.util.List.of())).first() < 8000) {
+				return; // (it plays from a full buffer on: the computer, on a loaded host, is never what's late)
+			}
+			byte[] out = card.play(time[0]++);
+			if (out != null) {
+				played.writeBytes(out);
+			} else if (played.size() < total) {
+				gaps[0]++;
+			}
+		});
+		boot();
+		byte[] sound = noise(6000, 1);
+		for (String name : new String[] {"a", "b", "c"}) {
+			Files.write(root().resolve(name + ".wav"), wav(1, 1, 8000, 8, 1, sound));
+		}
+		type("aplay /a.wav /b.wav /c.wav 2> /err; echo $? > /status\r");
+		untilFile(root().resolve("status"), "0\n");
+		assertThat(played.size()).as("all played as it ends").isEqualTo(total);
+		assertThat(gaps[0]).as("ticks with nothing to play").isZero();
+	}
+
+	/** What a program prints goes to the screen a turn at a time, before anything else it asks a device. */
+	@Test
+	void linesPrintedTogetherGoToTheScreenTogetherAndBeforeAnyOtherCall() {
+		file("lines.lua", """
+			for i = 1, 200 do print(i) end
+			local sys = require("sys")
+			io.write("\\27[8;12;40t")
+			io.flush()
+			local columns, rows = sys.ioctl(1, "TIOCGWINSZ")
+			local out = io.open("/size", "w")
+			out:write(columns, " ", rows, "\\n")
+			out:close()
+			""");
+		boot();
+		LuaRunner runner = (LuaRunner) machine.runner().orElseThrow();
+		long before = runner.answered();
+		type("lua /lines.lua\r");
+		untilFile(root().resolve("size"), "40 12\n");
+		assertThat(runner.answered() - before).as("calls for 200 lines, and starting lua").isLessThan(120);
+	}
+
 	@Test
 	void theConsolesShellIsALoginShellRunningTheProfileGoingHomeThenTheShrc() {
 		boot(() -> file("home/.shrc", "touch /shrc-ran; alias mine='echo mine'\n"));
@@ -2602,6 +2654,33 @@ class McosTest extends McosHarness {
 		assertThat(read(root().resolve("copy/one.txt")) + read(root().resolve("copy/sub/two.txt"))).as("there").isEqualTo("one\ntwo\n");
 		assertThat(read(root().resolve("back/copy/one.txt")) + read(root().resolve("back/copy/sub/two.txt"))).as("and back, into the directory")
 			.isEqualTo("one\ntwo\n");
+		// what can't be copied is said, and the rest goes on, each way; a directory asked for must be one
+		type("rcp /gone /f1 " + host + ":/back 2> /e1; echo $? > /s1; rcp " + host + ":/gone " + host + ":/f2 /back 2> /e2; echo $? > /s2; "
+			+ "rcp /f1 /f2 " + host + ":/f1 2> /e3; echo $? > /s3; rcp /f1 " + host + ":/new/ 2> /e4; echo $? > /s4\r");
+		untilFile(root().resolve("s4"), "1\n");
+		assertThat(read(root().resolve("s1")) + read(root().resolve("s2")) + read(root().resolve("s3"))).isEqualTo("1\n1\n1\n");
+		assertThat(read(root().resolve("back/f1")) + read(root().resolve("back/f2"))).isEqualTo("f1\nf2\n");
+		assertThat(read(root().resolve("f1"))).as("not written over by two").isEqualTo("f1\n");
+		assertThat(root().resolve("new")).doesNotExist();
+		for (int i = 1; i <= 4; i++) {
+			assertThat(read(root().resolve("e" + i))).as("said, copy " + i).isNotEmpty();
+		}
+	}
+
+	/** A name that leads out of the directory it's sent into is refused, whatever the other end says. */
+	@Test
+	void rcpTakesNoNameThatLeavesItsDirectory() {
+		file("evil.lua", """
+			io.write(({up = "C0644 3 ../out\\nabc\\0", dots = "D0755 0 ..\\nC0644 3 out\\nabc\\0E\\n", abs = "C0644 3 /out\\nabc\\0"})[arg[1]])
+			""");
+		file("into/keep", "");
+		boot();
+		for (String how : new String[] {"up", "dots", "abs"}) {
+			type("lua /evil.lua " + how + " | rcp -r -t /into > /said; echo $? > /" + how + "\r");
+			untilFile(root().resolve(how), "1\n");
+		}
+		assertThat(root().resolve("out")).doesNotExist();
+		assertThat(root().resolve("into").toFile().list()).containsExactly("keep");
 	}
 
 	@Test
@@ -2629,6 +2708,9 @@ class McosTest extends McosHarness {
 		assertThat(sent).hasSize(3000 * 48);
 		assertThat(read(other.root.resolve("big"))).as("there, whole").isEqualTo(sent);
 		assertThat(read(root().resolve("back"))).as("and back, whole").isEqualTo(sent);
+		type("rm /back; rcp " + theirs + ":/big /again; echo $? > /st2\r"); // (the disk holds no third copy)
+		untilFile(root().resolve("st2"), "0\n");
+		assertThat(read(root().resolve("again"))).as("and by rcp").isEqualTo(sent);
 	}
 	@Test
 	void rshFindsAnotherComputerByAPrefixEveryTime() {

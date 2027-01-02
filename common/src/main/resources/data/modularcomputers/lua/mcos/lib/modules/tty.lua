@@ -18,6 +18,7 @@ local CR, NL, TAB = "\r", "\n", "\t"
 local DEL = "\127" -- Backspace's erase (VERASE: xterm sends DEL), and how echoctl shows it (^?)
 local CARET_OFFSET = 64 -- a control character echoes as ^ and the character this far on (\3 as ^C)
 local INPUT = "data" -- a terminal's queue of what's typed
+local OUTPUT_SIZE = 4096 -- bytes of output held for a device before they go to it (n_tty's buffer is a page)
 local RING_SIZE = 64 -- packets of input the ring holds (each a few hundred bytes at most); past it the device keeps the rest
 
 -- In the ready queue: an end of file (Ctrl+D at the start of a line), read as nothing.
@@ -39,11 +40,14 @@ function tty.new(device, signal, out)
     ready = {}, -- what processes can read: whole lines and EOF marks (canonical), or bytes as typed
     -- foreground: the process group its signals go to (tcsetpgrp), set by the kernel
     echoes = {}, -- echo not written yet
+    output = {}, held = 0, -- what's written and not sent to the device yet, and how many bytes it is
   }, tty)
 end
 
--- Output: to the device (or a pty's master), after output processing. A pty's may answer k.BLOCK:
--- its master holds all it can ('echo': taken anyway, as the line discipline's own).
+-- Output: to the device (or a pty's master), after output processing. A device's is held, and sent at once
+-- with what follows it: as it's OUTPUT_SIZE, or the kernel sends it (tty.send: before any other call to a
+-- device, so all happens in the order it was asked for, and as a task's turn ends). A pty's may answer
+-- k.BLOCK: its master holds all it can ('echo': taken anyway, as the line discipline's own).
 function tty:write(text, echo)
   if self.flags.onlcr then
     text = text:gsub(NL, CR .. NL)
@@ -51,7 +55,23 @@ function tty:write(text, echo)
   if self.out then
     return self.out(text, echo)
   end
-  board.invoke(self.device, "write", text)
+  self.output[#self.output + 1] = text
+  self.held = self.held + #text
+  tty.holding = self
+  if self.held >= OUTPUT_SIZE then
+    tty.send()
+  end
+end
+
+-- Sends the output held to its device. (One tty at most holds any: the console is the only one on a device.)
+function tty.send()
+  local self = tty.holding
+  if self then
+    tty.holding = nil
+    local text = table.concat(self.output)
+    self.output, self.held = {}, 0
+    board.invoke(self.device, "write", text)
+  end
 end
 
 -- How a byte echoes: control characters as ^X with echoctl (not a tab or a new line).

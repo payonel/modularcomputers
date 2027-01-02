@@ -60,8 +60,8 @@ to your terminal's size goes there too. `~.` at the start of a line disconnects,
 
 ## rcp
 
-`rcp` is `rsh` underneath, as BSD's was: on the other computer, `cat` reads or writes each file,
-`mkdir -p` makes directories, and `find` lists a remote directory's tree.
+`rcp` is `rsh` underneath, as BSD's was: one `rsh` runs `rcp` on the other computer, and every file of the copy
+goes over that one connection.
 
 ```
 $ rcp /notes lab:/notes

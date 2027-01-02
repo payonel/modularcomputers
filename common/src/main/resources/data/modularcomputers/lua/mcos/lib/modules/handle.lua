@@ -73,12 +73,39 @@ function handle.open(id, started)
   local self = {id = id, queues = queues, bytes = queues[DATA] == true, room = true, over = nil, started = started}
   self.writes = self.bytes and queues[EVENTS] ~= nil
 
-  -- Whether a queue has something, taking nothing; with nothing, the kernel listens to it.
-  local function has(queue)
-    if held[queue] ~= nil or board.waitForInterrupt(0, {id, queue})[id] then
+  -- A queue found empty: the kernel listens to it, and it isn't looked at again till something may have come
+  -- (the next tick, an idle wait's end, or a call of this program's on it), so what waits on it costs a
+  -- busy computer a call a tick at most.
+  local empty = {} -- by queue: {the tick, the idle waits ended}, as it was found so
+  local function isempty(queue)
+    empty[queue] = {k.now(), k.idled}
+    k.listen(id, queue)
+  end
+  local function isquiet(queue)
+    local found = empty[queue]
+    if found and found[1] == k.now() and found[2] == k.idled then
+      k.listen(id, queue)
       return true
     end
-    k.listen(id, queue)
+    return false
+  end
+
+  -- A method of it, as k.invoke.
+  function self.invoke(method, ...)
+    empty = {}
+    return k.invoke(id, method, ...)
+  end
+
+  -- Whether a queue has something, taking nothing; with nothing, the kernel listens to it.
+  local function has(queue)
+    if held[queue] ~= nil then
+      return true
+    elseif isquiet(queue) then
+      return false
+    elseif board.waitForInterrupt(0, {id, queue})[id] then
+      return true
+    end
+    isempty(queue)
     return false
   end
   self.has = has
@@ -89,15 +116,19 @@ function handle.open(id, started)
     if item ~= nil then
       held[queue] = nil
       return true, item
+    elseif isquiet(queue) then
+      return k.BLOCK
     end
     local ok, got, failure = k.read(id, queue, n)
     if not ok then
       return nil, failure
     elseif got == nil then
-      k.listen(id, queue)
+      isempty(queue)
       return k.BLOCK
     elseif queue == ACTIONS then
       self.started = true -- (it has said how its start went)
+    elseif queue == EVENTS then
+      self.room = true -- (whoever waits for this news asks again, though another took it)
     end
     return true, got
   end
@@ -113,9 +144,12 @@ function handle.open(id, started)
   -- Hears its events, keeping the last for whoever asks (a state: only its last matters, those before it
   -- counted in its lost). Whether one came (or its failure, which the next call on it says).
   local function news()
+    if isquiet(EVENTS) then
+      return false
+    end
     local ok, event = k.read(id, EVENTS)
     if ok and event == nil then
-      k.listen(id, EVENTS)
+      isempty(EVENTS)
       return false
     elseif ok then
       local before = held[EVENTS]
@@ -127,6 +161,13 @@ function handle.open(id, started)
     return true
   end
   self.news = news
+
+  -- Whether to ask it again for what it had none of (room for a write, a connection to accept): its events
+  -- say when, or a call that may have changed it.
+  function self.ready()
+    self.room = self.room or news()
+    return self.room
+  end
 
   -- Whether it's open, as far as can be said without waiting: how its start went has come.
   local function isstarted()
@@ -154,13 +195,19 @@ function handle.open(id, started)
   function self.write(data)
     if data == "" then
       return 0
+    elseif not self.room then
+      local opening = not self.started
+      if not (opening and isstarted() or self.ready()) then
+        return k.BLOCK
+      end
     end
     repeat
-      local ok, took, failure = k.invoke(id, "write", data:sub(1, capacity))
+      local ok, took, failure = self.invoke("write", data:sub(1, capacity))
       if not ok then
         self.room = true -- (a write wouldn't wait: it fails)
         return nil, failure
       elseif took > 0 then
+        self.room = true
         return took
       end
       self.room = false
@@ -178,12 +225,11 @@ function handle.open(id, started)
     if not isstarted() then
       return false
     end
-    self.room = self.room or news()
-    return self.room
+    return self.ready()
   end
 
   function self.close()
-    k.invoke(id, "close") -- (closed already, or its device gone: nothing to do)
+    self.invoke("close") -- (closed already, or its device gone: nothing to do)
   end
   return self
 end
@@ -236,12 +282,19 @@ function handle.file(id, started)
   -- Its method, by name. An action refused as its results are full waits till they're read, or with this file
   -- not subscribed to them they're dropped; accept, which the card answers at once, waits for a connection.
   local function call(self, op, ...)
+    if op == "accept" and not stream.ready() then
+      return k.BLOCK
+    end
     while true do
-      local answer = table.pack(k.invoke(id, op, ...))
+      local answer = table.pack(stream.invoke(op, ...))
+      if op ~= "accept" then
+        stream.room = true -- (what waits for room, or a connection, is to ask again: it may have been closed)
+      end
       local failure = answer[3]
       if answer[1] then
         if op == "accept" and answer[2] == nil then
-          if not stream.news() then
+          stream.room = false
+          if not stream.ready() then
             return k.BLOCK
           end
         else

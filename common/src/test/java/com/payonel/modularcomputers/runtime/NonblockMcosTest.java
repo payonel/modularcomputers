@@ -181,7 +181,11 @@ class NonblockMcosTest extends McosHarness {
 
 	@Test
 	void anInternetSocketThatDoesntWaitConnectsByItself() throws Exception {
-		InternetCard card = new InternetCard();
+		java.util.concurrent.Semaphore connects = new java.util.concurrent.Semaphore(0); // (each goes on once its program knows it's going)
+		InternetCard card = new InternetCard(host -> {
+			connects.acquireUninterruptibly();
+			return java.util.List.of(InetAddress.getByName(host));
+		});
 		TestInternet.local();
 		devices.put(Motherboard.exp(0), card);
 		ticks.add(card::tick);
@@ -194,7 +198,9 @@ class NonblockMcosTest extends McosHarness {
 			run("""
 				local s = assert(sys.socket("stream", "inet"))
 				sys.fcntl(s, "F_SETFL", NOW)
-				local first, again = said(sys.connect(s, "127.0.0.1", %1$d)), nil
+				local function told(path) io.open(path, "w"):close() end
+				local first = said(sys.connect(s, "127.0.0.1", %1$d))
+				told("/first")
 				assert(sys.poll({[s] = {OUT = true}})[s].OUT)
 				local done, over = said(sys.connect(s, "127.0.0.1", %1$d)), said(sys.connect(s, "127.0.0.1", %1$d))
 				local quiet = said(sys.read(s))
@@ -206,9 +212,14 @@ class NonblockMcosTest extends McosHarness {
 				local r = assert(sys.socket("stream", "inet"))
 				sys.fcntl(r, "F_SETFL", NOW)
 				local going = said(sys.connect(r, "127.0.0.1", %2$d))
+				told("/going")
 				local state = sys.poll({[r] = {OUT = true}})[r]
 				out(first, done, over, quiet, tostring(took > 0), going, tostring(state.ERR), said(sys.connect(r, "127.0.0.1", %2$d)))
 				""".formatted(server.getLocalPort(), closed));
+			for (String told : java.util.List.of("first", "going")) {
+				settle(() -> Files.exists(root().resolve(told)) || Files.exists(root().resolve("out")));
+				connects.release();
+			}
 			says("EINPROGRESS true EISCONN EAGAIN true EINPROGRESS true ECONNREFUSED");
 		}
 	}

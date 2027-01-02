@@ -56,6 +56,7 @@ local trap = board.trap
 local k = {
   READ_SIZE = READ_SIZE,
   BLOCK = setmetatable({}, {__name = "BLOCK"}), -- a description's answer: try again when things change
+  idled = 0, -- how many idle waits have ended: news may have come since one
 }
 
 -- Whether the board has been asked anything the server answers since it was last cleared: a turn's end
@@ -66,6 +67,9 @@ for _, name in ipairs({"invoke", "read", "queues", "waitForInterrupt", "list", "
   "setLabel", "time", "power", "hardware", "lastShutdown"}) do
   local call = board[name]
   board[name] = function(...)
+    if name == "invoke" and k.output then
+      k.output() -- (what was written to the console before it goes first)
+    end
     called = true
     return call(...)
   end
@@ -1686,6 +1690,7 @@ function syscalls.reboot(p, request, how)
       exit(processes[pid], "killed", "SIGKILL")
     end
   end
+  k.output()
   board[board_call]()
 end
 
@@ -1721,6 +1726,7 @@ local function ttysignal(t, signal)
 end
 
 k.ttysignal = ttysignal
+k.output = tty.send
 console = tty.new(options.console or CONSOLE, ttysignal)
 k.console = console
 kernel.tty = console
@@ -1955,7 +1961,9 @@ local function idle()
     end
   end
   listening = {}
+  k.output()
   local woke = board.waitForInterrupt(seconds, table.unpack(sources))
+  k.idled = k.idled + 1
   if woke[console.device] and woke[console.device].missing then
     consolegone = true -- (a console= device: heard again once the bus says something came)
   end
@@ -2031,6 +2039,7 @@ while true do
               local on = run(t) and not called
               interrupt()
             until not on or board.expired() or t.blocked or not t.co or p.killed or p.zombie or front(threadid(t)) ~= t
+            k.output()
             progressed = true
           end
         end

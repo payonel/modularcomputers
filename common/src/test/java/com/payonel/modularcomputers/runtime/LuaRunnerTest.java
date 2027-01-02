@@ -752,6 +752,34 @@ class LuaRunnerTest {
 		assertThat(runner.answered()).as("the read came from the inbox: only the write reached the server").isEqualTo(1);
 	}
 
+	private static final String LOOKS = """
+		for _ = 1, 200 do
+		  assert(select(2, assert(board.read("bus", "events"))) == nil)
+		end
+		board.invoke("console", "write", "looked")
+		while true do board.waitForInterrupt() end
+		""";
+
+	/** A queue that never gave anything is read free too, once the server has said it's empty: a kernel looks at the bus's each pass. */
+	@Test
+	void readsOfAQueueThatNeverHadAnythingNeedNoCall() {
+		ram(3);
+		boot(LOOKS);
+		untilParked();
+		assertThat(row(0)).isEqualTo("looked");
+		assertThat(((LuaRunner) machine.runner().orElseThrow()).answered()).as("calls for 200 reads and a write").isLessThan(20);
+	}
+
+	/** With tier 1 RAM alone there's no inbox: every read is a call (slow on purpose). */
+	@Test
+	void withTier1RamEveryReadIsACall() {
+		ram(1);
+		boot(LOOKS);
+		untilParked();
+		assertThat(row(0)).isEqualTo("looked");
+		assertThat(((LuaRunner) machine.runner().orElseThrow()).answered()).as("200 reads and a write").isEqualTo(201);
+	}
+
 	@Test
 	void aWaitTheInboxCanAnswerIsFree() {
 		ram(3);

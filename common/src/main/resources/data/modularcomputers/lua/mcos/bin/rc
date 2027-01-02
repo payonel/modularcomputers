@@ -16,7 +16,7 @@ local RC_D = "/etc/rc.d/"
 local RC_CONF = "/etc/rc.conf"
 local RUN = "/run/"
 local STOP_SECONDS = 5 -- how long a service has to end after SIGTERM, before SIGKILL
-local STOP_POLL = 0.1 -- how often stop looks whether it has
+local STOP_POLL = 0.05 -- how often stop looks whether it has: a tick
 local NOT_RUNNING = 3 -- status's answer when it isn't (LSB's "program is not running")
 local USAGE = "usage: rc [name start|stop|restart|status|enable|disable|action]\n       rc boot\n"
 
