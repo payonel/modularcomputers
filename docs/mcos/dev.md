@@ -365,6 +365,11 @@ fill (`case`, type `UPS`), each with `status` (`Full`, `Charging`, `Discharging`
 `capacity` (percent), `energy_now` and `energy_full` (µWh), and the case's `power_now` (µW: what the
 computer draws now). A power unit a tick is a watt. An infinite battery has only its `capacity`, 100.
 
+[Watch](/mcos/sys-api/#sysinotify--fd-syswatchfd-path) a battery's directory, or its `capacity`, and a read gives
+`MODIFY /sys/class/power_supply/BAT0/capacity` at each whole percent its charge reaches. `case/sensitivity` is how far
+apart those are, in percent, for every battery; write it to [set it](/concepts/power/#what-a-program-sees). Linux has no such file, and
+says a battery's changes by udev.
+
 ```sh
 cat /sys/class/power_supply/case/capacity
 cat /sys/class/power_supply/BAT0/status

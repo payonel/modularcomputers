@@ -27,6 +27,8 @@ import java.util.Optional;
 public interface Board {
 	/** The interrupt source for the bus itself: devices attached or removed. */
 	String BUS = "bus";
+	/** The interrupt source for the computer's power: its batteries' charge. */
+	String POWER = "power";
 
 	/**
 	 * One device on the bus: its address, its own id ({@code id:<uuid>}, which it answers to
@@ -77,6 +79,15 @@ public interface Board {
 
 	/** The case's power: its store, its batteries and its load. */
 	PowerInfo power();
+
+	/**
+	 * How far apart the marks are, in percent, at which a battery's charge is an event of {@link #POWER}'s: counted
+	 * from empty, 1 unless it's set (a whole number a {@code Long}, as a program sees it).
+	 */
+	Object getPowerSensitivity();
+
+	/** Sets {@link #getPowerSensitivity}, any number over 0; the board keeps it. */
+	Result setPowerSensitivity(Object percent);
 
 	/**
 	 * Why the computer last stopped, as its board records it (a chipset's power-failure flags):

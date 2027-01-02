@@ -40,6 +40,8 @@ fast a tier 2 recharges itself.
 
 A new battery is empty. Charging and power are shown in watt-hours; see [Power](/concepts/power/).
 
+A program can read a battery's charge, and [wait for it to change](/concepts/power/#what-a-program-sees).
+
 ## Crafting
 
 - **Tier 1:** a row of three copper ingots, then iron, redstone, iron, then iron, redstone, iron.

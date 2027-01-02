@@ -352,6 +352,11 @@ device data), and user code, as a real CPU runs firmware under an OS.
   number, and its result says it (`action`), so a program knows its own result, and the order things
   happened across queues. Zero at a boot; a load goes on.
 - **`"bus"` is an id too:** its `events` say what `joined` and `left` (an id, a type), over a load too.
+- **`"power"` is an id too** (the user's, 2027-01-02): **a battery is no device; its news and its sensitivity are
+  the computer's it runs** (`machine/BoardPower`). Its `events` say each mark a battery's charge reaches, falling or rising: marks
+  count from 0%, the sensitivity apart (`board.setPowerSensitivity`, 1 by default, any number over 0), 0 always one; a
+  mark said once till another's reached, the last of several passed between two looks. Whatever takes from or adds to a bay's battery tells
+  its board (`BoardAssembly.batteriesChanged`). The sensitivity is saved with the board, lost as it's an item, as a robot's settings are.
 - **A handle is an id too:** a request's (`runtime/Handle`) is read, waited for and asked its queues as
   a device is. A disk's open file has methods, no queues.
 - **Interrupts are level-triggered:** a queue is ready while it has something unread, whoever has
@@ -921,6 +926,8 @@ recipe uses a disk up, and that disk's files go (`DiskUsingRecipe`, as crafting 
 - **The computer's power is Linux's `/sys/class/power_supply`** (sysfs.lua, from `board.power`): a
   battery a bay (`BAT0`...) and the case's store (`case`, a UPS), Linux's files and units (µWh, µW: a
   unit a tick is a watt); `status` by the store's trend against a reading at least a second old.
+  A battery's news is inotify's `MODIFY` of its `capacity` (Linux's is udev's), read from the board only while it's watched;
+  `case/sensitivity` is the board's setting, mcos's own file.
 - **`/sys` makes devices learnable in the game** (the user's): Linux's `/sys/class` tree, a
   directory a kind, a device by its `/dev` name, its attributes a file each (type, id,
   path, label, its driver's), `queues/` a directory a queue (`lossless`, `capacity`, `used`, `doc`: Linux's
@@ -1491,6 +1498,10 @@ What's easy to get wrong here, and why, each with the test that catches it:
 - **A fixed sleep isn't another thread's progress:** on a loaded host the thread may not have got there. A
   test waits for the state it needs (`thread:status()`, `sys.threads()`: `suspended`).
   (`aCommandWaitingOnACardForItsRobotGoesAsAStopEndsTheWalk`)
+- **A state that passes by itself is missed on a loaded host:** a test that looks for one (`busy` on a screen, a
+  connection still connecting) may first look once it's gone. Make it last till the test ends it: a busy loop on the
+  computer's ticks, a TLS connection its server never answers.
+  (`theInboxIsSavedWithTheComputerAndTheDevicesKeepTheRest`, `aShutdownThatCantGoSaysWhy`)
 - **A full queue isn't full for good:** the firmware takes a few items ahead as any wait ends, which frees
   room in the device, so an action given to a device just filled may go. A test that needs one held up
   has its program give actions till none goes (`GIVE`'s `stuck`); ticks with the device full don't say it,

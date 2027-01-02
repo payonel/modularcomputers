@@ -636,7 +636,7 @@ public final class LuaRunner implements Runner {
 	 * run: nothing the program sets can stop it partway, or run on its memory reserve.
 	 */
 	private static final List<String> BOARD_CALLS = List.of("list", "status", "type", "methods", "doc", "info", "uptime", "time",
-		"setLabel", "power", "lastShutdown", "hardware", "invoke", "queues", "read", "waitForInterrupt", "ring", "addstop", "removestop", "trap",
+		"setLabel", "power", "getPowerSensitivity", "setPowerSensitivity", "lastShutdown", "hardware", "invoke", "queues", "read", "waitForInterrupt", "ring", "addstop", "removestop", "trap",
 		"poweroff", "reboot");
 	/** The one that may answer from the inbox, with no freeze. */
 	private static final String READ = "read";
@@ -742,7 +742,7 @@ public final class LuaRunner implements Runner {
 	}
 
 	/** The board calls that take a program's values to the host as they are, and how many: the firmware checks the others'. */
-	private static final Map<String, Integer> PASSED = Map.of("invoke", MAX_ARGUMENTS, "type", 1, "methods", 1, "info", 1, "doc", 2, "setLabel", 2);
+	private static final Map<String, Integer> PASSED = Map.of("invoke", MAX_ARGUMENTS, "type", 1, "methods", 1, "info", 1, "doc", 2, "setLabel", 2, "setPowerSensitivity", 1);
 	/** What a call with too much in its arguments is refused for ({@code limit {of, max}}), {@code max} in bytes: the RAM's. */
 	private static final String ARGUMENTS = "arguments";
 	/** The most in a call's arguments while the RAM isn't known (a program can't run then). */
@@ -1542,6 +1542,8 @@ public final class LuaRunner implements Runner {
 			case "time" -> Board::time;
 			case "setLabel" -> board -> board.setLabel(arg(args, 0), arg(args, 1));
 			case "power" -> Board::power;
+			case "getPowerSensitivity" -> Board::getPowerSensitivity;
+			case "setPowerSensitivity" -> board -> board.setPowerSensitivity(args.isEmpty() ? null : args.getFirst());
 			case "lastShutdown" -> Board::lastShutdown;
 			case "hardware" -> Board::hardware;
 			case "invoke" -> board -> {

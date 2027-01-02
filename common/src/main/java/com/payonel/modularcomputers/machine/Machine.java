@@ -233,6 +233,7 @@ public final class Machine {
 	 */
 	private void trim() {
 		board.bus().queues().forEach(com.payonel.modularcomputers.bus.DeviceQueue::trim); // (its own news raises no line)
+		board.power().queues().forEach(com.payonel.modularcomputers.bus.DeviceQueue::trim);
 		if (!news) {
 			return;
 		}
@@ -441,6 +442,7 @@ public final class Machine {
 		board.bus().devices().forEach(device -> device.accepting(now));
 		if (!now) {
 			board.bus().stop();
+			board.power().stop();
 		}
 	}
 
@@ -450,6 +452,7 @@ public final class Machine {
 		accepting = false;
 		setAccepting(true);
 		board.bus().start();
+		board.power().start();
 	}
 
 	/**
@@ -465,6 +468,7 @@ public final class Machine {
 			accepting = false; // (before its program stops: what they hold is its)
 			board.bus().devices().forEach(Device::suspend);
 			board.bus().stop();
+			board.power().stop();
 		}
 		stopProgram();
 		if (powered) {
@@ -586,6 +590,7 @@ public final class Machine {
 			console.resumed().forEach(console::redraw); // (its terminals are found again)
 			setAccepting(true); // it goes on: what its devices kept for it (saved with them) stays
 			board.bus().resume(); // (and it hears which came and went meanwhile)
+			board.power().resume();
 		} catch (RuntimeException e) {
 			com.payonel.modularcomputers.ModularComputers.LOGGER.warn("A saved computer didn't restore; it aborts", e);
 			abort(Shutdown.Cause.CRASHED, "its saved program didn't restore: " + e.getMessage());

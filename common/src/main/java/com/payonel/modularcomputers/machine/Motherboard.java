@@ -248,6 +248,13 @@ public final class Motherboard {
 		this.chassis = chassis;
 	}
 
+	/** Its power as it changes: its batteries' charge, told to the program. */
+	private final BoardPower power = new BoardPower(() -> chassis().power().batteries());
+
+	public BoardPower power() {
+		return power;
+	}
+
 	/** Its own id, read where it's kept (with its parts: {@code BoardAssembly.boardId}); a board on a bench is always the one board. */
 	private java.util.function.Supplier<UUID> id = () -> BENCH;
 	private static final UUID BENCH = new UUID(0, 0);

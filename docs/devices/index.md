@@ -164,11 +164,13 @@ The motherboard answers for itself too:
 | `board.status()` | the bus: `{capacity, devices, saved, missing, waiting, internal}`, counts of devices |
 | `board.type(address)` | a device's type; nil if there is no such device |
 | `board.power()` | `{store, batteries, load}`: what the case holds, its batteries, and what the computer draws |
+| `board.getPowerSensitivity()`, `board.setPowerSensitivity(percent)` | how far apart the [marks](/concepts/power/#what-a-program-sees) are at which a battery's charge is an event, 1 unless it's set; any number over 0. Setting answers `true`, or `false` and why |
 | `board.hardware()` | `{caseTier, cpu = {tier, busCapacity}, memory, memoryTotal, memoryUsed}`: `memory` is a list, `{slot, tier, capacity}` a stick; bytes |
 | `board.lastShutdown()` | why it last stopped, `{cause, message, time}` (see [aborts](/hardware/cpu/#aborts)) |
 | `board.poweroff()`, `board.reboot()` | turns it off, or off and on again. Neither returns. They're the only clean ways to end: a program that returns from the EEPROM aborts |
 
 The bus is an id too, `"bus"`: its `events` [queue](/concepts/queues/) says which devices `joined` and `left`.
+So is the computer's power, `"power"`: its `events` say each [mark](/concepts/power/#what-a-program-sees) a battery's charge reaches.
 
 #### For an OS that runs several programs
 

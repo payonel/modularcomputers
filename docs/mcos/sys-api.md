@@ -251,7 +251,7 @@ negative one, or one that isn't a number (`0/0`), is `EINVAL`.
 `inotify` makes an open file whose reads are file changes, a line each: `CREATE`, `MODIFY`, `DELETE`,
 `MOVED_FROM`, `MOVED_TO`, each followed by the path (`MODIFY /log`), and `OVERFLOW` with no path
 (notices were dropped, or a disk was formatted: look again). `watch` adds a path; watching a directory
-reports its entries too. Poll it as any file.
+reports its entries too. A [battery's charge](/mcos/dev/#the-computer-itself) can be watched as well. Poll it as any file.
 
 ```lua
 local fd = sys.inotify()

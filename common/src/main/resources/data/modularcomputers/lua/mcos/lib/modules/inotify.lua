@@ -7,6 +7,8 @@
 -- The notices come from where the changes are made (user design, 2026-10-21: a device reports every
 -- change to its state): a disk reports its own, in its own paths (its 'events'), which this turns
 -- into full paths by where it's mounted; tmpfs, the kernel's own memory, reports through k.changed.
+-- A battery's charge is a change too (Linux says it by udev): MODIFY of its capacity, in
+-- /sys/class/power_supply, at each mark it reaches, as the board's "power" tells it.
 -- Paths are watched, not files (Linux follows a file across a rename), and a change made on a
 -- disk's host, outside any computer, isn't seen.
 local k, vfs = ...
@@ -87,6 +89,22 @@ local function pump()
   end
 end
 
+local POWER, SUPPLIES = "power", "/sys/class/power_supply"
+local powered = false -- whether a battery's file is watched: its events are read from then on
+
+-- The batteries' news, taken, while one of their files is watched (k.take listens for the next).
+local function pumppower()
+  while powered do
+    local ok, item = k.take(POWER, EVENTS)
+    if not ok or not item then
+      return
+    elseif item.lost then
+      deliver("OVERFLOW")
+    end
+    deliver("MODIFY", SUPPLIES .. "/BAT" .. item.bay .. "/capacity")
+  end
+end
+
 local inotify = {}
 
 -- A new instance, an open file. The disks' reports from before it are none of its: they're no news.
@@ -96,10 +114,12 @@ function inotify.open()
   instances[instance] = true
   function instance.events()
     pump()
+    pumppower()
     return {IN = #instance.queue > 0}
   end
   function instance.read(self, n)
     pump()
+    pumppower()
     local line = instance.queue[1]
     if not line then
       return k.BLOCK
@@ -110,6 +130,7 @@ function inotify.open()
   function instance.close()
     instances[instance] = nil
     if not next(instances) then
+      powered = false
       for address, reader in pairs(reading) do
         k.leave(reader) -- (nobody watches: the disks keep their reports)
         reading[address] = nil
@@ -121,6 +142,12 @@ function inotify.open()
 end
 
 function inotify.watch(instance, path)
+  if not powered and path:sub(1, #SUPPLIES) == SUPPLIES then
+    while select(2, k.read(POWER, EVENTS)) do
+      -- (what came before is none of its news)
+    end
+    powered = true
+  end
   instance.watches[path] = true
   return true
 end

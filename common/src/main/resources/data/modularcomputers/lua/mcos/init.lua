@@ -64,7 +64,7 @@ local k = {
 -- syscalls whose turn never ended, and nothing else would run.
 local called = false
 for _, name in ipairs({"invoke", "read", "queues", "waitForInterrupt", "list", "type", "info", "methods", "doc",
-  "setLabel", "time", "power", "hardware", "lastShutdown"}) do
+  "setLabel", "time", "power", "getPowerSensitivity", "setPowerSensitivity", "hardware", "lastShutdown"}) do
   local call = board[name]
   board[name] = function(...)
     if name == "invoke" and k.output then

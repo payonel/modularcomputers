@@ -97,6 +97,7 @@ An event's `event` is the method that caused it, or one of the device's own-news
 | an internet listener | `InternetListener` | `connection` (another computer connected) |
 | an internet UDP port | `InternetUdp` | `datagram` (one came) |
 | the bus | `Bus` | `joined`, `left` |
+| the computer's power | `BoardPower` | `battery` (a battery's charge reached a mark) |
 | disk | `Disk` | `create`, `modify`, `format` |
 
 Every other event is a method's: an action's result (`walk`, `craft`, `move`, `set`...), a disk's
@@ -115,13 +116,14 @@ reads this table and the Fields below and checks the code against them.
 | `args` | an action's arguments, as the program gave them | list | `call` |
 | `argument` | which argument, from 1 | number | `bad_argument` |
 | `at` | where, `{forward, right, up}` in the computer's frame (blocks); a link's path on a disk (`symbolic_link`) | table / string | things, sightings, `lost`, the field card's `get`, `symbolic_link` |
+| `bay` | which battery bay, from 0 | number | the power's `battery` |
 | `below` | what a fall has under it | string | robotics' `fall` notice |
 | `block` | an IMA ADPCM block's size, bytes (WAV's block align) | number | sound card's format |
 | `broadcast` | whether a frame was a broadcast | boolean | received frames, `arrived` |
 | `buffer` | the power it holds now | number | charging pad's `get` |
 | `bytes` | a size in bytes moved (a frame's, a body's) | number | network and internet logs |
 | `call` | `{args, progress}`: what an action was given, how far it got | table | a result that isn't ok |
-| `capacity` | the most it holds (a disk's bytes; a pad's power; a sound card's or a connection's buffer, bytes; a queue's items or bytes) | number | disk, charging pad, sound card, internet connection, `board.queues` |
+| `capacity` | the most it holds (a disk's bytes; a pad's or a battery's power; a sound card's or a connection's buffer, bytes; a queue's items or bytes) | number | disk, charging pad, the power's `battery`, sound card, internet connection, `board.queues` |
 | `cause` | why the board last shut down (a word) | string | `lastShutdown()` |
 | `channels` | a sound format's channels | number | sound card |
 | `charging` | whether the pad is charging a robot | boolean | charging pad |
@@ -179,6 +181,7 @@ reads this table and the Fields below and checks the code against them.
 | `order` | the boot order | list | EEPROM's `getBoot` |
 | `part` | which part a fault is with | word | `fault` |
 | `path` | a path on a disk | string | disk |
+| `percent` | the mark a battery's charge reached, 0 to 100 | number | the power's `battery` |
 | `pathfinding` | whether the robot finds its way round things | boolean | robotics |
 | `planned` | where its last command left it, as a position | table | robotics' `get` |
 | `port` | the port connected to, listened on or opened; a datagram's, its sender's | number | internet log, `openUdp`'s result, datagrams |
@@ -198,6 +201,7 @@ reads this table and the Fields below and checks the code against them.
 | `source` | whether a fluid is a source block | boolean | a scan's fluid |
 | `state` | what a device is doing (a word: robotics' `walking`, the field card's `holding`); a scanned block's block state, its properties' values (vanilla's word) | word / table | robotics, field card; a scan's block |
 | `status` | an HTTP status; `0` no response | number | internet card |
+| `stored` | the power it holds now | number | the power's `battery` |
 | `successes` | how many of a Minecraft command's runs succeeded | number | operator card |
 | `target` | a symbolic link's target | string | `symbolic_link`; a link's disk `stat` (`type = "link"`) |
 | `tier` | a device's tier | number | disk info |

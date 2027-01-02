@@ -283,6 +283,16 @@ public final class ProgramRunner implements Runner {
 		}
 
 		@Override
+		public Object getPowerSensitivity() {
+			return call(Board::getPowerSensitivity);
+		}
+
+		@Override
+		public Result setPowerSensitivity(Object percent) {
+			return call(board -> board.setPowerSensitivity(percent));
+		}
+
+		@Override
 		public java.util.Map<String, Object> lastShutdown() {
 			return call(Board::lastShutdown);
 		}

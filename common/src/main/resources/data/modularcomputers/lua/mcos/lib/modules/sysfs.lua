@@ -37,10 +37,12 @@
 -- And the computer's power, as Linux's power_supply class: a battery a bay (BAT0, BAT1...) and the
 -- case's own store, the one it runs on (case, a UPS: its batteries fill it), a small file each:
 --   /sys/class/power_supply/BAT0/type, status, capacity, energy_now, energy_full
---   /sys/class/power_supply/case/type, status, capacity, energy_now, energy_full, power_now
+--   /sys/class/power_supply/case/type, status, capacity, energy_now, energy_full, power_now, sensitivity
 -- in Linux's units (percent, µWh, µW: a power unit a tick is a watt, 72000 stored units a watt-hour);
 -- status Full, Charging, Discharging or Not charging (by its last reading); an infinite battery
--- has no energy, only its capacity, 100.
+-- has no energy, only its capacity, 100. A battery's capacity is a file to watch (inotify.lua): MODIFY as its
+-- charge reaches each mark, counted from empty, the computer's sensitivity apart, in percent (the board's
+-- setting, set by writing its file; Linux's has none).
 -- Programs list and read it as any files.
 local k, vfs = ...
 
@@ -53,6 +55,7 @@ local POWER = "power_supply"
 local MICRO = 1000000
 local UNITS_PER_WATT_HOUR = 20 * 60 * 60 -- stored power units in a watt-hour (a watt a tick, for an hour)
 local SUPPLY_FILES = {"type", "status", "capacity", "energy_now", "energy_full"}
+local SENSITIVITY = "sensitivity" -- the computer's: how far apart the marks are at which a battery's charge is news
 local TREND_TICKS = 20 -- how far apart readings are that say a store's charging or discharging (a second)
 local FIRMWARE = {"firmware", "efi", "efivars"} -- the boot variables' directory, a level each
 local LAST_SHUTDOWN = "last_shutdown"
@@ -399,8 +402,22 @@ local function power(parts)
       end
       if files.power_now then
         entries[#entries + 1] = {name = "power_now", type = "file"}
+        entries[#entries + 1] = {name = SENSITIVITY, type = "file"}
       end
       return entries
+    end}
+  elseif #parts == 4 and parts[4] == SENSITIVITY and files.power_now then
+    return {file = function() return tostring(board.getPowerSensitivity()) .. "\n" end, write = function(_, line)
+      local words = arguments(line)
+      local ok, failure = false, nil
+      if words and words.n == 1 then
+        ok, failure = board.setPowerSensitivity(words[1])
+      end
+      if not ok then
+        local _, why = fail("EINVAL")
+        return nil, why, "EINVAL", failure
+      end
+      return true
     end}
   elseif #parts == 4 and files[parts[4]] ~= nil then
     return {file = function() return tostring(files[parts[4]]) .. "\n" end}

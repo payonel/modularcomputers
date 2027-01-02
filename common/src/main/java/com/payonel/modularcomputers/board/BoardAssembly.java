@@ -97,6 +97,8 @@ public final class BoardAssembly {
 	).apply(instance, BusOrder.Entry::new));
 	private static final String BUS_DISCONNECTED = "bus_disconnected";
 	private static final String BUS_NEWS = "bus_news";
+	/** What its power tells its program, and how often ({@code BoardPower}). */
+	private static final String POWER_NEWS = "power_news";
 	private static final String CABLED = "cabled";
 	private static final String POWER_BUFFER = "power_buffer";
 	/** A test's bus capacity in place of the CPU's, saved so clients see it too. */
@@ -274,6 +276,7 @@ public final class BoardAssembly {
 		machine.board().idFrom(this::boardId);
 		machine.describedBy(host::describe);
 		bus.onChange(host::markChanged); // (its news, saved with the computer)
+		machine.board().power().onChange(host::markChanged);
 		machine.wakeWith(this::pressPower); // a network card's wake presses its power button: it clicks and lights
 		// Restore on AC power loss: its EEPROM's setting, read from the chip in its slot when power comes back.
 		machine.restoreOnPowerLossWith(() -> ModItems.isEeprom(parts.getItem(CaseMenu.EEPROM_SLOT))
@@ -657,6 +660,12 @@ public final class BoardAssembly {
 			charge = charge.run(battery.tier(), power.fill(charge.units()), now);
 			stack.set(ModComponents.CHARGE, charge); // in place: not a part change
 		}
+		batteriesChanged();
+	}
+
+	/** The charge of the batteries in its bays may have changed (drained, rested, charged on a pad): its program is told of each mark reached. */
+	public void batteriesChanged() {
+		machine.board().power().look();
 	}
 
 	/** Whether it could run now: a CPU, and power. */
@@ -1118,6 +1127,7 @@ public final class BoardAssembly {
 			if (machine.isPowered()) {
 				DeviceSave.save(output, CONSOLE_GROUP, machine.board().virtualBus().console().saved());
 			}
+			DeviceSave.save(output, POWER_NEWS, machine.board().power().saved());
 			DeviceSave.save(output, BUS_NEWS, machine.board().bus().saved()); // (what came and went, untold yet, and what its program knows is there)
 		}
 		ScreenSave.save(output, DISPLAY, display);
@@ -1158,6 +1168,7 @@ public final class BoardAssembly {
 		for (Map.Entry<String, Device> device : soldered.entrySet()) {
 			DeviceSave.load(input, device.getKey(), device.getValue());
 		}
+		DeviceSave.read(input, POWER_NEWS).ifPresent(tag -> machine.board().power().restore(DeviceSave.values(tag)));
 		DeviceSave.read(input, BUS_NEWS).ifPresent(tag -> machine.board().bus().restore(DeviceSave.values(tag)));
 		ConsoleSplitter console = machine.board().virtualBus().console();
 		ScreenSave.load(input, CONSOLE, console.screen(), console.decoder());

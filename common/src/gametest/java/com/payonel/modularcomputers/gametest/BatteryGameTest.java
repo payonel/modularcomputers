@@ -187,6 +187,55 @@ public class BatteryGameTest {
 		return BatteryItem.charge(computer.parts().getItem(CaseMenu.UPS_SLOT));
 	}
 
+	/** The computer's power events waiting, taken: {@code {event = "battery", bay, percent, stored, capacity}} each. */
+	private static List<java.util.Map<?, ?>> powerEvents(CaseBlockEntity computer) {
+		List<java.util.Map<?, ?>> events = new ArrayList<>();
+		var queue = computer.machine().board().power().queues().getFirst();
+		Object event;
+		while ((event = queue.read(1).first()) != null) {
+			events.add((java.util.Map<?, ?>) event);
+		}
+		return events;
+	}
+
+	/** A running computer's program is told as its battery runs down, to empty; a battery isn't on its bus, and keeps nothing of the computer's. */
+	@GameTest(maxTicks = 400)
+	public void aBatteryRunningDownIsTheComputersNewsDownToEmpty(GameTestHelper helper) {
+		CaseBlockEntity computer = computer(helper, battery(ModItems.TIER1_BATTERY, BUFFER + BUFFER / 2, BatteryCharge.UNSETTLED)); // (it fills the store as it goes in, and half again)
+		computer.pressPower();
+		var power = computer.machine().board().power();
+		helper.assertTrue(powerEvents(computer).isEmpty(), "what it starts with is no news");
+		power.restore(java.util.Map.of("sensitivity", 0.001)); // (each look is a mark's)
+		List<Double> marks = new ArrayList<>();
+		helper.onEachTick(() -> powerEvents(computer).forEach(event -> {
+			helper.assertTrue(event.get("event").equals("battery") && event.get("bay").equals(0L), "the first bay's: " + event);
+			marks.add(((Number) event.get("percent")).doubleValue());
+		}));
+		helper.startSequence()
+			.thenExecute(() -> computer.power().set(BUFFER - BUFFER / 4)) // (spent: the battery fills it)
+			.thenWaitUntil(() -> helper.assertTrue(marks.stream().anyMatch(mark -> mark > 0), "running down: " + marks))
+			.thenExecute(() -> computer.power().set(BUFFER / 4)) // (and with the last of it)
+			.thenWaitUntil(() -> helper.assertTrue(marks.getLast() == 0, "to empty: " + marks))
+			.thenExecute(() -> {
+				helper.assertTrue(marks.stream().sorted(java.util.Comparator.reverseOrder()).toList().equals(marks), "falling: " + marks);
+				ItemStack battery = computer.parts().getItem(CaseMenu.UPS_SLOT);
+				helper.assertTrue(!battery.has(ModComponents.SERIAL), "no id: it stacks with others of its charge");
+			})
+			.thenSucceed();
+	}
+
+	/** The sensitivity is the computer's: saved with it, and there for another battery. */
+	@GameTest
+	public void thePowersSensitivityIsSavedWithTheComputer(GameTestHelper helper) {
+		CaseBlockEntity computer = computer(helper, ModItems.TIER1_BATTERY.charged());
+		computer.machine().board().power().restore(java.util.Map.of("sensitivity", 0.3));
+		var saved = computer.saveWithoutMetadata(helper.getLevel().registryAccess());
+		computer.machine().board().power().restore(java.util.Map.of());
+		computer.loadWithComponents(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), saved));
+		helper.assertTrue(Double.valueOf(0.3).equals(computer.machine().board().power().saved().get("sensitivity")), "as it was saved");
+		helper.succeed();
+	}
+
 	@GameTest
 	public void withoutPowerThePowerButtonDoesNothing(GameTestHelper helper) {
 		for (ItemStack battery : Arrays.asList(ItemStack.EMPTY, new ItemStack(ModItems.TIER1_BATTERY))) {

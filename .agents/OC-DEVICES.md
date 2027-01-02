@@ -184,7 +184,7 @@ photomask's API is planned), waypoint (the robot goes by position, a GPS card's 
 - `tmpAddress(): string`: **missing** (`/tmp` is tmpfs, no device).
 - `freeMemory()`: `board.hardware()`'s `memoryTotal - memoryUsed` (RAM above the baseline); `sys.sysinfo().freeram`; `free`.
 - `totalMemory()`: `board.hardware().memoryTotal` (and each stick: slot, tier, capacity); `sys.sysinfo().totalram`.
-- `energy()`, `maxEnergy()`: `board.power().store.stored` / `.capacity` (also `batteries` and `load`); mcos's `/sys/class/power_supply` (`case`, `BAT0`..., Linux's files and units: µWh, µW).
+- `energy()`, `maxEnergy()`: `board.power().store.stored` / `.capacity` (also `batteries` and `load`); mcos's `/sys/class/power_supply` (`case`, `BAT0`..., Linux's files and units: µWh, µW); each mark a battery's charge reaches is news (`"power"`'s `events`, `board.setPowerSensitivity`; mcos: inotify).
 - `uptime(): seconds`: `board.uptime()` in ticks (the firmware's clock, at once); `sys.uptime()` seconds; `uptime`.
 - `realTime()`: **missing** (`board.time()` the world's game time in ticks; `sys.time()` seconds from the world's epoch).
 - `shutdown([reboot])`: `board.poweroff()` / `board.reboot()` (no halted state: any other way out is an abort); `sys.reboot("poweroff"|"restart")` closes files first; `poweroff`, `reboot`, `halt` (powers off).

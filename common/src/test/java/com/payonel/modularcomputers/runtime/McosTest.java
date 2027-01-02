@@ -664,6 +664,79 @@ class McosTest extends McosHarness {
 		untilFile(root().resolve("charging"), "Charging\n");
 	}
 
+	/** A battery's charge is the board's news: a program watches its capacity (inotify), as often as the computer's sensitivity says. */
+	@Test
+	void aWatchedBatterySaysEachMarkOfTheComputersSensitivity() {
+		long[] stored = {500};
+		machine.board().setChassis(new com.payonel.modularcomputers.machine.Chassis() {
+			@Override
+			public int tier() {
+				return 3;
+			}
+
+			@Override
+			public Board.PowerInfo power() {
+				return new Board.PowerInfo(new Board.Store(1, 1, false), java.util.List.of(new Board.BatteryInfo(0, 1, new Board.Store(stored[0], 1000, false))), 110);
+			}
+
+			@Override
+			public java.util.List<Board.MemoryInfo> memory() {
+				return com.payonel.modularcomputers.machine.Chassis.BENCH.memory();
+			}
+		});
+		file("watch.lua", """
+			local sys = require("sys")
+			local CASE, BATTERY = "/sys/class/power_supply/case/sensitivity", "/sys/class/power_supply/BAT0"
+			local function file(path) return (io.open(path):read("l")) end
+			local function set(text) -- (each write is one setting)
+			  local fd = assert(sys.open(CASE, "w"))
+			  local ok, why, errno = sys.write(fd, text)
+			  sys.close(fd)
+			  return ok, why, errno
+			end
+			local out = {file(CASE)}
+			local _, _, errno = set("0")
+			out[#out + 1] = tostring(errno)
+			_, _, errno = set("much")
+			out[#out + 1] = tostring(errno)
+			assert(set("2.5\\n"))
+			out[#out + 1] = file(CASE)
+			local fd = sys.inotify()
+			sys.watch(fd, BATTERY)
+			out[#out + 1] = tostring(sys.poll({[fd] = {IN = true}}, 0) ~= nil and next(sys.poll({[fd] = {IN = true}}, 0) or {}) == nil)
+			io.open("/ready", "w"):close()
+			for _ = 1, 2 do
+			  out[#out + 1] = sys.read(fd):gsub("\\n", "") .. " " .. file(BATTERY .. "/capacity")
+			  io.open("/seen" .. _, "w"):close()
+			end
+			local f = io.open("/out", "w")
+			f:write(table.concat(out, "\\n"), "\\n")
+			f:close()
+			""");
+		boot();
+		stored[0] = 490; // (before it's watched: no news of its)
+		server.add(() -> machine.board().power().look());
+		type("lua /watch.lua 2> /err\r");
+		settle(() -> Files.exists(root().resolve("ready")) || Files.exists(root().resolve("err")) && !read(root().resolve("err")).isEmpty());
+		assertThat(read(root().resolve("err"))).isEmpty();
+		untilIdle();
+		server.add(() -> {
+			stored[0] = 480; // (between two marks)
+			machine.board().power().look();
+			stored[0] = 474;
+			machine.board().power().look();
+		});
+		settle(() -> Files.exists(root().resolve("seen1")));
+		untilIdle();
+		server.add(() -> {
+			stored[0] = 0;
+			machine.board().power().look();
+		});
+		settle(() -> Files.exists(root().resolve("out")) && read(root().resolve("out")).endsWith("\n"));
+		String notice = "MODIFY /sys/class/power_supply/BAT0/capacity ";
+		assertThat(read(root().resolve("out"))).isEqualTo("1\nEINVAL\nEINVAL\n2.5\ntrue\n" + notice + "47\n" + notice + "0\n");
+	}
+
 	@Test
 	void lsDashLhShowsSizesForPeopleAndColorSaysWhen() {
 		file("s/a", "a");

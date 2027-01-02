@@ -10,7 +10,7 @@ found and changed.
 ## Words
 
 - A **queue** is told apart by `lossless` (`true` or `false`), never by its name or by what's in it.
-- An **id** is what names a source: a device's id or slot path, `"bus"`, `"console"`, or a handle.
+- An **id** is what names a source: a device's id or slot path, `"bus"`, `"power"`, `"console"`, or a handle.
 - An **action** is a method that starts something and ends later (`walk`, `set`, `craft`). Its
   **result** is the item that says how it went.
 - `capacity` is a queue's room, `used` what's in the device, `max` the word in a refusal.
@@ -51,6 +51,7 @@ found and changed.
 | sound card | `events` | no | how full its buffer is, `{event = "buffer", used, capacity}`: only the last (see below) |
 | terminal, `"console"` | `data` | no | bytes typed (a key with no room is dropped, with a beep) |
 | `"bus"` | `events` | no | `{event = "joined"` or `"left", id, type}` |
+| `"power"` | `events` | no | each mark of the computer's sensitivity a battery's charge reaches, `{event = "battery", bay, percent, stored, capacity}` |
 | an internet request's handle | `actions` | yes | results: request (its response: `{status, message, headers}`), close |
 | | `data` | yes | the body's bytes (a full one pauses the download) |
 | an internet connection's handle | `actions` | yes | results: connect, shutdown, close |

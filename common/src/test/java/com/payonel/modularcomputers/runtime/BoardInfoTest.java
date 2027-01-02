@@ -77,6 +77,48 @@ class BoardInfoTest {
 		assertThat(seen.get(1)).isEqualTo(new Board.HardwareInfo(2, new Board.CpuInfo(2, 16), sticks, (256 << 10) + (1 << 20), 0));
 	}
 
+	/** The power is an id to wait on, as the bus is: a battery's charge, at each mark of the board's sensitivity. */
+	@Test
+	void aProgramWaitsForItsPowersNews() {
+		long[] stored = {50};
+		machine.board().setChassis(new Chassis() {
+			@Override
+			public int tier() {
+				return 1;
+			}
+
+			@Override
+			public Board.PowerInfo power() {
+				return new Board.PowerInfo(Board.Store.NONE, List.of(new Board.BatteryInfo(0, 1, new Board.Store(stored[0], 100, false))), 0);
+			}
+
+			@Override
+			public List<Board.MemoryInfo> memory() {
+				return Chassis.BENCH.memory();
+			}
+		});
+		run(board -> {
+			seen.add(board.getPowerSensitivity());
+			seen.add(board.setPowerSensitivity(0L).first());
+			seen.add(board.setPowerSensitivity(10L).failed());
+			seen.add(board.queues(Board.POWER).orElseThrow().get("events").lossless());
+			seen.add(com.payonel.modularcomputers.machine.Reads.woke(board.waitForInterrupt(60, Board.POWER)));
+			seen.add(board.read(Board.POWER, "events").first());
+			com.payonel.modularcomputers.machine.Program.park(board);
+		});
+		machine.tick();
+		stored[0] = 44; // (between two marks)
+		machine.board().power().look();
+		machine.tick();
+		assertThat(seen).hasSize(4);
+		stored[0] = 39;
+		machine.board().power().look();
+		machine.tick();
+		assertThat(seen.get(0)).isEqualTo(1L);
+		assertThat(seen.subList(2, seen.size())).containsExactly(false, false, Map.of(Board.POWER, List.of("events")),
+			Map.of("seq", 1L, "event", "battery", "bay", 0L, "percent", 40L, "stored", 39L, "capacity", 100L));
+	}
+
 	@Test
 	void aBoardOnABenchHasNoCaseAndEndlessPower() {
 		run(board -> {

@@ -64,6 +64,20 @@ final class MotherboardApi implements Board {
 		return board.chassis().power();
 	}
 
+	@Override
+	public Object getPowerSensitivity() {
+		return board.power().sensitivity();
+	}
+
+	@Override
+	public Result setPowerSensitivity(Object percent) {
+		try {
+			return board.power().setSensitivity(new Arguments(Arrays.asList(percent), account.get()));
+		} catch (Arguments.ArgumentError e) {
+			return Result.fail(e.failure());
+		}
+	}
+
 	/** Why it last stopped: the machine's record. */
 	private final java.util.function.Supplier<Shutdown> shutdown;
 
@@ -180,7 +194,7 @@ final class MotherboardApi implements Board {
 		}
 	}
 
-	/** The queues of what {@code id} names (a device, the bus, the console, an open handle); null: it isn't there. */
+	/** The queues of what {@code id} names (a device, the bus, the power, the console, an open handle); null: it isn't there. */
 	private List<DeviceQueue> queuesOf(Object id) {
 		if (id instanceof com.payonel.modularcomputers.runtime.Handle handle) {
 			return handle.isOpen() ? handle.queues() : null;
@@ -188,6 +202,9 @@ final class MotherboardApi implements Board {
 		String name = String.valueOf(id);
 		if (name.equals(BUS)) {
 			return board.bus().queues();
+		}
+		if (name.equals(POWER)) {
+			return board.power().queues();
 		}
 		return device(name).map(MotherboardApi::queuesOn).orElse(null);
 	}

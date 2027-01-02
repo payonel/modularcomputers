@@ -13,7 +13,7 @@ None known.
 
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the photomask (its work), whose events come with its device API
-  (PLAN.md), and a case's battery (its charge).
+  (PLAN.md).
 
 ## Decisions for the user
 

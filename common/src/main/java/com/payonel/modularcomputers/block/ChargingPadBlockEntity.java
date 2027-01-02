@@ -202,6 +202,7 @@ public final class ChargingPadBlockEntity extends CardHolderBlockEntity {
 				return any;
 			}
 			stack.set(ModComponents.CHARGE, charge.charge(battery.tier(), amount)); // in place: not a part change
+			robot.board().batteriesChanged();
 			left -= amount;
 			any = true;
 		}

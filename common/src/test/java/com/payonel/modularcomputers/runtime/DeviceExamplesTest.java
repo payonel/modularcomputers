@@ -313,6 +313,43 @@ class DeviceExamplesTest extends McosHarness {
 		settle(() -> read(root().resolve("home/visitors.log")).lines().count() == 2);
 	}
 
+	@Test
+	void theBatteryLampIsLitWhileTheBatteryIsLow() {
+		long[] stored = {500};
+		machine.board().setChassis(new com.payonel.modularcomputers.machine.Chassis() {
+			@Override
+			public int tier() {
+				return 1;
+			}
+
+			@Override
+			public Board.PowerInfo power() {
+				return new Board.PowerInfo(new Board.Store(1, 1, false), List.of(new Board.BatteryInfo(0, 1, new Board.Store(stored[0], 1000, false))), 0);
+			}
+
+			@Override
+			public List<Board.MemoryInfo> memory() {
+				return com.payonel.modularcomputers.machine.Chassis.BENCH.memory();
+			}
+		});
+		RedstoneCard lamp = new RedstoneCard();
+		devices.put(Motherboard.exp(0), lamp);
+		boot();
+		file("lamp.lua", example("battery-lamp"));
+		type("lua /lamp.lua 2> /err &\r");
+		untilIdle();
+		int front = com.payonel.modularcomputers.device.Face.FRONT.ordinal();
+		assertThat(lamp.output(front)).isZero();
+		for (int[] step : new int[][] {{200, 15}, {190, 15}, {214, 0}}) {
+			server.add(() -> {
+				stored[0] = step[0];
+				machine.board().power().look();
+			});
+			settle(() -> lamp.output(front) == step[1]);
+			untilIdle();
+		}
+	}
+
 	// ---- the robotic piston --------------------------------------------------------------------
 
 	/** A move a piston was asked for: which piston, where, how. */

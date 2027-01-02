@@ -10,7 +10,8 @@
 --   "slice"                       the slice is spent: a point where the host may save the machine;
 --                                 resumed at once
 --   "call", name, args...         a board call (list, status, type, methods, doc, info, uptime,
---                                 time, setLabel, power, lastShutdown, hardware, invoke, queues, read; board.uptime asks
+--                                 time, setLabel, power, getPowerSensitivity, setPowerSensitivity, lastShutdown,
+--                                 hardware, invoke, queues, read; board.uptime asks
 --                                 "clock" instead, the same clock answered at once), carried out on the server thread, where
 --                                 devices live; answered with its values
 --   "baseline"                    the sandbox is built: the host measures the memory held as the
@@ -32,7 +33,7 @@
 -- Queues (the user's, 2026-12-30): what a device gives a program waits in its queues, by name
 -- (actions, events, data...), each lossless or lossy; board.read(id, queue) takes the next item, and
 -- board.waitForInterrupt(seconds, id or {id, queue...}, ...) waits for one. An id is a device's (or its
--- slot's path), "bus", "console" or a handle.
+-- slot's path), "bus", "power", "console" or a handle.
 --
 -- Rings (user design, 2026-10-14): a program may give this file a ring for a queue
 -- (board.ring(id, queue, size)): a table it reads, {head, tail, size, [1..size] = packets}, which
@@ -450,6 +451,9 @@ local serve = {
   time = function() return call("call", "time") end,
   setLabel = function(address, label) return call("call", "setLabel", address, label) end,
   power = function() return call("call", "power") end,
+  -- how far apart, in percent, the marks are at which a battery's charge is an event of "power"'s; set: true, or false and why
+  getPowerSensitivity = function() return call("call", "getPowerSensitivity") end,
+  setPowerSensitivity = function(percent) return call("call", "setPowerSensitivity", percent) end,
   -- why it last stopped, as its board recorded it: {cause, message, time} (an abort's cause and what it said)
   lastShutdown = function() return call("call", "lastShutdown") end,
   hardware = function() return call("call", "hardware") end,
