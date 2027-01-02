@@ -336,8 +336,9 @@ public class GolemPathfindingGameTest {
 		return (java.util.Map<String, Object>) ((java.util.Map<String, Object>) golem.robotics().get(args()).first()).get("position");
 	}
 
+	/** A position {@code forward}, {@code right} and {@code up} of where it was set down: it believes it faced south there. */
 	private static java.util.Map<String, Object> at(long forward, long right, long up) {
-		return java.util.Map.of("forward", forward, "right", right, "up", up, "heading", 0L);
+		return java.util.Map.of("x", -right, "y", up, "z", forward, "heading", 0L);
 	}
 
 	private static final java.util.Map<String, Object> WALKED = java.util.Map.of("event", "walk", "ok", true);

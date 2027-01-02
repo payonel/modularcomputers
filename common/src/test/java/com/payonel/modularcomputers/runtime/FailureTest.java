@@ -13,8 +13,8 @@ class FailureTest {
 	void eachWhyHasExactlyItsFields() {
 		assertThat(Failure.busy("x", "actions").table()).isEqualTo(Map.of("why", "busy", "id", "x", "queue", "actions"));
 		assertThat(Failure.held("x", "events").table()).isEqualTo(Map.of("why", "held", "id", "x", "queue", "events"));
-		assertThat(Failure.drifted(Map.of("forward", 1L, "right", 0L, "up", 0L, "heading", 0L)).table())
-			.isEqualTo(Map.of("why", "drifted", "drift", Map.of("forward", 1L, "right", 0L, "up", 0L, "heading", 0L)));
+		assertThat(Failure.drifted(Map.of("x", 0L, "y", 0L, "z", 1L, "heading", 0L)).table())
+			.isEqualTo(Map.of("why", "drifted", "drift", Map.of("x", 0L, "y", 0L, "z", 1L, "heading", 0L)));
 		assertThat(Failure.missing("legs").table()).isEqualTo(Map.of("why", "fault", "condition", "missing", "part", "legs", "message", "legs required"));
 		assertThat(Failure.ioError("storage", new java.io.IOException("x")).table())
 			.isEqualTo(Map.of("why", "fault", "condition", "io_error", "part", "storage", "message", "i/o error"));

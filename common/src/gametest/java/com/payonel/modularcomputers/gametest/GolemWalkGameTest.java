@@ -45,8 +45,9 @@ public class GolemWalkGameTest {
 		return (Map<String, Object>) ((Map<String, Object>) golem.robotics().get(args()).first()).get("position");
 	}
 
+	/** A position {@code forward}, {@code right} and {@code up} of where it was set down: it believes it faced south there, so z is forward, and its right -x. */
 	private static Map<String, Object> at(long forward, long right, Object up) {
-		return Map.of("forward", forward, "right", right, "up", up, "heading", 0L);
+		return Map.of("x", -right, "y", up, "z", forward, "heading", 0L);
 	}
 
 	/** Each robotics event, as it comes. */
@@ -67,10 +68,10 @@ public class GolemWalkGameTest {
 		return events.stream().filter(e -> e instanceof Map<?, ?> m && "notice".equals(m.get("event")) && "fall".equals(m.get("why"))).count();
 	}
 
-	/** Whether {@code event} is a fall's landing (the user's: its drift the drop, {@code up} blocks; the block below it something, not air). */
+	/** Whether {@code event} is a fall's landing (the user's: its drift the drop, {@code up} blocks (its {@code y}); the block below it something, not air). */
 	private static boolean landedBy(Object event, long up) {
 		return event instanceof Map<?, ?> m && "fall".equals(m.get("why")) && m.get("drift") instanceof Map<?, ?> d
-			&& java.util.Objects.equals(d.get("up"), up) && !"minecraft:air".equals(m.get("below"));
+			&& java.util.Objects.equals(d.get("y"), up) && !"minecraft:air".equals(m.get("below"));
 	}
 
 	private static Object last(List<Object> events) {
@@ -398,7 +399,7 @@ public class GolemWalkGameTest {
 			.thenExecuteAfter(3, () -> {
 				same(helper, position(golem), at(2, 1, 0L), "kept through a reboot");
 				golem.setPos(golem.getX() + 0.3, golem.getY(), golem.getZ()); // (shoved)
-				double shoved = ((Number) real(golem).get("forward")).doubleValue();
+				double shoved = ((Number) real(golem).get("z")).doubleValue();
 				helper.assertTrue(Math.abs(shoved - 2.3) < 1e-6, "a shove counted: " + shoved);
 				same(helper, position(golem), at(2, 1, 0L), "its plan, where its walk left it");
 				events.clear();
@@ -475,36 +476,76 @@ public class GolemWalkGameTest {
 		BotGolem golem = GolemFlightGameTest.golem(helper, false);
 		List<Object> events = events(helper, golem);
 		helper.startSequence()
-			.thenExecuteAfter(3, () -> golem.robotics().flyTo(args(2L, -1L, 3L)))
+			.thenExecuteAfter(3, () -> golem.robotics().flyTo(args(1L, 3L, 2L)))
 			.thenWaitUntil(() -> same(helper, last(events), FLOWN_TO, "flown"))
 			.thenExecute(() -> same(helper, position(golem), at(2, -1, 3L), "there, from its origin"))
 			.thenSucceed();
 	}
 
 	/**
-	 * setPosition with a place (the user's: a GPS's fix, say): position gives exactly those numbers, and its walks and walkTo go by that frame. Not whole, or not a
-	 * right angle, it's refused.
+	 * Told the world's own place and heading (the user's: a GPS card's), its position gives exactly
+	 * those, and its walks, walkTo and turns are the world's. Not whole, or not a right angle, it's
+	 * refused.
 	 */
 	@GameTest(maxTicks = 200)
-	public void setPositionGivesItsPositionAKnownPlacesFrame(GameTestHelper helper) {
+	public void toldTheWorldsPlaceAndHeadingItsPositionAndTurnsAreTheWorlds(GameTestHelper helper) {
 		BotGolem golem = GolemFlightGameTest.golem(helper, false);
 		List<Object> events = events(helper, golem);
+		net.minecraft.core.BlockPos[] stood = {null};
 		helper.startSequence()
 			.thenExecuteAfter(3, () -> {
 				helper.assertTrue(golem.robotics().setPosition(args(1.5)).failed(), "half a block refused");
 				helper.assertTrue(golem.robotics().setPosition(args(0L, 0L, 0L, 45L)).failed(), "45 degrees refused");
-				helper.assertTrue(!golem.robotics().setPosition(args(12L, -3L, 0L, 90L)).failed(), "set");
-				same(helper, position(golem), Map.of("forward", 12L, "right", -3L, "up", 0L, "heading", 90L), "where it said it is");
-				golem.robotics().walk(args(2L)); // (its own forward: the origin's right, as it faces 90)
+				stood[0] = golem.blockPosition();
+				helper.assertTrue(!golem.robotics().setPosition(args((long) stood[0].getX(), (long) stood[0].getY(), (long) stood[0].getZ(), -90L)).failed(), "set");
+				same(helper, position(golem), world(stood[0], -90), "where it said it is");
+				golem.robotics().walk(args(2L)); // (its own forward: east)
 			})
 			.thenWaitUntil(() -> same(helper, last(events), ARRIVED, "walked"))
 			.thenExecute(() -> {
-				same(helper, position(golem), Map.of("forward", 12L, "right", -1L, "up", 0L, "heading", 90L), "two to the origin's right");
+				same(helper, golem.blockPosition(), stood[0].east(2), "two to the east");
+				same(helper, position(golem), world(golem.blockPosition(), -90), "its position the world's");
 				events.clear();
-				golem.robotics().walkTo(args(12L, -3L, 0L));
+				golem.robotics().walkTo(args((long) stood[0].getX(), (long) stood[0].getY(), (long) stood[0].getZ()));
 			})
 			.thenWaitUntil(() -> same(helper, last(events), WALKED_TO, "back"))
-			.thenExecute(() -> same(helper, position(golem), Map.of("forward", 12L, "right", -3L, "up", 0L, "heading", 90L), "where it set it"))
+			.thenExecute(() -> {
+				same(helper, golem.blockPosition(), stood[0], "where it set it");
+				events.clear();
+				golem.robotics().turn(args("north"));
+			})
+			.thenWaitUntil(() -> helper.assertTrue(!events.isEmpty(), "turned"))
+			.thenExecute(() -> {
+				same(helper, golem.getDirection(), net.minecraft.core.Direction.NORTH, "facing the world's north");
+				same(helper, position(golem), world(stood[0], 180), "north is 180");
+			})
+			.thenSucceed();
+	}
+
+	/** A position that is the world's own, facing {@code heading}. */
+	private static Map<String, Object> world(net.minecraft.core.BlockPos at, long heading) {
+		return Map.of("x", (long) at.getX(), "y", (long) at.getY(), "z", (long) at.getZ(), "heading", heading);
+	}
+
+	/** Its position and heading are what it's told, whatever the world's (the user's): told it faces west, its forward lowers x, though it really goes east. */
+	@GameTest(maxTicks = 200)
+	public void toldAnythingElseItGoesByThat(GameTestHelper helper) {
+		BotGolem golem = GolemFlightGameTest.golem(helper, false);
+		List<Object> events = events(helper, golem);
+		helper.startSequence()
+			.thenExecuteAfter(3, () -> {
+				helper.assertTrue(!golem.robotics().setPosition(args(12L, 0L, -3L, 450L)).failed(), "set");
+				same(helper, position(golem), Map.of("x", 12L, "y", 0L, "z", -3L, "heading", 90L), "its heading as the game says one");
+				golem.robotics().walk(args(2L, 1L)); // (facing west: its right north)
+			})
+			.thenWaitUntil(() -> same(helper, last(events), ARRIVED, "walked"))
+			.thenExecute(() -> {
+				same(helper, position(golem), Map.of("x", 10L, "y", 0L, "z", -4L, "heading", 90L), "two west and one north, as it believes");
+				events.clear();
+				golem.robotics().walkTo(args(12L, 0L, -3L));
+			})
+			.thenWaitUntil(() -> same(helper, last(events), WALKED_TO, "back"))
+			.thenExecute(() -> same(helper, position(golem), Map.of("x", 12L, "y", 0L, "z", -3L, "heading", 90L), "where it set it"))
 			.thenSucceed();
 	}
 
@@ -522,9 +563,9 @@ public class GolemWalkGameTest {
 			.thenExecuteAfter(3, () -> golem.robotics().walk(args(5L)))
 			.thenExecuteAfter(12, () -> {
 				golem.robotics().stop(args());
-				stoppedAt[0] = ((Number) real(golem).get("forward")).doubleValue();
+				stoppedAt[0] = ((Number) real(golem).get("z")).doubleValue();
 				helper.assertTrue(stoppedAt[0] > 0 && stoppedAt[0] < 5, "stopped on the way: " + stoppedAt[0]);
-				double from = ((Number) position(golem).get("forward")).doubleValue();
+				double from = ((Number) position(golem).get("z")).doubleValue();
 				helper.assertTrue(Math.abs(from - stoppedAt[0]) < RoboticsDevice.SQUARED, "its next walk from exactly there: " + from);
 				double between = stoppedAt[0] - Math.floor(stoppedAt[0]);
 				if (between >= RoboticsDevice.SQUARED && 1 - between >= RoboticsDevice.SQUARED) {
@@ -567,7 +608,7 @@ public class GolemWalkGameTest {
 				"it says so: " + events))
 			.thenExecuteAfter(10, () -> helper.assertTrue(golem.getX() - from[0] > 0.9, "and it stays where it was put (no way back of its own)"))
 			.thenExecute(() -> {
-				helper.assertTrue(events.stream().noneMatch(e -> e instanceof Map<?, ?> m && m.get("drift") instanceof Map<?, ?> d && ((Number) d.get("forward")).doubleValue() < 0.9),
+				helper.assertTrue(events.stream().noneMatch(e -> e instanceof Map<?, ?> m && m.get("drift") instanceof Map<?, ?> d && ((Number) d.get("z")).doubleValue() < 0.9),
 					"said once the push was over: " + events);
 				events.clear();
 			})
@@ -677,7 +718,7 @@ public class GolemWalkGameTest {
 
 	/** A drift of a turn alone, {@code heading} degrees to the right. */
 	private static Map<String, Object> turned(long heading) {
-		return Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", heading);
+		return Map.of("x", 0L, "y", 0L, "z", 0L, "heading", heading);
 	}
 
 	/** The drifts of the events saying {@code why}, in order. */

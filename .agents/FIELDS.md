@@ -136,18 +136,18 @@ reads this table and the Fields below and checks the code against them.
 | `docked` | the board id of what's on a charging pad (`""` nothing) | string | charging pad's `get` |
 | `dropped` | how many of what a broken block dropped stayed in the world | number | a swing's `result` |
 | `distance` | how far between two cards, meters; `-1` none reached | number | network card |
-| `drift` | how far a robot is off its spot, `{forward, right, up, heading}` (all 0 on it; `heading` the degrees it's turned to the right, negative to the left) | table | `drifted`, notices, robotics' `get` |
+| `drift` | how far a robot is off its spot, `{x, y, z, heading}` (all 0 on it; `heading` the degrees it's turned to the right, negative to the left) | table | `drifted`, notices, robotics' `get` |
 | `encoding` | a sound format's encoding | word | sound card |
 | `entries` | the boot entries | list | EEPROM's `getBoot` |
 | `event` | what an event is (rule 5) | word | every event |
 | `expected` | the word for what it needs (a type, a state) | word | `bad_argument`, `bad_state` |
 | `face` | a side, as `Face` names it (the world's, or front/back/left/right) | word | redstone, `blocked`, robotics, pistons |
 | `fluid` | a waterlogged block's fluid (registry id) | string | a scan's block |
-| `forward`, `right`, `up` | the three parts of an `at`, a `drift`, a position (blocks) | number | inside those tables |
+| `forward`, `right`, `up` | the three parts of an `at`: distances from the computer itself, in its own frame (blocks) | number | inside those tables |
 | `from` | where a frame came from (an address); a rename's old path | string | received frames, disk's `rename` |
 | `hardness` | a block's hardness, the game's | number | a scan's block |
 | `headers` | an HTTP response's headers, by name in lower case | table | an internet request's result |
-| `heading` | which way it faces, degrees right of the origin's forward; in a `drift`, how far it's turned to the right of the way its last command left it (-180 to 180) | number | robotics' positions, a `drift` |
+| `heading` | which way it faces, in degrees, as the game's (0 south, 90 west, 180 north, -90 east); in a `drift`, how far it's turned to the right of the way its last command left it (over -180 to 180) | number | robotics' positions (as the robot believes), a `drift`, the GPS card's `get` |
 | `host` | the host connected to, as given | string | internet log |
 | `id` | a thing's or device's own UUID (`""` for a block) | string | things, `busy`, `held`, devices, the bus's `joined` and `left` |
 | `kept` | how many of what a broken block dropped a swing caught | number | a swing's `result` |
@@ -181,7 +181,7 @@ reads this table and the Fields below and checks the code against them.
 | `pathfinding` | whether the robot finds its way round things | boolean | robotics |
 | `planned` | where its last command left it, as a position | table | robotics' `get` |
 | `port` | the port connected to, listened on or opened; a datagram's, its sender's | number | internet log, `openUdp`'s result, datagrams |
-| `position` | where it really is: `{forward, right, up, heading}` from its origin | table | robotics (`get`; its `blocked` notice: where it stood as it met it) |
+| `position` | where it is: `{x, y, z, heading}` from its origin | table | robotics (`get`; its `blocked` notice: where it stood as it met it) |
 | `prefetched` | how much of a queue is in the computer's memory already, off the device | number | `board.queues` |
 | `powered` | what a redstone card puts out on a face | number | redstone |
 | `progress` | how far an action got, in its arguments' terms | any | `call` |
@@ -210,6 +210,7 @@ reads this table and the Fields below and checks the code against them.
 | `waiting` | how many connections wait to be accepted | number | internet listener's events |
 | `why` | a failure's word | word | failures, results, notices |
 | `wireless` | whether a network card is a WLAN card | boolean | network card info |
+| `x`, `y`, `z` | the three parts of a place, or of how far from one (a `drift`), in blocks, as the game's: x east, y up, z south | number | robotics' positions (as the robot believes), a `drift`, the GPS card's `get` |
 
 Not answers, so not here: the keys a device uses to save itself (`saved`), and the save format's own
 (`k`, `v`).

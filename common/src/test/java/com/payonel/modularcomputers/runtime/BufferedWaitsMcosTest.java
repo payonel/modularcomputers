@@ -53,7 +53,7 @@ class BufferedWaitsMcosTest extends McosHarness {
 
 			@Override
 			public Result position() {
-				return Result.ok(Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L));
+				return Result.ok(Map.of("x", 0L, "y", 0L, "z", 0L, "heading", 0L));
 			}
 		});
 		ticks.add(() -> {

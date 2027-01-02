@@ -77,16 +77,22 @@ class RoboticsExamplesTest extends McosHarness {
 			}
 
 			@Override
-			public String walkTo(double forward, double right, double up) {
-				asked.add("walkTo " + (long) forward + " " + (long) right + " " + (long) up);
-				at = new long[] {(long) forward, (long) right};
+			public String walkTo(double x, double y, double z) {
+				asked.add("walkTo " + (long) x + " " + (long) y + " " + (long) z);
+				at = new long[] {(long) z, (long) -x};
 				server.add(robotics::arrived);
 				return null;
 			}
 
 			@Override
+			public String setPosition(long x, long y, long z, int heading) {
+				asked.add("setPosition " + x + " " + y + " " + z + " " + heading);
+				return null;
+			}
+
+			@Override
 			public Result position() {
-				return Result.ok(java.util.Map.of("forward", at[0], "right", at[1], "up", 0L, "heading", 0L));
+				return Result.ok(java.util.Map.of("x", -at[1], "y", 0L, "z", at[0], "heading", 0L));
 			}
 
 			@Override
@@ -115,7 +121,7 @@ class RoboticsExamplesTest extends McosHarness {
 
 	/** A shove, as its body says one: a block to its left, turned a quarter. */
 	private void shoved() {
-		robotics.drifted(java.util.Map.of("forward", 0.0, "right", -1.0, "up", 0.0, "heading", 90L));
+		robotics.drifted(java.util.Map.of("x", 1.0, "y", 0.0, "z", 0.0, "heading", 90L));
 	}
 
 	/** The manual's sample of evtest at a robot (docs/mcos/dev.md): results and notices, in order, beside the shell that moves it. */
@@ -136,7 +142,7 @@ class RoboticsExamplesTest extends McosHarness {
 			"2 actions event=walk action=1 ok=true",
 			"4 actions event=turn action=3 ok=true",
 			"6 actions event=walk action=5 call.args.1=5 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked",
-			"7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove");
+			"7 events event=notice drift.heading=90 drift.x=1.0 drift.y=0.0 drift.z=0.0 why=shove");
 	}
 
 	@Test
@@ -151,7 +157,7 @@ class RoboticsExamplesTest extends McosHarness {
 		untilIdle();
 		server.add(this::shoved);
 		settle(() -> screen().contains("turned 90"));
-		assertThat(screen()).containsSubsequence("walk: done", "turn: done", "walk: blocked by minecraft:stone at its front", "notice: shove", "  forward 0.0, right -1.0, turned 90");
+		assertThat(screen()).containsSubsequence("walk: done", "turn: done", "walk: blocked by minecraft:stone at its front", "notice: shove", "  by 1.0 0.0 0.0, turned 90");
 	}
 
 	@Test
@@ -191,7 +197,20 @@ class RoboticsExamplesTest extends McosHarness {
 		type("lua /home.lua 3 2 > /out; echo $? > /status\r");
 		untilFile(root().resolve("status"), "0\n");
 		assertThat(asked).containsExactly("walk 3 2 0", "walkTo 0 0 0");
-		assertThat(read(root().resolve("out"))).isEqualTo("at 3 forward, 2 right, 0 up, facing 0\nat 0 forward, 0 right, 0 up, facing 0\n");
+		assertThat(read(root().resolve("out"))).isEqualTo("at 0 0 0, heading 0\nat -2 0 3, heading 0\nat 0 0 0, heading 0\n");
+	}
+
+	@Test
+	void theGpsProgramTellsTheRobotWhereItIsAndWalksThere() {
+		var gps = new com.payonel.modularcomputers.device.GpsCard();
+		gps.placeFrom(() -> com.payonel.modularcomputers.device.GpsCard.Place.facing(120, 64, -300, -180));
+		devices.put(Motherboard.exp(0), gps);
+		boot();
+		file("goto.lua", example("gps-goto"));
+		type("lua /goto.lua 125 64 -310 > /out; cat /sys/class/gps/gps0/x /sys/class/gps/gps0/y /sys/class/gps/gps0/z /sys/class/gps/gps0/heading >> /out; echo $? > /status\r");
+		untilFile(root().resolve("status"), "0\n");
+		assertThat(asked).containsExactly("setPosition 120 64 -300 180", "walkTo 125 64 -310");
+		assertThat(read(root().resolve("out"))).isEqualTo("arrived\n120\n64\n-300\n180\n");
 	}
 
 	@Test

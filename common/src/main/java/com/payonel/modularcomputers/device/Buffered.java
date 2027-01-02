@@ -86,9 +86,9 @@ public interface Buffered {
 	}
 
 	/** A robot's drift on its spot: none, every field there. */
-	java.util.Map<String, Object> NO_DRIFT = java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L);
+	java.util.Map<String, Object> NO_DRIFT = java.util.Map.of("x", 0L, "y", 0L, "z", 0L, "heading", 0L);
 
-	/** How far it is off where its last command left it, {forward, right, up, heading}, for a drifted refusal (a robot's; nothing else drifts). */
+	/** How far it is off where its last command left it, {x, y, z, heading}, for a drifted refusal (a robot's; nothing else drifts). */
 	default java.util.Map<String, Object> drift() {
 		return NO_DRIFT;
 	}

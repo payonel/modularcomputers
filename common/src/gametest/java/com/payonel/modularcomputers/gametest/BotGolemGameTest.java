@@ -160,15 +160,15 @@ public class BotGolemGameTest {
 		});
 	}
 
-	/** A turn to the world's way faces it (the user's: a golem may know north). */
+	/** A turn to north goes by its own heading (the user's): set down it believes it faces south, whichever way it does. */
 	@GameTest(maxTicks = 100)
-	public void aTurnToTheWorldsWayFacesIt(GameTestHelper helper) {
+	public void aTurnToNorthGoesByItsOwnHeading(GameTestHelper helper) {
 		List<Map<?, ?>> heard = new ArrayList<>();
 		BotGolem golem = golem(helper, doing(heard, "turn", "north"));
 		helper.runAfterDelay(1, () -> golem.board().pressPower());
 		helper.succeedWhen(() -> {
 			helper.assertTrue("turn".equals(last(heard)), "turned: " + heard);
-			helper.assertValueEqual(Math.round(Math.abs(net.minecraft.util.Mth.wrapDegrees(golem.getYRot()))), 180, "from east: north (180)");
+			helper.assertValueEqual(Math.round(net.minecraft.util.Mth.wrapDegrees(golem.getYRot())), 90, "from what it believes south, round to its north: from east, west (90)");
 		});
 	}
 

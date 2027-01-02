@@ -10,12 +10,11 @@ it, and stops it; it senses the six spaces round it; and it works with what's in
 uses it on a space (places a block, opens a door, presses a button), breaks blocks and hits mobs
 with it, and moves items in and out of a container. It says how each went.
 
-The robot knows nothing of where it is in the world: every face is named in its own frame,
-`front`, `back`, `left`, `right`, `up` and `down`, its left and right its own (as it turns and
-walks), and a block's direction it reads (a door's `facing`) is in that frame too. It does know
-north: `turn` can face it `north`, `south`, `east` or `west`.
-But it always knows exactly how far it is from where it started, as a real robot's odometry does:
-its [position](#where-it-is-its-position).
+Every face is named in the robot's own frame: `front`, `back`, `left`, `right`, `up` and `down`, its
+left and right its own (as it turns and walks), and a block's direction it reads (a door's `facing`)
+is in that frame too. It always knows how far it has come from where it was set down, as a real
+robot's odometry does: its [position](#where-it-is-its-position). It can't tell where in the world
+that is, or which way north is, until a program tells it.
 
 <div class="infobox" markdown="1">
 
@@ -117,7 +116,7 @@ busy (`falling`), its commands waiting, but for its flights: a tier 2 catches it
 thrusters, its legs dropped to fall on without it, `fly()` taking it back to where its last command
 left it. To catch it where it is, `stop()`, then `fly()`: the stop takes where it is as that point
 (it goes on falling), and the flight holds it there. A caught fall has no landing to say: its
-flight's result says it. Landed, its `drift` is the drop (`{forward = 0, right = 0, up = -5, heading = 0}`,
+flight's result says it. Landed, its `drift` is the drop (`{x = 0, y = -5, z = 0, heading = 0}`,
 five down). A fall moves where its last command left it nowhere: to go on from where it landed, a robot
 digging down calls `stop()` there.
 
@@ -126,9 +125,9 @@ digging down calls `stop()` there.
 another program drives for good, end that program first. Where it is becomes where its last command left it, a
 command running or not: the only thing that moves that point but a command. Its next command goes on from exactly where it stopped,
 on its legs as in the air (in the air it hovers there), its heading the nearest right angle. Where
-that is depends on when the stop came, so a move from there must still end squared: stopped at
-forward 0.6, `walk(4.4)` reaches 5, and `walk(4)` is refused. `walkTo` and `flyTo` go to an exact
-place from its origin whatever the stop did.
+that is depends on when the stop came, so a move from there must still end squared: stopped
+0.6 on from a block's middle, `walk(4.4)` reaches the fifth, and `walk(4)` is refused. `walkTo` and `flyTo` go to an exact
+place whatever the stop did.
 
 An action under way when its world is saved goes on after the load: given again as it was, from
 where its last command left it, it ends where it would have (a break going on from as far as it
@@ -152,7 +151,7 @@ whose actor is the robot waits, the crafting card's too, as the robot is what wo
 
 The field's carry is no move of its own, so its odometry never sees it: when it's down again, its
 origin has moved with it, and `position` reads as before. Like a robot picked up and set down
-elsewhere, it has to be told where it is (`setPosition`, from a fix) if that matters. Its own field
+elsewhere, it has to be told where it is (`setPosition`) if that matters. Its own field
 is how a tier 1 golem gets up a cliff: [the tree job](/hardware/bot-golem/) is carried up one, feeling its way
 with the field's moves (it can't look while it's held), and set down on the ledge.
 
@@ -182,7 +181,7 @@ arguments to its file:
 ```sh
 cd /sys/class/robotics/robotics0
 cat state                 # idle, walking, turning, breaking, flying, hovering, landing, falling or held
-cat position              # forward right up heading, from its origin
+cat position              # x y z heading
 echo 3 > methods/walk
 echo left > methods/turn  # waits for the walk to end
 echo > methods/stop
@@ -193,9 +192,9 @@ cat methods/fly           # what a method takes, and does
 |---|---|
 | `state` | what it's doing, a word |
 | `legs` | whether it has its legs on |
-| `position` | where it really is: forward, right, up and heading, from its origin. Written, it's `setPosition`'s call |
+| `position` | where it is: x, y, z and heading. Written, it's `setPosition`'s call |
 | `planned` | where its last command left it, the same way |
-| `drift` | how far it is from there, `-` when it isn't |
+| `drift` | how far it is from there, all 0 when it's there |
 | `pathfinding` | whether its moves find their way round things: write `true` or `false` |
 
 `/dev/robotics0`'s [ioctls](/mcos/dev/#a-devices-methods-are-its-ioctls) are the same methods, for a program that waits for several things at
@@ -214,7 +213,7 @@ Testing ... (interrupt to exit)
 2 actions event=walk action=1 ok=true
 4 actions event=turn action=3 ok=true
 6 actions event=walk action=5 call.args.1=5 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked
-7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove
+7 events event=notice drift.heading=90 drift.x=1.0 drift.y=0.0 drift.z=0.0 why=shove
 ```
 
 That's a walk and a turn done, a walk stopped by stone in front of it, and a shove a block to its left that
@@ -254,46 +253,43 @@ its last command left it. Its result, `walk`: `ok`, or not and why, on the middl
 last block it reached. It goes as far as it's told: nothing in the robot limits a walk's length. It fails with `bad_argument` (`expected =
 "squared"`: it wouldn't end squared), or with a fault, `part = "legs"` missing (on its thrusters).
 
-### walkTo(forward[, right[, up]]) → action
+### walkTo([x[, y[, z]]]) → action
 
-Walks, as `walk` does, to the block that many whole blocks from its origin, in the origin's
-frame: the numbers `position` gives. `walkTo(0, 0, 0)` goes home. Its result: `walkTo`. Fails with
+Walks, as `walk` does, to the block at `x`, `y`, `z`: whole numbers, as `position` gives them, each
+0 when not given. With no arguments it goes to its origin. Its result: `walkTo`. Fails with
 `bad_argument` (`expected = "integer"`) for a number that isn't whole (`walkTo(2.5)`).
 
 ### turn(way) → action
 
 Turns a right angle in place: `"left"` or `"right"`, or two, `"around"`, from the heading its last
-command left it; or to face the world's way, `"north"`, `"south"`, `"east"` or `"west"` (facing it
-already, it doesn't turn, and its result comes all the same). How fast it turns is a server setting
+command left it; or to face `"north"`, `"south"`, `"east"` or `"west"`, by its own heading (`position`'s:
+180, 0, -90 and 90; facing it already, it doesn't turn, and its result comes all the same). That's the
+world's north once it's been told [the way it faces](#where-it-is-its-position). How fast it turns is a server setting
 (see [Settings](/settings/#robot)).
-Its result: `turn`. It fails with `bad_argument` (`expected = "way"`) for anything else: its heading is always a right
-angle from its origin's.
+Its result: `turn`. It fails with `bad_argument` (`expected = "way"`) for anything else.
 
-### stop() → {forward, right, up, heading}
+### stop() → {x, y, z, heading}
 
 Stops what it's doing at once, where it is, with no centering (flying, it hovers there; a block it
 was breaking is left as it is): the action running ends, `stopped` (see [Stopped](#stopped)). With nothing running, no
 result. A fall isn't something it's doing, so `stop()` lets a fall go on. Where it is becomes where
 its last command left it, either way: its next command goes on from exactly there (its heading the
 nearest right angle), no squaring first; falling, a `fly()` then catches it there. Never waits.
-Answers where it really stopped, from its origin.
+Answers where it stopped, as `position` gives it.
 
-### position() → {forward, right, up, heading}
+### position() → {x, y, z, heading}
 
-Where its last command left it, from its origin, in the origin's frame: blocks forward, to the
-right and up, and its heading in degrees to the origin's right (0, 90, 180 or 270). It takes its turn, behind the action
-running, so it gives where that one left it. Where it really is, a shove included, is `get`'s. See
-[where it is](#where-it-is-its-position).
+Where its last command left it, in blocks, and the way it faced there, in degrees, as [the game's own
+coordinates](#where-it-is-its-position) go. It takes its turn, behind the action running, so it gives
+where that one left it. Where it is now, a shove included, is `get`'s.
 
-### setPosition([forward[, right[, up[, heading]]]]) → true
+### setPosition([x[, y[, z[, heading]]]]) → true
 
-Says where it is now: whole blocks forward, right and up from its origin, in the origin's frame,
-facing `heading` degrees to the origin's right (0, 90, 180 or 270). Its origin, in this dimension,
-moves to make it so, and `position` then gives exactly these numbers. Each is 0 when not given, so
-`setPosition()` makes where it stands the origin. It moves onto its block's middle and turns to the
-nearest right angle first. From a place you know in another frame (a map's, a GPS's fix), it gives
-`position` that frame: `setPosition(12, -3, 65, 90)` says "I'm 12 forward, 3 left and 65 up from
-the origin, facing its right". Fails with `bad_argument`: `expected = "integer"` for a
+Says where it is now, in whole blocks, and the way it faces: `heading` is 0 for south, 90 for west,
+180 for north and -90 for east. Each is 0 when not given, so `setPosition()` is
+`setPosition(0, 0, 0, 0)`. `position` then gives exactly these numbers, in this dimension. It moves
+onto its block's middle and turns to the nearest right angle first. `setPosition(120, 64, -300, 180)`
+says "I'm at 120, 64, -300, facing north". Fails with `bad_argument`: `expected = "integer"` for a
 coordinate, `"right_angle"` for the heading.
 
 ### setPathfinding(on) → true
@@ -417,10 +413,10 @@ tick they fire (a server setting: see [Settings](/settings/#power-cost)). It fli
 If its program ends while its thrusters hold it up, or its power runs out, it falls and powers off:
 its torso lies on the ground, off, to be picked up as a Tier 2 Bot Golem Torso.
 
-### flyTo(forward[, right[, up]]) → action
+### flyTo([x[, y[, z]]]) → action
 
-Flies, as `fly` does, to the point that many whole blocks from its origin, in the origin's frame.
-Its result: `flyTo`. Fails with `bad_argument` (`expected = "integer"`).
+Flies, as `fly` does, to the block at `x`, `y`, `z`: whole numbers, as `position` gives them, each 0
+when not given. Its result: `flyTo`. Fails with `bad_argument` (`expected = "integer"`).
 
 ### land([force]) → action
 
@@ -443,7 +439,7 @@ into an inventory, its own `use` too.
 Live, never waiting: what it's doing now (`idle`, `walking`, `turning`, `breaking`, `flying`,
 `hovering`, `landing`, `falling` or `held`), whether it stands on its legs, whether it
 finds its way round things, where it really is and where its last command left it (`planned`; each
-as `position` gives it), and how far it's away from there (`{forward, right, up, heading}`,
+as `position` gives it), and how far it's away from there (`{x, y, z, heading}`,
 `heading` the degrees it's turned to the right, negative to the left; all 0 when it's there, and while an action of its own runs: it's on its way). It answers while a field
 holds it too: a program can follow the carry.
 
@@ -455,24 +451,46 @@ actions went is in its results.
 
 ## Where it is: its position
 
-A robot always knows exactly how far it is from its origin, and which way it faces from the
-origin's way, as a real robot's odometry does: what it does itself (walking, flying, turning) moves
-its position. Not where it is in the world: no coordinates (`turn` can face it north, but its
-position is its origin's frame, never the world's).
+A robot's position is `{x, y, z, heading}`, in the game's own coordinates, the ones the debug screen (F3)
+shows: `x` grows to the east, `y` up and `z` to the south, in blocks, and the heading is the way it
+faces, in degrees.
 
-- **Its origin** is where it stood, on its block's middle, and the way it faced, a right angle. It's
-  set as the golem is set down (powered on or not), by `setPosition`, and in each dimension it first
-  comes to: each dimension keeps its own, so back in the overworld it has its old
-  origin again.
+| Facing | `heading` | `walk(1)` |
+|---|---|---|
+| south | 0 | `z` + 1 |
+| west | 90 | `x` - 1 |
+| north | 180 | `z` - 1 |
+| east | -90 | `x` + 1 |
+
+It's what the robot believes, as a real robot's odometry is: what it does itself (walking, flying,
+turning) moves it, and nothing else does. Set down, a robot believes it's at 0, 0, 0 with heading 0,
+whichever way it really faces. So until it's told better, its `z` is how far forward it is from where
+it was set down, and its "north" is behind the way it faced then. That's enough to work from home and back.
+
+To work in the world's coordinates, tell it where it is and the way it faces, with `setPosition`. The
+numbers are the debug screen's "Block" line as you stand where it does, with the heading from the table
+above, or all four are a [GPS card](/devices/gps-card/)'s:
+
+```lua
+local at = gps.get()
+robot.setPosition(at.x, at.y, at.z, at.heading)
+robot.wait(robot.walkTo(120, 64, -300))   -- the world's 120, 64, -300
+robot.wait(robot.turn("north"))           -- the world's north
+```
+
+- **Its origin** is the place its position is 0, 0, 0. It's where the golem was set down (on its
+  block's middle), or where `setPosition` puts it. Each dimension keeps its own, made as it first
+  comes there, so back in the overworld it has its old one again.
 - **Where its last command left it** is what its next command goes from; `position` gives it. A
   shove moves it away for a while (`get`'s `drift`), never that.
 - **It lasts**: through reboots, power cuts, shoves and saves. A field's carry takes its origin with it
   ([held in a field](#held-in-a-field)), all of it, a save while it's held too. It's lost when the golem is picked up (its item keeps no
   position): set down again, it has a new origin there.
-- **Its heading is always a right angle** from the origin's: a move begins by squaring it up, and
+- **Its heading is always a right angle**: a move begins by squaring it up, and
   ends by giving it back. A walk never turns: it strafes, even round things with pathfinding.
 
-So a program can always say where to go from home: `walkTo(3, 0, 5)`, or `walk` and check `position`.
+Places (`position`, `walkTo`, `flyTo`) are x, y and z; distances from the robot itself (`walk`, `fly`, where
+a scan's things are) are forward, right and up, however it's turned.
 
 ## Walking
 
@@ -531,7 +549,7 @@ goes however far it's told: only a search has a range.
 
 It goes the way it found as it found it. If it meets something there it didn't expect (a block
 placed in its way, a door shut, a thing it can't push), it says so, a notice, `{event = "notice", why = "blocked", name,
-face, position}` (`position` where it stood as it met it, from its origin, as `position` gives one),
+face, position}` (`position` where it stood as it met it, as `position` gives one),
 and looks again from there, the same way: it goes on, or its walk ends blocked. Something on its
 line it hadn't met yet isn't news: it just looks for a way round it. Its looking sees no things
 (they move), so a thing it can't push, staying on its way, it meets again on the same way, a notice
@@ -616,8 +634,8 @@ An action given while a field held it, and refused once it's let go, ends in the
 ### Drifted
 
 A turn or a swing given off its spot (see above) ends at once
-`{event = <method>, ok = false, why = "drifted", drift = {forward, right, up, heading}, call}`: its
-`drift` how far it is off where its last command left it, in its origin's frame, and how far it's turned from
+`{event = <method>, ok = false, why = "drifted", drift = {x, y, z, heading}, call}`: its
+`drift` how far it is off where its last command left it, and how far it's turned from
 the way it faced there (degrees to the right, negative to the left: a robot only turned has all but `heading` 0).
 
 ### Call
@@ -630,7 +648,7 @@ how far it got, in their terms:
 | Action | `progress` |
 |---|---|
 | `walk`, `fly` | `{forward, right, up}` done, from where its last command left it, in its own frame as it began |
-| `walkTo`, `flyTo` | where it got to, `{forward, right, up}` from its origin |
+| `walkTo`, `flyTo` | where it got to, `{x, y, z}` |
 | `turn` | degrees turned |
 | `land` | blocks come down |
 | `swing` | how far the block's break got, 0 to 1 |
@@ -650,7 +668,7 @@ What no program asked for, each `{event = "notice", why = ...}` in the `events` 
 
 | Notice | Other fields | When |
 |---|---|---|
-| `why = "shove"` | `drift` (`{forward, right, up, heading}`) | something knocked it away from where its last command left it, or turned it there, once the shove's over: it stays where it was put |
+| `why = "shove"` | `drift` (`{x, y, z, heading}`) | something knocked it away from where its last command left it, or turned it there, once the shove's over: it stays where it was put |
 | `why = "fall"` | `drift`, `below` (a block's id) | a fall it didn't ask for, on its legs, as it begins and as it lands (a caught fall: its flight's result says it); its `drift` then, and the block under it then, as it is |
 | `why = "held"` | `id` | a field took hold of it (`id`: that field's own; its robotics paused), and again once let go and down (`id = ""`: its robotics back, its origin carried) |
 | `why = "blocked"` | `name`, `face`, `position` | a pathfinding walk, going the way it found, met something that way didn't expect (`name` the block, `""` when no one block can be named; `face` its own that met it; `position` where it stood, as `position` gives one): it looks again for a way back onto its line, and goes on or ends blocked |
@@ -673,7 +691,7 @@ Fly up on its thrusters, look round, and land back on its legs:
 {% include robotics-fly.lua %}
 ```
 
-Walk somewhere and back home with `walkTo`, from its origin:
+Walk somewhere and back home with `walkTo`:
 
 ```lua
 {% include robotics-home.lua %}

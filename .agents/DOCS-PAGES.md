@@ -9,7 +9,7 @@ Hardware: `hardware/index.md`, `case.md` (tiers 1-3), `broken-case.md`, `screen.
   `disk-station.md`, `photomask.md`, `robotic-piston.md`, `bot-golem.md`, `charging-pad.md`
 Devices: `devices/index.md`, `terminal.md`, `disk.md`, `disk-station.md`, `eeprom.md`, `redstone-card.md`,
   `network-card.md`, `wlan-card.md`, `bluetooth-card.md`, `sound-card.md`, `internet-card.md`,
-  `operator-card.md`, `motion-sensor.md`, `audio-sensor.md`, `weather-sensor.md`, `robotic-piston.md`,
+  `operator-card.md`, `motion-sensor.md`, `audio-sensor.md`, `weather-sensor.md`, `gps-card.md`, `robotic-piston.md`,
   `robotics.md`, `charger.md`, `crafting-card.md`, `energy-field-card.md`
 mcos: `mcos/index.md`, `boot.md`, `filesystem.md`, `shell.md`, `dev.md`, `networking.md`,
   `services.md`, `programs.md` (writing programs), `sys-guide.md` (programming with `sys`), `sys-api.md`, `devices-library.md`, `threads.md`, `remote-shell.md`

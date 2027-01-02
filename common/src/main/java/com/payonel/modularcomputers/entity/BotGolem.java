@@ -168,18 +168,34 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 	private boolean pathfinding;
 	/**
 	 * Its origins, a dimension's each (by its id): where its position is measured from there, and the
-	 * way its forward is. Kept through reboots and shoves; lost when it's picked up (an item keeps none).
+	 * way it believes south is. Kept through reboots and shoves; lost when it's picked up (an item keeps none).
 	 */
 	private final Map<String, Origin> origins = new HashMap<>();
 
 	/**
-	 * An origin: a block's middle, and its frame's forward (a yaw, a right angle); and its plan there,
-	 * where its last command left it, in the origin's frame ({@code plan}: forward, right, up;
-	 * {@code heading}: degrees to the origin's right): what its commands are measured from.
+	 * An origin: a block's middle, and its frame, the game's axes as it believes them (x east, y up, z
+	 * south; {@code yaw}: the real yaw, a right angle, of what it believes is heading 0, south); and its
+	 * plan there, where its last command left it, in that frame ({@code plan}, {@code heading}: a yaw as
+	 * it believes it): what its commands are measured from. Its belief is the world's own after a
+	 * setPosition with the world's numbers.
 	 */
 	record Origin(Vec3 at, float yaw, Vec3 plan, float heading) {
 		Origin(Vec3 at, float yaw) {
 			this(at, yaw, Vec3.ZERO, 0);
+		}
+
+		/** A way in its frame, as the world's (its yaw a right angle: exact however far). */
+		Vec3 inWorld(Vec3 own) {
+			double sin = Math.rint(Math.sin(Math.toRadians(yaw)));
+			double cos = Math.rint(Math.cos(Math.toRadians(yaw)));
+			return new Vec3(own.x * cos - own.z * sin, own.y, own.x * sin + own.z * cos);
+		}
+
+		/** One of the world's, in its frame. */
+		Vec3 inOwn(Vec3 world) {
+			double sin = Math.rint(Math.sin(Math.toRadians(yaw)));
+			double cos = Math.rint(Math.cos(Math.toRadians(yaw)));
+			return new Vec3(world.x * cos + world.z * sin, world.y, world.z * cos - world.x * sin);
 		}
 
 		Origin planned(Vec3 plan, float heading) {
@@ -400,11 +416,11 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		}
 
 		@Override
-		public String walkTo(double forward, double right, double up) {
+		public String walkTo(double x, double y, double z) {
 			if (!legs()) {
 				return RoboticsDevice.NO_LEGS; // (refused before it turns)
 			}
-			Vec3 to = fromOrigin(forward, right, up);
+			Vec3 to = fromOrigin(new Vec3(x, y, z));
 			Vec3 plan = planPoint();
 			face(planYaw()); // (its frame's: its plan's heading)
 			Vec3 d = to.subtract(plan);
@@ -416,7 +432,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 
 		@Override
 		public double toward(com.payonel.modularcomputers.device.Face way) {
-			return Mth.wrapDegrees(Direction.valueOf(way.name()).toYRot() - planYaw()); // (from its plan's heading)
+			return Mth.wrapDegrees(Direction.valueOf(way.name()).toYRot() - origin().heading()); // (by its own heading, the user's: a belief)
 		}
 
 		@Override
@@ -462,14 +478,14 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		}
 
 		@Override
-		public String flyTo(double forward, double right, double up) {
+		public String flyTo(double x, double y, double z) {
 			if (noThrusters() != null) {
 				return noThrusters();
 			}
 			if (EnergyField.held(BotGolem.this)) {
 				return RoboticsDevice.HELD;
 			}
-			Vec3 to = fromOrigin(forward, right, up).add(0, LEG_HEIGHT, 0); // (its torso's height, its feet there)
+			Vec3 to = fromOrigin(new Vec3(x, y, z)).add(0, LEG_HEIGHT, 0); // (its torso's height, its feet there)
 			if (noWay(to)) {
 				return blockedSoon(to); // (no way there: blocked at once, before it does anything, its legs left on)
 			}
@@ -503,12 +519,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 			if (frozen) {
 				return; // (a field holds it: its plan as it was, the carry moving its origin)
 			}
-			Map<String, Object> at = positionFromOrigin();
-			double forward = ((Number) at.get("forward")).doubleValue();
-			double right = ((Number) at.get("right")).doubleValue();
-			double up = ((Number) at.get("up")).doubleValue();
-			float heading = rightAngle(((Number) at.get("heading")).floatValue());
-			origins.put(dimension(), origin().planned(new Vec3(forward, right, up), Mth.positiveModulo(heading, 360f)));
+			origins.put(dimension(), origin().planned(place(), (float) heading(rightAngle((float) believedHeading()))));
 		}
 
 		@Override
@@ -542,8 +553,8 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		}
 
 		@Override
-		public String setPosition(long forward, long right, long up, int heading) {
-			BotGolem.this.setPosition(forward, right, up, heading);
+		public String setPosition(long x, long y, long z, int heading) {
+			BotGolem.this.setPosition(x, y, z, heading);
 			return null;
 		}
 
@@ -962,7 +973,7 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		robotics.fallEnds(driftNow(), blockBelow()); // (where its last command left it stays: a fall moves it nowhere, only a stop does, the user's)
 	}
 
-	/** How far it's off where its last command left it now, {forward, right, up, heading} in its origin's frame (all 0: there). */
+	/** How far it's off where its last command left it now, {x, y, z, heading} in its origin's frame (all 0: there). */
 	private Map<String, Object> driftNow() {
 		Map<String, Object> off = offPlan();
 		return off != null ? off : com.payonel.modularcomputers.device.Buffered.NO_DRIFT;
@@ -1022,23 +1033,40 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 
 	/**
 	 * Says where it is here (moved onto its block's middle, turned to the nearest right angle):
-	 * {@code forward}, {@code right}, {@code up} blocks from its origin, facing {@code heading} degrees
-	 * to the origin's right (a right angle), its origin moved to make it so: all 0, its origin where it is.
+	 * {@code x}, {@code y}, {@code z} blocks from its origin, facing {@code heading} (a yaw, as the
+	 * game's: 0 south, 90 west; a right angle), its origin moved and turned to make it so: all 0, its
+	 * origin where it is, the way it faces its south.
 	 */
-	public void setPosition(long forward, long right, long up, int heading) {
+	public void setPosition(long x, long y, long z, int heading) {
 		Vec3 middle = middle();
 		setPos(middle.x, getY(), middle.z);
 		face(rightAngle(getYRot()));
-		float originYaw = Mth.positiveModulo(getYRot() - heading, 360f);
-		float yaw = originYaw * Mth.DEG_TO_RAD;
-		Vec3 offset = new Vec3(-Mth.sin(yaw) * forward - Mth.cos(yaw) * right, up, Mth.cos(yaw) * forward - Mth.sin(yaw) * right);
-		origins.put(dimension(), new Origin(new Vec3(middle.x, feet(), middle.z).subtract(offset), originYaw, new Vec3(forward, right, up), heading));
+		Vec3 at = new Vec3(x, y, z);
+		float yaw = Mth.positiveModulo(getYRot() - heading, 360f);
+		Origin turned = new Origin(Vec3.ZERO, yaw); // (its frame, to say how far its origin is)
+		origins.put(dimension(), new Origin(new Vec3(middle.x, feet(), middle.z).subtract(turned.inWorld(at)), yaw, at, (float) heading(heading)));
+	}
+
+	/** A heading as the game's debug screen says one: over -180, to 180 (0 south, 90 west, 180 north, -90 east). */
+	private static double heading(double degrees) {
+		double wrapped = Mth.wrapDegrees(degrees);
+		return wrapped == -180 ? 180 : wrapped;
+	}
+
+	/** The way it faces, as it believes it. */
+	private double believedHeading() {
+		return heading(getYRot() - origin().yaw());
+	}
+
+	/** Where it is (its feet), in its origin's frame. */
+	private Vec3 place() {
+		Origin origin = origin();
+		return tidy(origin.inOwn(new Vec3(getX(), feet(), getZ()).subtract(origin.at())));
 	}
 
 	/** Its plan's point here (its feet's), in the world. */
 	private Vec3 planPoint() {
-		Origin origin = origin();
-		return fromOrigin(origin.plan().x, origin.plan().y, origin.plan().z);
+		return fromOrigin(origin().plan());
 	}
 
 	/** Its plan's heading, as a yaw (a right angle). */
@@ -1047,47 +1075,39 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		return Mth.wrapDegrees(origin.yaw() + origin.heading()); // (as the game keeps a yaw: -180 to 180)
 	}
 
-	/** Its plan, from its origin: {forward, right, up, heading} (the robotics device's position). */
+	/** Its plan, from its origin: {x, y, z, heading} (the robotics device's position). */
 	public Map<String, Object> plannedFromOrigin() {
-		Origin origin = origin();
-		Map<String, Object> plan = new LinkedHashMap<>();
-		plan.put("forward", tidy(origin.plan().x));
-		plan.put("right", tidy(origin.plan().y));
-		plan.put("up", tidy(origin.plan().z));
-		plan.put("heading", tidy(Mth.positiveModulo(origin.heading(), 360f)));
-		return plan;
+		return said(origin().plan(), heading(origin().heading()));
+	}
+
+	/** A place, or how far from one, as a program's told it: {x, y, z, heading}. */
+	private static Map<String, Object> said(Vec3 at, double heading) {
+		Map<String, Object> place = new LinkedHashMap<>();
+		place.put("x", tidy(at.x));
+		place.put("y", tidy(at.y));
+		place.put("z", tidy(at.z));
+		place.put("heading", tidy(heading));
+		return place;
 	}
 
 	/** Its plan becomes where it is now: a command ended there. */
 	void replan() {
-		Map<String, Object> at = positionFromOrigin();
-		double heading = ((Number) at.get("heading")).doubleValue();
-		origins.put(dimension(), origin().planned(new Vec3(((Number) at.get("forward")).doubleValue(), ((Number) at.get("right")).doubleValue(),
-			((Number) at.get("up")).doubleValue()), (float) heading));
+		origins.put(dimension(), origin().planned(place(), (float) believedHeading()));
 	}
 
-	/** How far it's off its plan, {forward, right, up, heading} in the origin's frame, or null when it's on it (or a command runs: it's on its way). */
+	/** How far it's off its plan, {x, y, z, heading} in the origin's frame, or null when it's on it (or a command runs: it's on its way). */
 	Map<String, Object> drift() {
 		return robotics.busy() ? null : offPlan();
 	}
 
-	/** How far it's off where its last command left it, {forward, right, up, heading} in the origin's frame (heading: degrees turned to the right, -180 to 180), or null when it's there (a command running or not). */
+	/** How far it's off where its last command left it, {x, y, z, heading} in the origin's frame (heading: degrees turned to the right, over -180 to 180), or null when it's there (a command running or not). */
 	private Map<String, Object> offPlan() {
-		Origin origin = origin();
-		Map<String, Object> at = positionFromOrigin();
-		double forward = ((Number) at.get("forward")).doubleValue() - origin.plan().x;
-		double right = ((Number) at.get("right")).doubleValue() - origin.plan().y;
-		double up = ((Number) at.get("up")).doubleValue() - origin.plan().z;
-		double turned = Mth.wrapDegrees(getYRot() - planYaw());
-		if (Math.abs(forward) <= OFF_PLAN && Math.abs(right) <= OFF_PLAN && Math.abs(up) <= OFF_PLAN && Math.abs(turned) <= OFF_HEADING) {
+		Vec3 off = place().subtract(origin().plan());
+		double turned = heading(getYRot() - planYaw());
+		if (Math.abs(off.x) <= OFF_PLAN && Math.abs(off.y) <= OFF_PLAN && Math.abs(off.z) <= OFF_PLAN && Math.abs(turned) <= OFF_HEADING) {
 			return null;
 		}
-		Map<String, Object> drift = new LinkedHashMap<>();
-		drift.put("forward", tidy(forward));
-		drift.put("right", tidy(right));
-		drift.put("up", tidy(up));
-		drift.put("heading", tidy(turned));
-		return drift;
+		return said(off, turned);
 	}
 
 	/** Why a step can't be taken: blocked, by the block in the way (air too), met on its own face. */
@@ -1140,20 +1160,12 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		return right >= 0 ? "right" : "left";
 	}
 
-	/** Where it is from its origin, in the origin's frame: {forward, right, up, heading} (the robotics device's position). */
+	/** Where it is from its origin, in the origin's frame: {x, y, z, heading} (the robotics device's position). */
 	public Map<String, Object> positionFromOrigin() {
-		Origin origin = origin();
-		Vec3 d = new Vec3(getX(), feet(), getZ()).subtract(origin.at());
-		float yaw = origin.yaw() * Mth.DEG_TO_RAD;
-		Map<String, Object> position = new LinkedHashMap<>();
-		position.put("forward", tidy(d.dot(new Vec3(-Mth.sin(yaw), 0, Mth.cos(yaw)))));
-		position.put("right", tidy(d.dot(new Vec3(-Mth.cos(yaw), 0, -Mth.sin(yaw)))));
-		position.put("up", tidy(d.y));
-		position.put("heading", tidy(Mth.positiveModulo(getYRot() - origin.yaw(), 360f)));
-		return position;
+		return said(place(), believedHeading());
 	}
 
-	/** A position's number: whole when it's within a hair of whole (a sine's rounding isn't a program's business). */
+	/** A position's number: whole when it's within a hair of whole (rounding isn't a program's business). */
 	private static Object tidy(double value) {
 		double whole = Math.rint(value);
 		if (Math.abs(value - whole) < HAIR) {
@@ -1162,14 +1174,17 @@ public final class BotGolem extends PathfinderMob implements BoardHolder, MenuPr
 		return value;
 	}
 
+	private static Vec3 tidy(Vec3 at) {
+		return new Vec3(((Number) tidy(at.x)).doubleValue(), ((Number) tidy(at.y)).doubleValue(), ((Number) tidy(at.z)).doubleValue());
+	}
+
 	/** How near a whole number a position's counts as it, in blocks or degrees. */
 	private static final double HAIR = 1e-6;
 
-	/** The point {@code forward}, {@code right} and {@code up} blocks from its origin, in the origin's frame. */
-	private Vec3 fromOrigin(double forward, double right, double up) {
+	/** The world's point that's {@code at} in its origin's frame. */
+	private Vec3 fromOrigin(Vec3 at) {
 		Origin origin = origin();
-		float yaw = origin.yaw() * Mth.DEG_TO_RAD;
-		return origin.at().add(-Mth.sin(yaw) * forward - Mth.cos(yaw) * right, up, Mth.cos(yaw) * forward - Mth.sin(yaw) * right);
+		return origin.at().add(origin.inWorld(at));
 	}
 
 	/** A move begins: what it was doing stops, and it faces the nearest right angle (given back as it ends). */

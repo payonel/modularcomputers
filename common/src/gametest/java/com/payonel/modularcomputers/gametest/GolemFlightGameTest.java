@@ -133,14 +133,14 @@ public class GolemFlightGameTest {
 			.thenExecuteAfter(1, () -> {
 				golem.robotics().stop(args());
 				java.util.Map<?, ?> live = (java.util.Map<?, ?>) ((java.util.Map<?, ?>) golem.robotics().get(args()).first()).get("position");
-				stoppedAt[0] = ((Number) live.get("up")).doubleValue();
+				stoppedAt[0] = ((Number) live.get("y")).doubleValue();
 				helper.assertTrue(stoppedAt[0] > 0 && stoppedAt[0] < HIGH, "stopped on the way up: " + stoppedAt[0]);
 				events.clear();
 				golem.robotics().fly(args(0.0, 0.0, HIGH - stoppedAt[0])); // (the rest of the way)
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("fly")), "up the rest: " + events))
 			.thenExecute(() -> same(helper, golem.robotics().position(args()).first(),
-				java.util.Map.of("forward", 0L, "right", 0L, "up", (long) HIGH, "heading", 0L), "squared, where it was going"))
+				java.util.Map.of("x", 0L, "y", (long) HIGH, "z", 0L, "heading", 0L), "squared, where it was going"))
 			.thenSucceed();
 	}
 
@@ -369,13 +369,13 @@ public class GolemFlightGameTest {
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("fly")), "back up: " + events))
 			.thenExecute(() -> {
-				same(helper, golem.robotics().position(args()).first(), java.util.Map.of("forward", 2L, "right", 0L, "up", 2L, "heading", 0L), "where its last command left it");
+				same(helper, golem.robotics().position(args()).first(), java.util.Map.of("x", 0L, "y", 2L, "z", 2L, "heading", 0L), "where its last command left it");
 				helper.assertTrue(notices(events, "fall") == 1, "caught: no landing to say, its flight says it: " + events);
 			})
 			.thenWaitUntil(() -> helper.assertTrue(legs(helper).size() == 1 && legs(helper).getFirst().onGround(), "its legs down below"))
 			.thenExecute(() -> {
 				events.clear();
-				golem.robotics().flyTo(args(6L, 0L, 2L)); // (out of its legs' reach)
+				golem.robotics().flyTo(args(0L, 2L, 6L)); // (out of its legs' reach)
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("flyTo")), "away from its legs: " + events))
 			.thenExecute(() -> {
@@ -399,7 +399,7 @@ public class GolemFlightGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("fly")), "up: " + events))
 			.thenExecute(() -> {
 				events.clear();
-				golem.robotics().flyTo(args(2L, 0L, 1L)); // (over its legs, down where they fell)
+				golem.robotics().flyTo(args(0L, 1L, 2L)); // (over its legs, down where they fell)
 			})
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("flyTo")), "over its legs: " + events))
 			.thenExecute(() -> {
@@ -569,8 +569,8 @@ public class GolemFlightGameTest {
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(java.util.Map.of("event", "notice", "why", "held", "id", "")), "down, and thawed: " + events))
 			.thenWaitUntil(() -> helper.assertTrue(events.contains(event("turn")), "let go, its turn went: " + events))
 			.thenExecute(() -> {
-				same(helper, golem.robotics().position(args()).first(), java.util.Map.of("forward", ((java.util.Map<?, ?>) before[0]).get("forward"),
-					"right", ((java.util.Map<?, ?>) before[0]).get("right"), "up", ((java.util.Map<?, ?>) before[0]).get("up"), "heading", 90L),
+				same(helper, golem.robotics().position(args()).first(), java.util.Map.of("x", ((java.util.Map<?, ?>) before[0]).get("x"),
+					"y", ((java.util.Map<?, ?>) before[0]).get("y"), "z", ((java.util.Map<?, ?>) before[0]).get("z"), "heading", 90L),
 					"its position reads as before (the carry moved its origin), turned right");
 				helper.assertTrue(!golem.blockPosition().equals(from[0]), "though it's somewhere else: " + golem.blockPosition());
 			})

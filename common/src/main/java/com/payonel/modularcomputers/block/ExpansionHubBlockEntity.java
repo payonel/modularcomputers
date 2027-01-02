@@ -104,6 +104,10 @@ public final class ExpansionHubBlockEntity extends CardHolderBlockEntity {
 		// Minecraft writes only chunks marked changed: its cards' events and settings change as they're used.
 		card.onChange(() -> ChunkMarks.changed(level, worldPosition));
 		card.frontFrom(() -> com.payonel.modularcomputers.device.Face.of(getBlockState().getValue(ExpansionHubBlock.FACING).getName()));
+		if (card instanceof com.payonel.modularcomputers.device.GpsCard gps) {
+			gps.placeFrom(() -> com.payonel.modularcomputers.device.GpsCard.Place.facing(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
+				getBlockState().getValue(ExpansionHubBlock.FACING).toYRot()));
+		}
 		if (card instanceof com.payonel.modularcomputers.device.FieldCard field) {
 			field.projectorIn(new com.payonel.modularcomputers.entity.FieldProjector(field, () -> (net.minecraft.server.level.ServerLevel) level,
 				this::frame, () -> null));

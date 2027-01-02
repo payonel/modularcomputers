@@ -13,8 +13,8 @@ import java.util.Map;
 /**
  * A robot's robotics device (user design, 2026-10-24): its body's motors, soldered onto its board,
  * the only way it moves (a robot never acts on its own). It walks to a point given relative to
- * itself, in its own frame (forward, right, up: it knows nothing of where it is, as a robot
- * without a GPS), turns in place, and stops. It senses the six spaces round it, named in its own
+ * itself, in its own frame (forward, right, up), or to a place (x, y, z, by the position it believes:
+ * {@code setPosition} makes that the world's), turns in place, and stops. It senses the six spaces round it, named in its own
  * frame ({@link #FACES}; it can turn to face north, south, east or west, but names no face by
  * them), and works with what's in its hand: uses it on a space
  * (places a block, opens a door, presses a button), breaks a block with it (in a player's time), and
@@ -83,7 +83,7 @@ public final class RoboticsDevice implements Device, Buffered {
 
 		/**
 		 * The degrees to turn (to its right; negative: its left) from the heading its last command left
-		 * it to face {@code way}, one of the world's (north, south, east, west); NaN when it can't tell.
+		 * it to face {@code way} (north, south, east, west), by its own heading (0 is south); NaN when it can't tell.
 		 */
 		default double toward(Face way) {
 			return Double.NaN;
@@ -111,27 +111,27 @@ public final class RoboticsDevice implements Device, Buffered {
 			return NO_THRUSTERS;
 		}
 
-		/** Starts walking to the point {@code forward}, {@code right}, {@code up} from its origin, in the origin's frame: null, or why not. */
-		default String walkTo(double forward, double right, double up) {
+		/** Starts walking to the point {@code x}, {@code y}, {@code z} from its origin, in the origin's frame: null, or why not. */
+		default String walkTo(double x, double y, double z) {
 			return NO_POSITION;
 		}
 
-		/** Starts flying to the point {@code forward}, {@code right}, {@code up} from its origin, in the origin's frame: null, or why not. */
-		default String flyTo(double forward, double right, double up) {
+		/** Starts flying to the point {@code x}, {@code y}, {@code z} from its origin, in the origin's frame: null, or why not. */
+		default String flyTo(double x, double y, double z) {
 			return NO_POSITION;
 		}
 
-		/** Where it really is from its origin, in the origin's frame: {forward, right, up, heading}. */
+		/** Where it really is from its origin, in the origin's frame: {x, y, z, heading}. */
 		default Result position() {
 			return Buffered.missing("position");
 		}
 
-		/** Its plan: where its last command left it, from its origin: {forward, right, up, heading}. */
+		/** Its plan: where its last command left it, from its origin: {x, y, z, heading}. */
 		default Result planned() {
 			return position();
 		}
 
-		/** How far its body is off its plan, {forward, right, up} (the origin's frame), or null when it's on it. */
+		/** How far its body is off its plan, {x, y, z, heading} (the origin's frame), or null when it's on it. */
 		default Map<String, Object> drift() {
 			return null;
 		}
@@ -183,11 +183,11 @@ public final class RoboticsDevice implements Device, Buffered {
 		}
 
 		/**
-		 * Says where it is now (on its block's middle, facing the nearest right angle): {@code forward},
-		 * {@code right}, {@code up} from its origin, facing {@code heading} (degrees to the origin's
-		 * right, a right angle), its origin moved to make it so: null, or why not.
+		 * Says where it is now (on its block's middle, facing the nearest right angle): {@code x},
+		 * {@code y}, {@code z} from its origin, facing {@code heading} (as the game's: 0 south, 90 west; a
+		 * right angle), its origin moved to make it so: null, or why not.
 		 */
-		default String setPosition(long forward, long right, long up, int heading) {
+		default String setPosition(long x, long y, long z, int heading) {
 			return NO_POSITION;
 		}
 
@@ -331,7 +331,7 @@ public final class RoboticsDevice implements Device, Buffered {
 	private record Move(double[] by, com.payonel.modularcomputers.runtime.Failure why) {
 	}
 
-	/** Arguments 0 to 2 (forward, right, up; 0 when not given). */
+	/** Arguments 0 to 2 (forward, right, up, or a place's x, y, z; 0 when not given). */
 	private static double[] numbers(Arguments args) {
 		double[] at = new double[3];
 		for (int i = 0; i < at.length; i++) {
@@ -362,26 +362,26 @@ public final class RoboticsDevice implements Device, Buffered {
 	private Move squared(Arguments args, double[] by, boolean flight) {
 		Result from = body.planned();
 		Map<?, ?> at = from.failed() || !(from.first() instanceof Map<?, ?> map) ? Map.of() : map;
-		double forward = coordinate(at, "forward");
-		double right = coordinate(at, "right");
-		double up = coordinate(at, "up");
+		double x = coordinate(at, "x");
+		double y = coordinate(at, "y");
+		double z = coordinate(at, "z");
 		int quarter = (int) Math.floorMod(Math.round(coordinate(at, "heading") / 90), 4);
-		// Its frame into the origin's: its heading a right angle to the origin's right.
+		// Its frame into the origin's: facing 0 its forward is +z and its right -x, turning with its heading.
 		int cos = QUARTER_COS[quarter];
 		int sin = QUARTER_COS[(quarter + 3) % 4];
-		double[] end = {forward + by[0] * cos - by[1] * sin, right + by[0] * sin + by[1] * cos, flight ? up + by[2] : by[2]};
+		double[] end = {z + by[0] * cos - by[1] * sin, x - by[0] * sin - by[1] * cos, flight ? y + by[2] : by[2]};
 		double[] whole = new double[end.length];
 		for (int i = 0; i < end.length; i++) {
 			whole[i] = Math.rint(end[i]);
 			if (Math.abs(end[i] - whole[i]) >= SQUARED) {
-				// (the argument that moves it along that axis of its origin's: a quarter turn swaps forward and right)
+				// (the argument that moves it along that axis of its origin's, z then x: a quarter turn swaps forward and right)
 				int argument = i == 2 ? 3 : (cos != 0) == (i == 0) ? 1 : 2;
 				return new Move(null, com.payonel.modularcomputers.runtime.Failure.badArgument(argument, args.get(argument - 1), SQUARED_END)); // (as given)
 			}
 		}
-		double ahead = whole[0] - forward;
-		double aside = whole[1] - right;
-		return new Move(new double[] {ahead * cos + aside * sin, aside * cos - ahead * sin, flight ? whole[2] - up : whole[2]}, null);
+		double south = whole[0] - z;
+		double east = whole[1] - x;
+		return new Move(new double[] {south * cos - east * sin, 0 - east * cos - south * sin, flight ? whole[2] - y : whole[2]}, null);
 	}
 
 	/** A quarter turn's cosine, for each of the four (0, 90, 180, 270 degrees). */
@@ -481,23 +481,23 @@ public final class RoboticsDevice implements Device, Buffered {
 	/**
 	 * The command running's call: {args, progress}, its arguments as given and how far it got, in
 	 * their terms (the user's): a walk's or a flight's {forward, right, up} done, in its own frame
-	 * as it began; a walkTo's or flyTo's where it is, from its origin; a turn's degrees turned; a
+	 * as it began; a walkTo's or flyTo's where it is, {x, y, z} from its origin; a turn's degrees turned; a
 	 * landing's blocks come down; a swing's break so far, 0 to 1.
 	 */
 	private Map<String, Object> call() {
 		Object progress = 0L;
 		Result now = body.position();
 		if (startedAt != null && !now.failed() && now.first() instanceof Map<?, ?> at) {
-			double df = number(at.get("forward")) - number(startedAt.get("forward"));
-			double dr = number(at.get("right")) - number(startedAt.get("right"));
-			double du = number(at.get("up")) - number(startedAt.get("up"));
+			double dx = number(at.get("x")) - number(startedAt.get("x"));
+			double dy = number(at.get("y")) - number(startedAt.get("y"));
+			double dz = number(at.get("z")) - number(startedAt.get("z"));
 			double heading = Math.toRadians(number(startedAt.get("heading")));
 			progress = switch (String.valueOf(active)) {
-				case "walk", "fly" -> java.util.List.of(tidy(df * Math.cos(heading) + dr * Math.sin(heading)),
-					tidy(-df * Math.sin(heading) + dr * Math.cos(heading)), tidy(du));
-				case "walkTo", "flyTo" -> java.util.List.of(tidy(number(at.get("forward"))), tidy(number(at.get("right"))), tidy(number(at.get("up"))));
+				case "walk", "fly" -> java.util.List.of(tidy(dz * Math.cos(heading) - dx * Math.sin(heading)),
+					tidy(-dx * Math.cos(heading) - dz * Math.sin(heading)), tidy(dy));
+				case "walkTo", "flyTo" -> java.util.List.of(tidy(number(at.get("x"))), tidy(number(at.get("y"))), tidy(number(at.get("z"))));
 				case "turn" -> tidy(net.minecraft.util.Mth.wrapDegrees(number(at.get("heading")) - number(startedAt.get("heading"))));
-				case "land" -> tidy(-du);
+				case "land" -> tidy(-dy);
 				case "swing" -> tidy(body.breaking());
 				default -> 0L;
 			};
@@ -560,7 +560,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		}
 	}
 
-	@Method(doc = "walkTo(forward[, right[, up]]): walks to the block that many whole blocks from its origin (bad_argument, expected integer: when one isn't), in the origin's frame (as position gives them), as walk does. An action: its number at once (its result: walkTo, ok, or not and why), or false and why")
+	@Method(doc = "walkTo([x[, y[, z]]]): walks to the block at x, y, z, whole numbers (bad_argument, expected integer: when one isn't), 0 when not given, from its origin (as position gives them), as walk does. An action: its number at once (its result: walkTo, ok, or not and why), or false and why")
 	public Result walkTo(Arguments args) {
 		Move to = integers(args);
 		if (to.why() != null) {
@@ -570,9 +570,8 @@ public final class RoboticsDevice implements Device, Buffered {
 		return waits != null ? waits : start("walkTo", body.walkTo(to.by()[0], to.by()[1], to.by()[2]));
 	}
 
-	@Method(doc = "flyTo(forward[, right[, up]]): (a tier 2 golem's) flies to the point that many whole blocks from its origin (bad_argument, expected integer: when one isn't), in the origin's frame (as position gives them), as fly does. An action: its number at once (its result: flyTo, ok, or not and why), or false and why")
+	@Method(doc = "flyTo([x[, y[, z]]]): (a tier 2 golem's) flies to the block at x, y, z, whole numbers (bad_argument, expected integer: when one isn't), 0 when not given, from its origin (as position gives them), as fly does. An action: its number at once (its result: flyTo, ok, or not and why), or false and why")
 	public Result flyTo(Arguments args) {
-		args.checkNumber(0);
 		Move to = integers(args);
 		if (to.why() != null) {
 			return Result.fail(to.why());
@@ -581,12 +580,12 @@ public final class RoboticsDevice implements Device, Buffered {
 		return waits != null ? waits : start("flyTo", body.flyTo(to.by()[0], to.by()[1], to.by()[2]));
 	}
 
-	@Method(doc = "position(): where its last command left it (what its next command goes from), from its origin, in the origin's frame: {forward, right, up, heading} (blocks; heading in degrees to the origin's right: 0, 90, 180 or 270). A command: it waits behind the one running. (Where it really is, a shove away from there included: get.) The origin is set where it stands as it's set down, in each dimension it first comes to, and by setPosition; kept through reboots and shoves, each dimension's its own, carried with it by a field; lost only when it's picked up")
+	@Method(doc = "position(): where its last command left it (what its next command goes from), from its origin: {x, y, z, heading}, in blocks and degrees, as the game's own: x east, y up, z south; heading 0 south, 90 west, 180 north, -90 east. They're what it believes: set down, it's at 0, 0, 0 with heading 0, whichever way it faces, and setPosition tells it better. A command: it waits behind the one running. (Where it is now, a shove away from there included: get.) Its origin is set where it stands as it's set down, in each dimension it first comes to, and by setPosition; kept through reboots and shoves, each dimension's its own, carried with it by a field; lost only when it's picked up")
 	public Result position(Arguments args) {
 		return body.planned();
 	}
 
-	@Method(doc = "setPosition([forward[, right[, up[, heading]]]]): says where it is now, in whole blocks from its origin, facing heading (degrees to the origin's right: 0, 90, 180 or 270), its origin (in this dimension) moved to make it so: position then gives exactly these; all 0 when not given: its origin where it is. It moves onto its block's middle and turns to the nearest right angle first. (A place known in another frame, a GPS's fix say, gives position that frame.)")
+	@Method(doc = "setPosition([x[, y[, z[, heading]]]]): says where it is now, in whole blocks, and the way it faces, heading (a right angle: 0 south, 90 west, 180 north, -90 east), each 0 when not given, its origin (in this dimension) moved to make it so: position then gives exactly these. It moves onto its block's middle and turns to the nearest right angle first. Given the world's own numbers (a GPS card's, or the debug screen's), its places and its turns are the world's")
 	public Result setPosition(Arguments args) {
 		Move given = integers(args);
 		if (given.why() != null) {
@@ -607,10 +606,10 @@ public final class RoboticsDevice implements Device, Buffered {
 		return Result.ok();
 	}
 
-	/** The world's ways a turn can face (the user's, 2026-10-29: a golem may know north). */
+	/** The ways a turn can face by its own heading (the user's: what it believes, as its position). */
 	private static final java.util.Set<String> CARDINALS = java.util.Set.of("north", "south", "east", "west");
 
-	@Method(doc = "turn(way): turns a right angle in place, \"left\" or \"right\", or two, \"around\"; or to face the world's way, \"north\", \"south\", \"east\" or \"west\" (facing it already: no turn, its result all the same). An action: its number at once (its result: turn), or false and why")
+	@Method(doc = "turn(way): turns a right angle in place, \"left\" or \"right\", or two, \"around\"; or to face \"north\", \"south\", \"east\" or \"west\" by its own heading (position's: 180, 0, -90, 90; facing it already: no turn, its result all the same). An action: its number at once (its result: turn), or false and why")
 	public Result turn(Arguments args) {
 		double degrees;
 		Object way = args.get(0);
@@ -641,7 +640,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		return started;
 	}
 
-	@Method(doc = "stop(): stops what it's doing at once, where it is, no centering (flying, it hovers there; a block it was breaking is left as it is; falling, its fall goes on): the command running ends, stopped. Where its last command left it becomes where it is now, a command running or not (the only thing that moves it there: a shove or a fall doesn't): its next command goes on from exactly there, on its legs as in the air (its heading the nearest right angle), no squaring first. Falling, a fly() then catches it there. Never waits; answers where it really stopped, {forward, right, up, heading} from its origin")
+	@Method(doc = "stop(): stops what it's doing at once, where it is, no centering (flying, it hovers there; a block it was breaking is left as it is; falling, its fall goes on): the command running ends, stopped. Where its last command left it becomes where it is now, a command running or not (the only thing that moves it there: a shove or a fall doesn't): its next command goes on from exactly there, on its legs as in the air (its heading the nearest right angle), no squaring first. Falling, a fly() then catches it there. Never waits; answers where it stopped, {x, y, z, heading}, as position gives it")
 	public Result stop(Arguments args) {
 		stopCall = active == null ? null : call(); // (how far it got, before its body stops: a break's progress goes with it)
 		if (!body.falling()) {
@@ -782,7 +781,7 @@ public final class RoboticsDevice implements Device, Buffered {
 		changed();
 	}
 
-	@Method(doc = "get(): live, never waiting: {state, legs, pathfinding, position, planned, drift}: what it's doing now (idle, walking, turning, breaking, flying, hovering, landing, falling or held), whether it stands on its legs, whether it finds its way round things, where it really is and where its last command left it (planned; each as position gives it), and how far it's away from there ({forward, right, up, heading}, heading the degrees it's turned to the right, negative to the left; all 0 when it's there)")
+	@Method(doc = "get(): live, never waiting: {state, legs, pathfinding, position, planned, drift}: what it's doing now (idle, walking, turning, breaking, flying, hovering, landing, falling or held), whether it stands on its legs, whether it finds its way round things, where it really is and where its last command left it (planned; each as position gives it), and how far it's away from there ({x, y, z, heading}, heading the degrees it's turned to the right, negative to the left; all 0 when it's there)")
 	public Result get(Arguments args) {
 		Map<String, Object> now = new LinkedHashMap<>();
 		now.put("state", state());

@@ -21,6 +21,8 @@ public enum CardKind {
 	MOTION_SENSOR(DeviceType.MOTION),
 	AUDIO_SENSOR(DeviceType.HEARING),
 	WEATHER_SENSOR(DeviceType.WEATHER),
+	/** Says where it is in the world, and the way it faces. */
+	GPS(DeviceType.GPS),
 	/** Storage and a 3x3 crafting grid; programs work it through a robot's robotics. */
 	CRAFTING(DeviceType.CRAFTING),
 	/** Suspends a creature or an item in a field of energy, and moves it. */

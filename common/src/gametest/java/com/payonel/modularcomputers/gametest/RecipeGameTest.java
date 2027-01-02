@@ -36,7 +36,8 @@ public class RecipeGameTest {
 		Map.entry('m', "emerald"), Map.entry('l', "lapis_lazuli"), Map.entry('j', "jukebox"), Map.entry('o', "observer"),
 		Map.entry('u', "sculk_sensor"), Map.entry('t', "daylight_detector"), Map.entry('T', "redstone_torch"), Map.entry('V', "cobweb"), Map.entry('Y', "ender_eye"), Map.entry('v', "lightning_rod"),
 		Map.entry('W', "modularcomputers:cable"), Map.entry('F', "iron_block"), Map.entry('h', "modularcomputers:tier1_hard_disk"),
-		Map.entry('a', "crafting_table"), Map.entry('q', "chest"));
+		Map.entry('a', "crafting_table"), Map.entry('q', "chest"),
+		Map.entry('M', "compass"), Map.entry('1', "map"), Map.entry('2', "filled_map"));
 
 	private record Craft(String result, int count, String lower, String... rows) {
 	}
@@ -81,6 +82,8 @@ public class RecipeGameTest {
 		make("motion_sensor_card", "oQ ", "ccc", "GGG"),
 		make("audio_sensor_card", "uQ ", "ccc", "GGG"),
 		make("weather_sensor_card", "tQv", "ccc", "GGG"),
+		make("gps_card", "MQ1", "ccc", "GGG"),
+		make("gps_card", "MQ2", "ccc", "GGG"), // (one already drawn too)
 		make("crafting_card", "aQq", "ccc", "GGG"),
 		make("energy_field_card", "OQA", "ccc", "GGG"),
 		upgrade("tier2_battery", "tier1_battery", "ggg", "I#I", "SzS"),

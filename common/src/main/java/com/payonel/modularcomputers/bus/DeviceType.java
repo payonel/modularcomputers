@@ -27,6 +27,8 @@ public enum DeviceType {
 	MOTION,
 	/** A weather sensor: the weather where it is. */
 	WEATHER,
+	/** A GPS card: where it is in the world. */
+	GPS,
 	/** Something that moves things in the world (the robotic piston). */
 	ACTUATOR,
 	/** Something that makes things (the photomask, which prints chips). */

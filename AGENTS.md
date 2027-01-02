@@ -458,11 +458,15 @@ taking only a tier 1 screen (its face, drawn by `TerminalFace` as a case's front
 robotics device soldered onto the last lane (`/dev/robotics0`), the only way it moves and acts: it
 never acts on its own (no goals). The device walks it to a point relative to itself, at a player's
 walking pace, turns it, and stops it; each ends in a result. **Its moves are deterministic** (the
-user's design, 2026-10-25): it knows no world position (a GPS card later) but always its exact
+user's design, 2026-10-25): it always knows its exact
 **position** (the user's word: robotics' "pose"), odometry from an origin a dimension (set at its
-first tick there or by `setPosition`, saying where it is: its origin there, or a given place, a GPS's fix, on a
+first tick there or by `setPosition`, on a
 block's middle at a right angle; kept through reboots, shoves, fields; lost only when it's an item),
-and `walkTo`/`flyTo` go to points from it. **Every move ends squared** (the user's, 2026-10-29):
+and `walkTo`/`flyTo` go to places by it. **Places are `x, y, z, heading`, the game's own** (the user's, 2027-01-02: x
+east, y up, z south; heading 0 south, 90 west, 180 north, -90 east, F3's), **and a belief:** set down it's at 0, 0, 0, heading
+0, whichever way it faces, and `setPosition` (trailing numbers left out are 0) is the one place its position
+and heading are corrected: with the GPS card's `get()` they're the world's. Distances from the robot itself (`walk`, `fly`, an
+`at`) stay forward, right, up. **Every move ends squared** (the user's, 2026-10-29):
 on a block's middle, whole blocks from its origin (a flight's feet height too; a walk's `up` is a
 whole change of elevation), within `RoboticsDevice.SQUARED` (a 4096th, the game's own grain for an
 entity's moves), else refused, `bad_argument` with `expected = "squared"` (the argument that
@@ -539,7 +543,7 @@ the loaded world: an unloaded chunk is nothing (no floor), never loaded by a loo
 the server's shared cache of places. Its search isn't saved: a load gives the walk again (as every
 command), its line from where the command started, on from where it is. It names faces in its own frame only (`front`, `back`, `left`,
 `right`, `up`, `down`; its left its own, as it turns and walks, as `Face`'s is a block's), though
-it may know north (the user's, 2026-10-29: `turn` faces `north`, `south`, `east` or `west`); a block's direction it reads is turned into that frame. It
+`turn` takes `north`, `south`, `east` and `west` too, by the heading it believes, never the world's (the user's, 2027-01-02); a block's direction it reads is turned into that frame. It
 scans all six spaces at once (a list of every thing in a space, its creatures and items then its block, air too, each `{kind, name, id, at}`: the user's, 2026-11-04, the field card's `scan` the same shape), and works with its hand (its main hand, one item: a slot in its view,
 kept on its item when picked up) as a player does, through the loader's fake player standing where
 it is (`Platform.fakePlayer`, `GolemHands`): the game's own interactions (placing, doors, buttons,
@@ -596,6 +600,13 @@ nothing, not even the game's crowding (the user's, 2026-11-18: a flying bot can'
 the other way. Creative
 only until the Advanced Robotics Assembly. Its board's state reaches players by
 `BoardStatePayload` (an entity has no block update), its screen's rows as a block's do.
+
+### The GPS card
+
+Where its computer is in the world and the way it faces, `get()` → `{x, y, z, heading}`, whole blocks and
+degrees as F3 says them (the user's, 2027-01-02); a robot's own as it is then. No range, no satellites, works everywhere.
+Data only, never coupled to robotics: a program gives its numbers to `setPosition`. Its recipe is a compass and any
+map (the user's: it needn't be empty).
 
 ### The crafting card
 

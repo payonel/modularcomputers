@@ -160,7 +160,7 @@ After three lines about the device, a line is:
 - the item's number on its device (`seq`): it only grows;
 - the [queue](/concepts/queues/) it came in: `actions` (how what a program asked for went) or `events` (what
   happened);
-- its fields, `event` first. A table's fields come after its name and a dot: `drift.right` is `item.drift.right`.
+- its fields, `event` first. A table's fields come after its name and a dot: `drift.x` is `item.drift.x`.
 
 ### The keyboard
 
@@ -247,7 +247,7 @@ $ echo left > turn
 4 actions event=turn action=3 ok=true
 $ echo 5 > walk
 6 actions event=walk action=5 call.args.1=5 call.progress.1=0 call.progress.2=0 call.progress.3=0 face=front name=minecraft:stone ok=false why=blocked
-7 events event=notice drift.forward=0.0 drift.heading=90 drift.right=-1.0 drift.up=0.0 why=shove
+7 events event=notice drift.heading=90 drift.x=1.0 drift.y=0.0 drift.z=0.0 why=shove
 ```
 
 - `action=1` is the number `walk` answered with when it was given, and the result has the next number, 2. So a
@@ -271,7 +271,7 @@ turn: done
 $ echo 5 > walk
 walk: blocked by minecraft:stone at its front
 notice: shove
-  forward 0.0, right -1.0, turned 90
+  by 1.0 0.0 0.0, turned 90
 ```
 
 Neither takes anything from the program driving the robot: every file open on a device is given everything. To
@@ -314,11 +314,12 @@ And its kind's own:
 | `field` | `state` (`idle`, `holding`, `moving`), `held/` with `name`, `id` and `at` | |
 | `network` | `address`, `strength` (a WLAN card's), `wake` | `strength`, `wake` |
 | `redstone` | a directory a face, `north/` to `down/`, each `level` (the signal there) and `powered` (what the card puts out) | `powered` |
-| `robotics` | `state`, `legs`, `pathfinding`, and `position`, `planned` and `drift`: forward, right, up and heading | `pathfinding`, `position` |
+| `robotics` | `state`, `legs`, `pathfinding`, and `position`, `planned` and `drift`: x, y, z and heading | `pathfinding`, `position` |
 | `sound` | `rate`, `encoding`, `channels`, `block`, `delay` | |
 | `storage` | `capacity`, `used`, `mode` | |
 | `terminal` | `size`: columns and rows | |
 | `weather` | `weather`: `clear`, `rain`, `snow` or `thunder` | |
+| `gps` | `x`, `y`, `z` and `heading`: where its computer is in the world, and the way it faces | |
 
 Each device's page says what they mean. What a device does over time isn't here: that's [`evtest`](#watching-what-a-device-gives-evtest).
 

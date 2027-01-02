@@ -12,7 +12,7 @@ while true do
   if item.event == "notice" then
     print("notice: " .. item.why)
     if item.why == "shove" then
-      print("  forward " .. item.drift.forward .. ", right " .. item.drift.right .. ", turned " .. item.drift.heading)
+      print("  by " .. item.drift.x .. " " .. item.drift.y .. " " .. item.drift.z .. ", turned " .. item.drift.heading)
     end
   elseif item.ok then
     print(item.event .. ": done")

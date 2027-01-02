@@ -1,5 +1,5 @@
--- Walk out, say where it is, and walk home: its position (where it is from its origin, the way it faced
--- when it started) is exact, so walkTo(0, 0, 0) brings it back onto the very block it started on.
+-- Walk out, say where it is, and walk home: its position is exact, so walkTo with the place it began
+-- at brings it back onto the very block it started on.
 --   lua robotics-home.lua [forward [right]]     (3 and 2 when not given)
 local devices = require("devices")
 
@@ -38,10 +38,12 @@ end
 
 local function where()
   local at = robot.position() -- (a command too: it waits for the move before it)
-  print(string.format("at %s forward, %s right, %s up, facing %s", at.forward, at.right, at.up, at.heading))
+  print(string.format("at %s %s %s, heading %s", at.x, at.y, at.z, at.heading))
+  return at
 end
 
+local home = where()
 go("walk", FORWARD, RIGHT)
 where()
-go("walkTo", 0, 0, 0)
+go("walkTo", home.x, home.y, home.z)
 where()

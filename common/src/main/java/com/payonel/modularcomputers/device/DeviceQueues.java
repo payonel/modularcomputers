@@ -480,7 +480,7 @@ public final class DeviceQueues {
 	 * A robot's pathfinding walk met what the way it found didn't expect (the user's, 2026-11-14), a
 	 * notice as it searches again from there: {@code {event = "notice", why = "blocked", name, face,
 	 * position}}, as {@link #blocked}'s, {@code position} where it stood as it met it (from its origin,
-	 * as a position is given: forward, right, up, heading).
+	 * as a position is given: x, y, z, heading).
 	 */
 	public void blockedOnItsWay(String block, String face, Map<String, Object> position) {
 		Map<String, Object> notice = notice(Buffered.BLOCKED);
@@ -621,7 +621,7 @@ public final class DeviceQueues {
 
 	/**
 	 * A positional command over time given off where its last command left it (the user's: one
-	 * shape): {@code {event, ok = false, why = "drifted", drift = {forward, right, up, heading}, call}}.
+	 * shape): {@code {event, ok = false, why = "drifted", drift = {x, y, z, heading}, call}}.
 	 */
 	public void drifted(String event, Map<?, ?> drift, Map<String, Object> call) {
 		Map<String, Object> drifted = new java.util.LinkedHashMap<>();

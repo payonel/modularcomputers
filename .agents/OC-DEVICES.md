@@ -22,7 +22,7 @@ generator, chunkloader (a golem upgrade planned), bundled and wireless redstone 
 planned), drone (planned: a legless golem), tunnel (a wired card over Bluetooth does its job),
 relay/access point (a router planned), net splitter, tank controller, tank, experience, sign,
 angel, trading, database, barcode reader, data card, transposer, hologram, 3D printer (the
-photomask's API is planned), waypoint (a GPS card is planned), assembler (planned).
+photomask's API is planned), waypoint (the robot goes by position, a GPS card's or its own), assembler (planned).
 
 **Nearest, with gaps:**
 
@@ -395,7 +395,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 - `compareFluid(side[, tank]), drain(side[, amount]), fill(side[, amount])` (TankWorldControl): **missing** (`scan` reports a fluid's name, amount, source).
 - `getLightColor(): number` / `setLightColor(value): number`: **missing**.
 - `durability(): number`: `held([hand])` gives `{name, count, maxCount, damage, maxDamage, label}` (a program works it out; `damage` and `maxDamage` 0 for an item that doesn't wear); OC a fraction, or nil and "no tool equipped"/"tool cannot be damaged".
-- `move(direction): boolean` (front, back, up, down; a block; blocking): `walk(forward[, right[, up]])` (any distance, straight there without turning, strafing or backing up; it must end squared, else `bad_argument`, `expected = "squared"`) and `walkTo` (whole blocks from its origin, `expected = "integer"`); vertical only as steps (1 up, 3 down at most, toward `up`), free vertical is `fly`/`flyTo` (tier 2; a tier 1's refused `fault`, `part = "thrusters"`). A walk shoves what the game lets be pushed out of its way; with `setPathfinding(true)` it finds its way round what stops it (Bug2, within `robot.pathfinding_range`). `true` at once, then its end: `ok`, or `blocked` (`name`, `face`), `stopped`; refused at once `busy`, `held`, `fault` (`part = "legs"`...), `bad_argument`. OC blocks, then true or nil and why ("not enough energy", "impossible move", a blocking kind such as "solid").
+- `move(direction): boolean` (front, back, up, down; a block; blocking): `walk(forward[, right[, up]])` (any distance, straight there without turning, strafing or backing up; it must end squared, else `bad_argument`, `expected = "squared"`) and `walkTo(x, y, z)` (a place, whole numbers, `expected = "integer"`); vertical only as steps (1 up, 3 down at most, toward `up`), free vertical is `fly`/`flyTo` (tier 2; a tier 1's refused `fault`, `part = "thrusters"`). A walk shoves what the game lets be pushed out of its way; with `setPathfinding(true)` it finds its way round what stops it (Bug2, within `robot.pathfinding_range`). `true` at once, then its end: `ok`, or `blocked` (`name`, `face`), `stopped`; refused at once `busy`, `held`, `fault` (`part = "legs"`...), `bad_argument`. OC blocks, then true or nil and why ("not enough energy", "impossible move", a blocking kind such as "solid").
 - `turn(clockwise): boolean`: `turn("left"|"right"|"around")`, or to face `"north"`, `"south"`, `"east"`, `"west"`; `true` at once, then its end `turn` (`drifted` off its spot).
 - Sides: OC's actions take front, up, down only (`checkSideForAction`); modcomp all six, its own frame, as names.
 - Positional commands (`use`, `scan`, `contents`, `store`, `take`, the crafting card's) refused `drifted` (with its `drift`) when it's off where its last command left it.
@@ -478,10 +478,10 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 **Signals:**
 - none in OC.
 **API:**
-- `getPosition(): x, y, z`: `position()` → `{forward, right, up, heading}`: where its last command left it (a command, waiting behind the one running), odometry from its origin, in the origin's frame, not from a map's center; anywhere (OC's needs the map's range). `get().position` is live (where it really is); `setPosition(...)` says where it is (its origin moved to make it so).
-- `getFacing(): number`: `position().heading` (degrees to the origin's right: 0/90/180/270), not a side number; `turn("north")` and the like face the world's ways.
+- `getPosition(): x, y, z`: `position()` → `{x, y, z, heading}`: where its last command left it (a command, waiting behind the one running), odometry from its origin, in the game's axes as the robot believes them, the world's own once `setPosition` is given the GPS card's `get()`; anywhere (OC's needs the map's range). `get().position` is live (where it really is); `setPosition(...)` says where it is (its origin moved to make it so).
+- `getFacing(): number`: `position().heading` (degrees, as the game's: 0 south, 90 west, 180 north, -90 east), not a side number; `turn("north")` and the like go by it.
 - `getRange()`: **missing**. `findWaypoints(range)`: **missing** (no waypoints).
-**Deliberate (AGENTS.md / PLAN.md):** deterministic moves from an exact position; it knows no world position; a GPS card planned (its shape an open decision in ISSUES.md), and beacon positioning over WLAN cards.
+**Deliberate (AGENTS.md / PLAN.md):** deterministic moves from an exact position; it believes its position, and a GPS card (`GpsCard`, data only) says the world's; beacon positioning over WLAN cards is planned.
 
 ### sign (UpgradeSign.scala, UpgradeSignInAdapter.scala, UpgradeSignInRotatable.scala)
 **modcomp:** none
@@ -553,7 +553,7 @@ photomask's API is planned), waypoint (a GPS card is planned), assembler (planne
 
 ### waypoint (common/tileentity/Waypoint.scala)
 **modcomp:** none
-**Missing in modcomp:** a waypoint block (the robot works from its position; a GPS card planned). OC API: getLabel, setLabel.
+**Missing in modcomp:** a waypoint block (the robot works from its position, the world's with a GPS card). OC API: getLabel, setLabel.
 
 ### assembler (common/tileentity/Assembler.scala)
 **modcomp:** none

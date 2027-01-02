@@ -64,11 +64,6 @@ decision) is in `.agents/ISSUES.md`. Keep it short:
 
 ## Robots: the bot golem, then drones
 
-- **A GPS card** (the user's, 2026-10-26: players may work in world coordinates if they choose):
-  a card that gives where it is in the world, data only, never coupled to the robotics device (no
-  method added to it, no talking to it). A program uses its numbers, optionally, with the robotics
-  device's `setPosition(forward, right, up, heading)` (where it is, from its origin) to put its
-  position in the world's frame.
 - **Beacon positioning, a primary use case** (the user's, 2026-10-26; the GPS card only makes it
   simpler): fixed computers with WLAN cards as beacons, each knowing its place in a shared frame,
   and a golem working out its own from the distances their frames carry (trilateration, as GPS

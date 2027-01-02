@@ -13,7 +13,8 @@ None known.
 
 - **Devices that don't report every change to their state.** Against the rule (`AGENTS.md`: "A
   device reports every change to its state"): the photomask (its work), the screen (what it shows; its
-  keys come as data), a case's battery (its charge). Each needs events of its own.
+  keys come as data), a case's battery (its charge), the GPS card (its
+  place, as its robot moves or a block turns). Each needs events of its own.
 
 ## Decisions for the user
 
@@ -28,9 +29,13 @@ None known.
   change); the user said "watts for now, maybe not for good".
 - **The sound card's bandwidth.** Many cards near many players
   (44.1 kHz 16-bit stereo is 176 KB/s a card), maybe a setting.
-- **The GPS card's shape** (PLAN.md). Its axes (forward north, -z; right east, +x; up y, so a
-  program passes its fix as `-z, x, y`); its heading (a fix has none, as a real GPS's: move a block
-  and fix again); its precision (whole blocks, a block's middle), range or satellites.
+- **The redstone card's faces in a robot.** It takes every `Face` name, and answers with the world's
+  (`north`...), read from the world itself (`CardWorld.REDSTONE_FACES`), as in a case. A robot goes by what it
+  believes of north and otherwise by its own frame (`front`, `left`), so the two disagree until its
+  position is the world's. And what it puts out there reaches nothing: the game asks blocks for a signal, and a
+  robot is an entity (`redstoneOut` is asked only by `CaseBlock` and `ExpansionHubBlock`), though `set` ends `ok`.
+  Open: whether a robot puts out redstone at all, which names a card in a robot takes and answers with, and whether a
+  card in a case answers with relative names.
 - **The handheld scanner's shape** (PLAN.md). How it reaches the bus (a Bluetooth-style link, a
   range); what it scans and reports, and relative to what (the computer knows no world position);
   its power (a battery); whether the computer can answer on it (a line on its display, a beep).

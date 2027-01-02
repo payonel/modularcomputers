@@ -111,7 +111,7 @@ class BufferedMcosTest extends McosHarness {
 
 			@Override
 			public Result position() {
-				return Result.ok(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L));
+				return Result.ok(java.util.Map.of("x", 0L, "y", 0L, "z", 0L, "heading", 0L));
 			}
 		});
 		ticks.add(() -> {
@@ -181,8 +181,8 @@ class BufferedMcosTest extends McosHarness {
 			}
 
 			@Override
-			public String walkTo(double forward, double right, double up) {
-				asked.add("walkTo " + (long) forward + " " + (long) right + " " + (long) up);
+			public String walkTo(double x, double y, double z) {
+				asked.add("walkTo " + (long) x + " " + (long) y + " " + (long) z);
 				moving[0] = true;
 				return null;
 			}
@@ -195,8 +195,8 @@ class BufferedMcosTest extends McosHarness {
 			}
 
 			@Override
-			public String setPosition(long forward, long right, long up, int heading) {
-				asked.add("setPosition " + forward + " " + right + " " + up + " " + heading);
+			public String setPosition(long x, long y, long z, int heading) {
+				asked.add("setPosition " + x + " " + y + " " + z + " " + heading);
 				return null;
 			}
 
@@ -211,7 +211,7 @@ class BufferedMcosTest extends McosHarness {
 
 			@Override
 			public Result position() {
-				return Result.ok(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L));
+				return Result.ok(java.util.Map.of("x", 0L, "y", 0L, "z", 0L, "heading", 0L));
 			}
 		});
 		ticks.add(() -> {
@@ -267,7 +267,7 @@ class BufferedMcosTest extends McosHarness {
 
 			@Override
 			public Result position() {
-				return Result.ok(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", 0L));
+				return Result.ok(java.util.Map.of("x", 0L, "y", 0L, "z", 0L, "heading", 0L));
 			}
 
 			@Override
@@ -279,7 +279,7 @@ class BufferedMcosTest extends McosHarness {
 		boot();
 		type("cat /sys/class/robotics/robotics0/drift > /on\r");
 		untilFile(root().resolve("on"), "0 0 0 0\n");
-		drift.set(java.util.Map.of("forward", 0L, "right", 0L, "up", 0L, "heading", -90L));
+		drift.set(java.util.Map.of("x", 0L, "y", 0L, "z", 0L, "heading", -90L));
 		type("cat /sys/class/robotics/robotics0/drift > /turned\r");
 		untilFile(root().resolve("turned"), "0 0 0 -90\n");
 	}

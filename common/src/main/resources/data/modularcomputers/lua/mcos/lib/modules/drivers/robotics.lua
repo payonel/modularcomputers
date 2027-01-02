@@ -1,12 +1,12 @@
 -- The robotics device's files in /sys: state (what it's doing: idle, walking, turning, breaking, flying, hovering,
 -- landing, falling or held), legs (whether it stands on them), pathfinding (whether it finds its way round
--- things), set by writing true or false; and places, each forward, right, up and heading, from its origin: position,
+-- things), set by writing true or false; and places, each x, y, z and heading, from its origin: position,
 -- where it is, set by writing where that is (its origin moves to make it so: setPosition); planned, where its last
 -- command left it; drift, how far it is from there.
 local function place(name)
   return function(now)
     local at = now[name]
-    return at and at.forward .. " " .. at.right .. " " .. at.up .. " " .. at.heading
+    return at and at.x .. " " .. at.y .. " " .. at.z .. " " .. at.heading
   end
 end
 

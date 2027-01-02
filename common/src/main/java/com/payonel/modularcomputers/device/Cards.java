@@ -11,6 +11,7 @@ public final class Cards {
 			case WEATHER_SENSOR -> new WeatherCard();
 			case MOTION_SENSOR -> new MotionSensorCard();
 			case AUDIO_SENSOR -> new AudioSensorCard();
+			case GPS -> new GpsCard();
 			case BLUETOOTH -> new BluetoothCard();
 			case SOUND -> new SoundCard();
 			case INTERNET -> new InternetCard();

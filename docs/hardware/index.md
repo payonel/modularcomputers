@@ -56,5 +56,6 @@ its own page in the Devices section, with what a program can do with it:
 - [Operator Card](/devices/operator-card/) (creative only)
 - [Motion Sensor](/devices/motion-sensor/), [Audio Sensor](/devices/audio-sensor/) and
   [Weather Sensor](/devices/weather-sensor/) cards
+- [GPS Card](/devices/gps-card/)
 
 Every part has a tooltip: hold Shift over it to see how it works and what its crafting does.

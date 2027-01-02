@@ -752,6 +752,10 @@ public final class BoardAssembly {
 		}
 		card.onChange(host::markChanged);
 		card.frontFrom(() -> com.payonel.modularcomputers.device.Face.of(host.front().getName()));
+		if (card instanceof com.payonel.modularcomputers.device.GpsCard gps) {
+			gps.placeFrom(() -> com.payonel.modularcomputers.device.GpsCard.Place.facing(host.pos().getX(), host.pos().getY(), host.pos().getZ(),
+				host.robot() != null ? host.robot().getYRot() : host.front().toYRot()));
+		}
 		if (card instanceof com.payonel.modularcomputers.device.FieldCard field) {
 			field.projectorIn(new com.payonel.modularcomputers.entity.FieldProjector(field, () -> (ServerLevel) host.level(), this::frame, host::robot));
 		}

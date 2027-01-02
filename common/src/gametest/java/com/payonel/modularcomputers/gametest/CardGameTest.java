@@ -219,6 +219,61 @@ public class CardGameTest {
 			.thenSucceed();
 	}
 
+	/** A GPS card says where its computer's block is in the world and the way it faces, as the game's debug screen does, however it's turned. */
+	@GameTest
+	public void aGpsCardSaysWhereItsComputerIsAndTheWayItFaces(GameTestHelper helper) {
+		var card = computerWith(helper, ModItems.GPS_CARD, com.payonel.modularcomputers.device.GpsCard.class);
+		Map.of(Direction.SOUTH, 0L, Direction.WEST, 90L, Direction.NORTH, 180L, Direction.EAST, -90L).forEach((front, heading) -> {
+			helper.getLevel().setBlockAndUpdate(helper.absolutePos(POS), helper.getBlockState(POS).setValue(CaseBlock.FACING, front));
+			same(helper, card.get(args()).first(), place(helper.absolutePos(POS), heading), "facing " + front);
+		});
+		BlockPos hubPos = POS.west(2);
+		helper.setBlock(hubPos, ModBlocks.EXPANSION_HUB.defaultBlockState().setValue(com.payonel.modularcomputers.block.ExpansionHubBlock.FACING, Direction.EAST));
+		var hub = helper.getBlockEntity(hubPos, com.payonel.modularcomputers.block.ExpansionHubBlockEntity.class);
+		hub.cards().setItem(0, new ItemStack(ModItems.GPS_CARD));
+		same(helper, ((com.payonel.modularcomputers.device.GpsCard) hub.card(0).orElseThrow()).get(args()).first(), place(helper.absolutePos(hubPos), -90), "in a hub, the hub's");
+		helper.succeed();
+	}
+
+	private static Map<String, Object> place(BlockPos at, long heading) {
+		return Map.of("x", (long) at.getX(), "y", (long) at.getY(), "z", (long) at.getZ(), "heading", heading);
+	}
+
+	/** A robot told its position by its GPS card (the user's: its heading too) is where the card says it is, wherever it walks and turns. */
+	@GameTest(maxTicks = 200)
+	public void aRobotToldByItsGpsCardStaysWhereTheCardSays(GameTestHelper helper) {
+		var golem = GolemFlightGameTest.golem(helper, false); // (facing east)
+		golem.board().parts().setItem(CaseMenu.EXP_SLOTS + 1, new ItemStack(ModItems.GPS_CARD));
+		List<Object> events = new ArrayList<>();
+		helper.onEachTick(() -> {
+			Object event;
+			while ((event = Queued.next(golem.robotics())) != null) {
+				events.add(event);
+			}
+		});
+		var card = new com.payonel.modularcomputers.device.GpsCard[1];
+		helper.startSequence()
+			.thenExecuteAfter(3, () -> {
+				card[0] = golem.board().cards().stream().filter(com.payonel.modularcomputers.device.GpsCard.class::isInstance)
+					.map(com.payonel.modularcomputers.device.GpsCard.class::cast).findFirst().orElseThrow();
+				Map<?, ?> at = (Map<?, ?>) card[0].get(args()).first();
+				same(helper, at, place(golem.blockPosition(), -90), "where it is, facing east");
+				helper.assertTrue(!golem.robotics().setPosition(args(at.get("x"), at.get("y"), at.get("z"), at.get("heading"))).failed(), "told");
+				golem.robotics().walk(args(3L, 1L));
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(events.size(), 1, "walked"))
+			.thenExecute(() -> {
+				same(helper, golem.robotics().position(args()).first(), card[0].get(args()).first(), "its position after a walk");
+				golem.robotics().turn(args("north"));
+			})
+			.thenWaitUntil(() -> helper.assertValueEqual(events.size(), 2, "turned"))
+			.thenExecute(() -> {
+				same(helper, golem.robotics().position(args()).first(), card[0].get(args()).first(), "and after a turn");
+				same(helper, card[0].get(args()).first(), place(golem.blockPosition(), 180), "facing north");
+			})
+			.thenSucceed();
+	}
+
 	@GameTest(maxTicks = 60)
 	public void aMotionSensorSeesMobsMoveWhereInItsComputersFrameAndNotItems(GameTestHelper helper) {
 		MotionSensorCard card = computerWith(helper, ModItems.MOTION_SENSOR_CARD, MotionSensorCard.class);

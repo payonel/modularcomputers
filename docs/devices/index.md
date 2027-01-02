@@ -38,6 +38,7 @@ Every device also has a **type**, which the bus reports as a lower case word:
 | `motion` | [Motion sensor](/devices/motion-sensor/) |
 | `hearing` | [Audio sensor](/devices/audio-sensor/) |
 | `weather` | [Weather sensor](/devices/weather-sensor/) |
+| `gps` | [GPS card](/devices/gps-card/) |
 | `actuator` | [Robotic piston](/devices/robotic-piston/) |
 | `robotics` | [Robotics device](/devices/robotics/) |
 | `charger` | [Charging pad](/devices/charger/) |
@@ -227,6 +228,7 @@ printable characters. A device with no item to keep it on cannot have one.
 | [Motion sensor](/devices/motion-sensor/) | Reports living things moving nearby |
 | [Audio sensor](/devices/audio-sensor/) | Reports sounds a player there would hear |
 | [Weather sensor](/devices/weather-sensor/) | Reports the weather and its changes |
+| [GPS card](/devices/gps-card/) | Says where it is in the world, and the way it faces |
 | [Robotic piston](/devices/robotic-piston/) | Pushes and retracts on any side |
 | [Robotics device](/devices/robotics/) | A bot golem's motors and hands: walks it, senses round it, uses what it holds |
 | [Charging pad](/devices/charger/) | Charges a robot standing on it |

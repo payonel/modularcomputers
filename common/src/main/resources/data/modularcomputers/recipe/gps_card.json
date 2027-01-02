@@ -1,0 +1,22 @@
+{
+	"type": "minecraft:crafting_shaped",
+	"category": "redstone",
+	"key": {
+		"G": "minecraft:gold_nugget",
+		"Q": "modularcomputers:chip",
+		"c": "minecraft:copper_nugget",
+		"m": [
+			"minecraft:filled_map",
+			"minecraft:map"
+		],
+		"o": "minecraft:compass"
+	},
+	"pattern": [
+		"oQm",
+		"ccc",
+		"GGG"
+	],
+	"result": {
+		"id": "modularcomputers:gps_card"
+	}
+}

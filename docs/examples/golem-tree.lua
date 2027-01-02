@@ -73,10 +73,10 @@ local moves = {}
 -- Whether its own field holds it.
 local held = false
 
--- Where it really is, from its origin: forward, right, up (get answers at once, even while it's held).
+-- Where it really is, from its origin: x, y and z (get answers at once, even while it's held).
 local function where()
   local now = robot.get().position
-  return now.forward, now.right, now.up
+  return now.x, now.y, now.z
 end
 
 -- Carried in its own field by forward and up (held first, legs and all): true when it got there.
@@ -89,15 +89,15 @@ local function carry(forward, up)
     end
     held = true
   end
-  local f0, r0, u0 = where()
+  local x0, y0, z0 = where()
   local ok, why = field.move(forward, 0, up)
   if ok then
     ok, why = ended(field, ok) -- (its result: there, or blocked: and by what)
   end
   if not ok then
-    local f1, r1, u1 = where()
-    local got = math.sqrt((f1 - f0) ^ 2 + (r1 - r0) ^ 2) -- (how far forward it got: a field doesn't turn it)
-    field.move(forward < 0 and got or -got, 0, u0 - u1)
+    local x1, y1, z1 = where()
+    local got = math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2) -- (how far forward it got: a field doesn't turn it)
+    field.move(forward < 0 and got or -got, 0, y0 - y1)
     devices.sync(field) -- (done: back where it began)
   end
   return ok, why
